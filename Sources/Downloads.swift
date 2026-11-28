@@ -1,0 +1,139 @@
+import Foundation
+import AVFoundation
+
+enum FileDownloader {
+    static func download(_ url: URL, to dest: URL) async throws {
+        var req = URLRequest(url: url)
+        req.setValue(VKClient.userAgent, forHTTPHeaderField: "User-Agent")
+        req.setValue("https://vk.ru/", forHTTPHeaderField: "Referer")
+        let (tmp, response) = try await URLSession.shared.download(for: req)
+        let fm = FileManager.default
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            try? fm.removeItem(at: tmp)
+            throw AppError(message: "Не удалось скачать трек (ошибка HTTP).")
+        }
+        try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.removeItem(at: dest)
+        try fm.moveItem(at: tmp, to: dest)
+    }
+
+    /// Проверка, что скачан настоящий аудиофайл, а не плейлист m3u8 или HTML
+    static func isReadableAudio(_ url: URL) -> Bool {
+        (try? AVAudioFile(forReading: url)) != nil
+    }
+}
+
+/// Временный кэш: трек VK скачивается целиком в mp3 и играет через engine (нужно для эквалайзера и спектра).
+actor StreamCache {
+    static let shared = StreamCache()
+    private var inflight: [String: Task<URL, Error>] = [:]
+    private let maxFiles = 30
+
+    static func fileURL(for audioId: String) -> URL {
+        let key = audioId.split(separator: "_").prefix(2).joined(separator: "_")
+        return AudioPaths.cacheDirectory.appendingPathComponent("\(key).mp3")
+    }
+
+    func fetch(audioId: String, from url: URL) async throws -> URL {
+        let dest = Self.fileURL(for: audioId)
+        if FileManager.default.fileExists(atPath: dest.path), FileDownloader.isReadableAudio(dest) {
+            return dest
+        }
+        if let running = inflight[audioId] { return try await running.value }
+        let task = Task<URL, Error> {
+            try await FileDownloader.download(url, to: dest)
+            guard FileDownloader.isReadableAudio(dest) else {
+                try? FileManager.default.removeItem(at: dest)
+                throw AppError(message: "Этот поток нельзя сохранить как файл.")
+            }
+            return dest
+        }
+        inflight[audioId] = task
+        defer { inflight[audioId] = nil }
+        let result = try await task.value
+        trim()
+        return result
+    }
+
+    private func trim() {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: AudioPaths.cacheDirectory,
+                                                      includingPropertiesForKeys: [.contentModificationDateKey])
+        else { return }
+        func date(_ u: URL) -> Date {
+            (try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+        }
+        for old in files.sorted(by: { date($0) > date($1) }).dropFirst(maxFiles) {
+            try? fm.removeItem(at: old)
+        }
+    }
+}
+
+/// Скачивание плейлиста для офлайн: Playlists/<uuid>/<uuid трека>.mp3
+@MainActor
+final class DownloadManager: ObservableObject {
+    struct Job {
+        var done = 0
+        var failed = 0
+        var total = 0
+        var current = ""
+    }
+
+    @Published private(set) var jobs: [UUID: Job] = [:]
+    @Published private(set) var results: [UUID: String] = [:]
+    private var tasks: [UUID: Task<Void, Never>] = [:]
+
+    func isRunning(_ id: UUID) -> Bool { tasks[id] != nil }
+
+    func start(playlistID id: UUID, library: LibraryStore) {
+        guard tasks[id] == nil, let playlist = library.playlist(id: id) else { return }
+        let pending = playlist.vkTracks.filter { !library.hasFile($0) }
+        guard !pending.isEmpty else { return }
+        results[id] = nil
+        jobs[id] = Job(total: pending.count)
+
+        tasks[id] = Task { [weak self, weak library] in
+            var lastError: String?
+            for track in pending {
+                if Task.isCancelled { break }
+                self?.jobs[id]?.current = track.title
+                do {
+                    guard let audioId = track.vkAudioId else { throw AppError(message: "Нет идентификатора VK.") }
+                    let info = try await VKClient.shared.streamInfo(audioId: audioId)
+                    guard info.format == "mp3" else {
+                        throw AppError(message: "VK отдаёт этот трек только потоком HLS: офлайн недоступно.")
+                    }
+                    let name = "\(track.id.uuidString).mp3"
+                    let dest = AudioPaths.ensureDirectory(for: id).appendingPathComponent(name)
+                    try await FileDownloader.download(info.url, to: dest)
+                    guard FileDownloader.isReadableAudio(dest) else {
+                        try? FileManager.default.removeItem(at: dest)
+                        throw AppError(message: "VK отдал не аудиофайл: офлайн недоступно.")
+                    }
+                    library?.markDownloaded(trackID: track.id, in: id, filename: name)
+                    self?.jobs[id]?.done += 1
+                } catch {
+                    if Task.isCancelled { break }
+                    lastError = error.localizedDescription
+                    self?.jobs[id]?.failed += 1
+                }
+            }
+            self?.finish(id, lastError: lastError)
+        }
+    }
+
+    func cancel(_ id: UUID) {
+        tasks[id]?.cancel()
+    }
+
+    private func finish(_ id: UUID, lastError: String?) {
+        let job = jobs[id]
+        jobs[id] = nil
+        tasks[id] = nil
+        guard let job else { return }
+        var text = "Скачано \(job.done) из \(job.total)"
+        if job.failed > 0 { text += " · не удалось: \(job.failed)" }
+        if let lastError, job.failed > 0 { text += "\n\(lastError)" }
+        results[id] = text
+    }
+}

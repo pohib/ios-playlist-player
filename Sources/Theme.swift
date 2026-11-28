@@ -1,0 +1,154 @@
+import SwiftUI
+import UIKit
+
+enum Theme {
+    static let bgTop = Color(red: 0.04, green: 0.04, blue: 0.09)
+    static let bgBottom = Color(red: 0.13, green: 0.07, blue: 0.24)
+    static let accentA = Color(red: 1.00, green: 0.30, blue: 0.56)
+    static let accentB = Color(red: 0.47, green: 0.38, blue: 1.00)
+
+    static var accentGradient: LinearGradient {
+        LinearGradient(colors: [accentA, accentB], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    /// Стабильный градиент по строке: заглушки обложек выглядят по-разному, но всегда одинаково для одного трека
+    static func gradient(for seed: String) -> LinearGradient {
+        var h: UInt64 = 1469598103934665603
+        for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
+        let hue1 = Double(h % 360) / 360
+        let hue2 = Double((h / 360) % 360) / 360
+        return LinearGradient(
+            colors: [Color(hue: hue1, saturation: 0.65, brightness: 0.85),
+                     Color(hue: hue2, saturation: 0.70, brightness: 0.50)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    static func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+}
+
+struct AppBackground: View {
+    var body: some View {
+        LinearGradient(colors: [Theme.bgTop, Theme.bgBottom], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+    }
+}
+
+struct GradientButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(Color.white)
+            .padding(.vertical, 13)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity)
+            .background(Theme.accentGradient, in: Capsule())
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+    }
+}
+
+struct SoftButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.white)
+            .padding(.vertical, 11)
+            .padding(.horizontal, 16)
+            .background(Color.white.opacity(configuration.isPressed ? 0.2 : 0.12), in: Capsule())
+    }
+}
+
+// MARK: - Обложки
+
+enum LocalImageCache {
+    private static let cache = NSCache<NSString, UIImage>()
+
+    static func image(at url: URL) -> UIImage? {
+        let key = url.path as NSString
+        if let hit = cache.object(forKey: key) { return hit }
+        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
+        cache.setObject(image, forKey: key)
+        return image
+    }
+}
+
+struct TrackCover: View {
+    let track: Track?
+    let size: CGFloat
+    var corner: CGFloat? = nil
+
+    var body: some View {
+        ZStack { content }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: corner ?? size * 0.14, style: .continuous))
+    }
+
+    @ViewBuilder private var content: some View {
+        if let t = track {
+            if let url = AudioPaths.coverURL(for: t), let image = LocalImageCache.image(at: url) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else if let s = t.coverURL, let url = URL(string: s) {
+                AsyncImage(url: url) { phase in
+                    if let image = phase.image {
+                        image.resizable().scaledToFill()
+                    } else {
+                        placeholder(t.artist + t.title)
+                    }
+                }
+            } else {
+                placeholder(t.artist + t.title)
+            }
+        } else {
+            placeholder("empty")
+        }
+    }
+
+    private func placeholder(_ seed: String) -> some View {
+        ZStack {
+            Theme.gradient(for: seed)
+            Image(systemName: "music.note")
+                .font(.system(size: size * 0.35, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.85))
+        }
+    }
+}
+
+/// Квадратная обложка плейлиста: мозаика 2×2 из обложек треков
+struct PlaylistCover: View {
+    let playlist: Playlist
+
+    var body: some View {
+        GeometryReader { geo in
+            let side = geo.size.width
+            let tracks = Array(playlist.tracks.prefix(4))
+            Group {
+                if tracks.count >= 4 {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 0) {
+                            TrackCover(track: tracks[0], size: side / 2, corner: 0)
+                            TrackCover(track: tracks[1], size: side / 2, corner: 0)
+                        }
+                        HStack(spacing: 0) {
+                            TrackCover(track: tracks[2], size: side / 2, corner: 0)
+                            TrackCover(track: tracks[3], size: side / 2, corner: 0)
+                        }
+                    }
+                } else if let first = tracks.first {
+                    TrackCover(track: first, size: side, corner: 0)
+                } else {
+                    ZStack {
+                        Theme.gradient(for: playlist.title)
+                        Image(systemName: "music.note.list")
+                            .font(.system(size: side * 0.3, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.85))
+                    }
+                }
+            }
+            .frame(width: side, height: side)
+            .clipShape(RoundedRectangle(cornerRadius: side * 0.09, style: .continuous))
+        }
+        .aspectRatio(1, contentMode: .fit)
+    }
+}
