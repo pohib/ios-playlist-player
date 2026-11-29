@@ -41,10 +41,19 @@ enum VKURL {
         return nil
     }
 
-    /// vk.ru/audio_playlist123_5, vk.com/music/playlist/123_5_key, audio?z=audio_playlist123_5/key и т.п.
+    /// Поделиться через… в приложении VK создаёт ссылку audio-OWNER_ID_AUDIO_ID_ACCESS_KEY.
+    /// Для импорта плейлиста этот формат проверяем раньше обычной ссылки на отдельный трек.
     static func parsePlaylist(_ raw: String) -> Ref? {
-        match([#"playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
+        match([#"audio(-\d+)_(\d+)_([A-Fa-f0-9]{16,})"#,
+               #"playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
                #"audio_playlist(-?\d+)_(\d+)(?:[/_]([A-Za-z0-9]+))?"#], in: raw)
+    }
+
+    /// Обычная «Скопировать ссылку» возвращает audio_playlistOWNER_ID_PLAYLIST_ID без ключа.
+    /// Такой URL нельзя надёжно импортировать анонимно — просим пользователя создать ссылку через «Поделиться через…».
+    static func isUnsupportedPlaylistLink(_ raw: String) -> Bool {
+        guard let ref = match([#"audio_playlist(-?\d+)_(\d+)"#], in: raw) else { return false }
+        return ref.key == nil
     }
 
     static func parseTrack(_ raw: String) -> Ref? {
