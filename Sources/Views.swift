@@ -575,6 +575,7 @@ struct PlaylistDetailView: View {
     @State private var linkTrack: Track?
     @State private var pickerMode: PickerMode?
     @State private var confirmDelete = false
+    @State private var confirmRemoveDownloads = false
 
     var body: some View {
         if let playlist = library.playlist(id: playlistID) {
@@ -749,8 +750,9 @@ struct PlaylistDetailView: View {
                     downloads.start(playlistID: playlistID, library: library)
                 }
                 if playlist.downloadedCount > 0 {
-                    Button("Удалить офлайн-загрузки", systemImage: "trash", role: .destructive) {
-                        library.removeDownloads(in: playlistID)
+                    Button("Удалить скачанные файлы (\(playlist.downloadedCount))",
+                           systemImage: "trash", role: .destructive) {
+                        confirmRemoveDownloads = true
                     }
                 }
             }
@@ -821,6 +823,15 @@ struct PlaylistDetailView: View {
             }
             if let s = track.ymURL, let url = URL(string: s) {
                 Button("Открыть в Яндекс Музыке", systemImage: "arrow.up.forward.app") { UIApplication.shared.open(url) }
+            }
+            if track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex) {
+                Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
+                    if library.removeDownload(trackID: track.id, in: playlistID) {
+                        notice = Notice(title: "Готово", text: "Офлайн-файл «\(track.title)» удалён. Трек остался в плейлисте.")
+                    } else {
+                        notice = Notice(title: "Ошибка", text: "Не удалось удалить офлайн-файл.")
+                    }
+                }
             }
             Button("Удалить из плейлиста", systemImage: "trash", role: .destructive) {
                 library.deleteTracks(ids: [track.id], in: playlistID)
@@ -910,7 +921,7 @@ struct PlaylistDetailView: View {
                 .padding(14)
                 .glassCard(corner: 18)
             }
-            if !isEditing { DownloadPanel(playlist: playlist) }
+            if !isEditing { DownloadPanel(playlist: playlist) { notice = $0 } }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -1350,40 +1361,90 @@ struct YandexSettingsView: View {
 
 struct DownloadPanel: View {
     let playlist: Playlist
+    let onNotice: (Notice) -> Void
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var downloads: DownloadManager
+    @State private var confirmRemove = false
 
     var body: some View {
         let total = playlist.downloadableTracks.count
+        let done = playlist.downloadedCount
         if total > 0 {
-            VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.down.to.line.compact")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Theme.accentA)
+                        .frame(width: 38, height: 38)
+                        .background(Theme.accentA.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Офлайн-доступ").font(.subheadline.weight(.semibold))
+                        Text("\(done) из \(total) треков скачано")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if done == total {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                }
+
                 if let job = downloads.jobs[playlist.id] {
-                    HStack(spacing: 10) {
-                        ProgressView(value: Double(job.done + job.failed), total: Double(max(job.total, 1)))
-                            .tint(Theme.accentA)
+                    ProgressView(value: Double(job.done + job.failed), total: Double(max(job.total, 1)))
+                        .tint(Theme.accentA)
+                    HStack {
+                        Text("Скачивание \(job.done + job.failed) из \(job.total) · \(job.current)")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer()
                         Button { downloads.cancel(playlist.id) } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Остановить скачивание")
                     }
-                    Text("Скачивание \(job.done + job.failed) из \(job.total) · \(job.current)")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 } else {
-                    let done = playlist.downloadedCount
-                    Button {
-                        downloads.start(playlistID: playlist.id, library: library)
-                    } label: {
-                        Label(done == total ? "Скачано для офлайн"
-                              : (done == 0 ? "Скачать для офлайн" : "Докачать (\(total - done))"),
-                              systemImage: done == total ? "checkmark.circle.fill" : "arrow.down.circle")
+                    HStack(spacing: 10) {
+                        Button {
+                            downloads.start(playlistID: playlist.id, library: library)
+                        } label: {
+                            Label(done == total ? "Всё скачано" : (done == 0 ? "Скачать" : "Докачать"),
+                                  systemImage: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(GradientButtonStyle())
+                        .disabled(done == total)
+
+                        if done > 0 {
+                            Button(role: .destructive) {
+                                confirmRemove = true
+                            } label: {
+                                Image(systemName: "trash")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .frame(width: 44, height: 44)
+                                    .foregroundStyle(.red)
+                                    .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
+                                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.red.opacity(0.2), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Удалить скачанные файлы")
+                        }
                     }
-                    .buttonStyle(SoftButtonStyle())
-                    .disabled(done == total)
                     if let result = downloads.results[playlist.id] {
-                        Text(result).font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Text(result).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            .padding(.horizontal, 24)
+            .padding(14)
+            .glassCard(corner: 18)
+            .padding(.horizontal, 18)
+            .confirmationDialog("Удалить скачанные файлы?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button("Удалить \(done) файлов", role: .destructive) {
+                    let count = library.removeDownloads(in: playlist.id)
+                    onNotice(Notice(title: "Готово", text: "Удалено офлайн-файлов: \(count). Треки остались в плейлисте."))
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Будут удалены только локальные аудиокопии. Сами треки останутся в плейлисте и смогут воспроизводиться онлайн.")
+            }
         }
     }
 }
