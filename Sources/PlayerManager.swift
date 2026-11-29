@@ -49,7 +49,7 @@ final class PlayerManager: ObservableObject {
     private let streamBackend = StreamBackend()
     private let appleMusicPlayer = ApplicationMusicPlayer.shared
     private var isAppleMusicActive = false
-    private var lastApplePlaybackStatus: MusicPlayer.PlaybackStatus = .stopped
+    private var lastApplePlaybackStatus: MusicKit.MusicPlayer.PlaybackStatus = .stopped
     private var active: PlaybackBackend
     private var originalQueue: [Track] = []
     private var loadTask: Task<Void, Never>?
