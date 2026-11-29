@@ -13,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,9 +28,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
@@ -58,21 +61,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import androidx.media3.common.util.UnstableApi
+import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import ru.pohib.playlistplayer.data.AppDatabase
 import ru.pohib.playlistplayer.data.LibraryRepository
 import ru.pohib.playlistplayer.data.PlaylistEntity
+import ru.pohib.playlistplayer.data.TrackEntity
+import ru.pohib.playlistplayer.playback.PlaybackService
 
 private val Night = Color(0xFF101020)
 private val Panel = Color(0xFF242541)
 private val Pink = Color(0xFFFF4EAA)
 private val Violet = Color(0xFF9B5CFF)
 
+@OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private lateinit var repository: LibraryRepository
     private val dao by lazy { AppDatabase.get(this).playlistDao() }
     private var importMessage by mutableStateOf<String?>(null)
+    private var selectedPlaylistId by mutableStateOf<String?>(null)
+    private var nowPlaying by mutableStateOf("Ничего не воспроизводится")
+    private var nowPlayingArtist by mutableStateOf("")
+    private var isPlaying by mutableStateOf(false)
+    private var controller: MediaController? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
 
     private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNullOrEmpty()) {
@@ -90,9 +109,7 @@ class MainActivity : ComponentActivity() {
             importMessage = "Папка не выбрана"
         } else {
             runCatching {
-                contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             lifecycleScope.launch {
                 val result = repository.importFolder(uri)
@@ -104,14 +121,88 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = LibraryRepository(this, dao)
+        connectPlayback()
         setContent {
             PlaylistPlayerApp(
                 playlists = dao.observePlaylists(),
+                tracks = dao.observeTracks(selectedPlaylistId.orEmpty()),
+                selectedPlaylist = selectedPlaylistId?.let { id -> null },
+                selectedPlaylistId = selectedPlaylistId,
                 importMessage = importMessage,
+                nowPlaying = nowPlaying,
+                nowPlayingArtist = nowPlayingArtist,
+                isPlaying = isPlaying,
+                onOpenPlaylist = { selectedPlaylistId = it },
+                onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
-                onPickFolder = { folderPicker.launch(null) }
+                onPickFolder = { folderPicker.launch(null) },
+                onPlayTrack = { list, index -> playQueue(list, index) },
+                onTogglePlayback = { togglePlayback() }
             )
         }
+    }
+
+    private fun connectPlayback() {
+        val token = SessionToken(this, android.content.ComponentName(this, PlaybackService::class.java))
+        controllerFuture = MediaController.Builder(this, token).buildAsync().also { future ->
+            future.addListener({
+                runCatching {
+                    controller = future.get().also { player ->
+                        player.addListener(object : Player.Listener {
+                            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                            override fun onMediaMetadataChanged(metadata: MediaMetadata) {
+                                nowPlaying = metadata.title?.toString() ?: "Без названия"
+                                nowPlayingArtist = metadata.artist?.toString().orEmpty()
+                            }
+                        })
+                        player.currentMediaItem?.mediaMetadata?.let {
+                            nowPlaying = it.title?.toString() ?: nowPlaying
+                            nowPlayingArtist = it.artist?.toString().orEmpty()
+                        }
+                    }
+                }.onFailure { importMessage = "Не удалось запустить плеер: ${it.localizedMessage}" }
+            }, mainExecutor)
+        }
+    }
+
+    private fun playQueue(tracks: List<TrackEntity>, startIndex: Int) {
+        val playable = tracks.filter { !it.localUri.isNullOrBlank() }
+        val selected = tracks.getOrNull(startIndex) ?: return
+        val index = playable.indexOfFirst { it.id == selected.id }
+        if (index < 0 || playable.isEmpty()) {
+            importMessage = "Для этого источника воспроизведение пока не подключено"
+            return
+        }
+        val items = playable.map { track ->
+            MediaItem.Builder()
+                .setMediaId(track.id)
+                .setUri(Uri.parse(track.localUri))
+                .setMediaMetadata(
+                    MediaMetadata.Builder()
+                        .setTitle(track.title)
+                        .setArtist(track.artist)
+                        .setArtworkUri(track.coverPath?.let(Uri::fromFile))
+                        .build()
+                )
+                .build()
+        }
+        controller?.apply {
+            setMediaItems(items, index, 0L)
+            prepare()
+            play()
+        } ?: run { importMessage = "Плеер ещё подключается, попробуй снова через секунду" }
+    }
+
+    private fun togglePlayback() {
+        controller?.let { if (it.isPlaying) it.pause() else it.play() }
+    }
+
+    override fun onDestroy() {
+        controller?.release()
+        controller = null
+        controllerFuture?.cancel(true)
+        controllerFuture = null
+        super.onDestroy()
     }
 
     private fun importSummary(playlists: Int, tracks: Int, failures: List<String>): String =
@@ -126,12 +217,23 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PlaylistPlayerApp(
     playlists: Flow<List<PlaylistEntity>>,
+    tracks: Flow<List<TrackEntity>>,
+    selectedPlaylist: PlaylistEntity?,
+    selectedPlaylistId: String?,
     importMessage: String?,
+    nowPlaying: String,
+    nowPlayingArtist: String,
+    isPlaying: Boolean,
+    onOpenPlaylist: (String) -> Unit,
+    onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
-    onPickFolder: () -> Unit
+    onPickFolder: () -> Unit,
+    onPlayTrack: (List<TrackEntity>, Int) -> Unit,
+    onTogglePlayback: () -> Unit
 ) {
     var selected by remember { mutableIntStateOf(0) }
     val library by playlists.collectAsState(initial = emptyList())
+    val trackList by tracks.collectAsState(initial = emptyList())
     MaterialTheme {
         Scaffold(
             containerColor = Night,
@@ -144,6 +246,9 @@ private fun PlaylistPlayerApp(
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (selectedPlaylistId != null) {
+                        IconButton(onClick = onBackToLibrary) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                    }
                     Column(Modifier.weight(1f)) {
                         Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("VK · Яндекс Музыка · Локальная библиотека", color = Color.LightGray)
@@ -151,12 +256,16 @@ private fun PlaylistPlayerApp(
                     IconButton(onClick = {}) { Icon(Icons.Default.MoreHoriz, null, tint = Color.White) }
                 }
                 if (selected == 0) {
-                    LibraryScreen(library, importMessage, onPickAudio, onPickFolder)
+                    if (selectedPlaylistId == null) {
+                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist)
+                    } else {
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, importMessage, onPlayTrack)
+                    }
                 } else {
                     SettingsPlaceholder()
                 }
                 Spacer(Modifier.weight(1f))
-                MiniPlayerPlaceholder()
+                MiniPlayer(nowPlaying, nowPlayingArtist, isPlaying, onTogglePlayback)
             }
         }
     }
@@ -167,7 +276,8 @@ private fun LibraryScreen(
     playlists: List<PlaylistEntity>,
     importMessage: String?,
     onPickAudio: () -> Unit,
-    onPickFolder: () -> Unit
+    onPickFolder: () -> Unit,
+    onOpenPlaylist: (String) -> Unit
 ) {
     if (playlists.isEmpty()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -187,13 +297,17 @@ private fun LibraryScreen(
             }
         }
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             items(playlists, key = { it.id }) { playlist ->
-                Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onOpenPlaylist(playlist.id) },
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.LibraryMusic, null, tint = Pink)
                         Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-                        IconButton(onClick = {}) { Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray) }
+                        IconButton(onClick = { onOpenPlaylist(playlist.id) }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray) }
                     }
                 }
             }
@@ -207,6 +321,41 @@ private fun LibraryScreen(
 }
 
 @Composable
+private fun PlaylistDetailScreen(
+    title: String,
+    tracks: List<TrackEntity>,
+    importMessage: String?,
+    onPlayTrack: (List<TrackEntity>, Int) -> Unit
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("${tracks.size} треков", color = Color.LightGray, modifier = Modifier.padding(bottom = 10.dp))
+        if (tracks.isEmpty()) {
+            Text("В этом плейлисте пока нет треков", color = Color.LightGray)
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(tracks, key = { it.id }) { track ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
+                            .clickable { onPlayTrack(tracks, tracks.indexOf(track)) }.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }) {
+                            Icon(Icons.Default.PlayArrow, null, tint = Pink)
+                        }
+                    }
+                }
+            }
+        }
+        importMessage?.let { Text(it, color = Pink, modifier = Modifier.padding(top = 8.dp)) }
+    }
+}
+
+@Composable
 private fun SettingsPlaceholder() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
@@ -215,7 +364,7 @@ private fun SettingsPlaceholder() {
 }
 
 @Composable
-private fun MiniPlayerPlaceholder() {
+private fun MiniPlayer(title: String, artist: String, playing: Boolean, onToggle: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -224,14 +373,16 @@ private fun MiniPlayerPlaceholder() {
                 Icon(Icons.Default.FavoriteBorder, null, tint = Color.White)
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text("Playlist Player", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Локальная библиотека и фоновый плеер", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-                    Box(Modifier.fillMaxWidth(phase).height(3.dp).background(Brush.horizontalGradient(listOf(Pink, Violet))))
+                    Box(Modifier.fillMaxWidth(if (playing) phase else 0.12f).height(3.dp).background(Brush.horizontalGradient(listOf(Pink, Violet))))
                 }
             }
-            IconButton(onClick = {}) { Icon(Icons.Default.PlayArrow, null, tint = Color.White) }
+            IconButton(onClick = onToggle) {
+                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White)
+            }
         }
     }
 }
