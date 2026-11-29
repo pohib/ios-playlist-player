@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -156,6 +157,7 @@ class MainActivity : ComponentActivity() {
     private var spectrumEnabled by mutableStateOf(false)
     private var hapticsEnabled by mutableStateOf(true)
     private var keepScreenAwake by mutableStateOf(false)
+    private var coverAnimationEnabled by mutableStateOf(true)
     private var spectrumHistory by mutableStateOf<List<List<Float>>>(emptyList())
     private val audioEffects by lazy { AudioEffectsController() }
     private var spectrumCapture: AudioSpectrumCapture? = null
@@ -214,6 +216,7 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("app-preferences", MODE_PRIVATE).also { prefs ->
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true)
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
+            coverAnimationEnabled = prefs.getBoolean("cover_animation_enabled", true)
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         lifecycleScope.launch {
@@ -236,6 +239,11 @@ class MainActivity : ComponentActivity() {
                 spectrumHistory = spectrumHistory,
                 hapticsEnabled = hapticsEnabled,
                 keepScreenAwake = keepScreenAwake,
+                coverAnimationEnabled = coverAnimationEnabled,
+                onCoverAnimationChange = { enabled ->
+                    coverAnimationEnabled = enabled
+                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("cover_animation_enabled", enabled).apply()
+                },
                 onHapticsChange = { enabled ->
                     hapticsEnabled = enabled
                     getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("haptics_enabled", enabled).apply()
@@ -844,6 +852,8 @@ private fun PlaylistPlayerApp(
     spectrumHistory: List<List<Float>>,
     hapticsEnabled: Boolean,
     keepScreenAwake: Boolean,
+    coverAnimationEnabled: Boolean,
+    onCoverAnimationChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     offlineBatchRunning: Boolean,
@@ -974,6 +984,8 @@ private fun PlaylistPlayerApp(
                          spectrumEnabled = spectrumEnabled,
                          hapticsEnabled = hapticsEnabled,
                          keepScreenAwake = keepScreenAwake,
+                         coverAnimationEnabled = coverAnimationEnabled,
+                         onCoverAnimationChange = onCoverAnimationChange,
                          onHapticsChange = onHapticsChange,
                          onKeepScreenAwakeChange = onKeepScreenAwakeChange,
                          onEqEnabledChange = onEqEnabledChange,
@@ -985,7 +997,7 @@ private fun PlaylistPlayerApp(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
+                MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
             }
         }
         if (showFullPlayer) {
@@ -994,6 +1006,7 @@ private fun PlaylistPlayerApp(
                 artist = nowPlayingArtist,
                 artworkUri = nowPlayingArtworkUri,
                 playing = isPlaying,
+                coverAnimationEnabled = coverAnimationEnabled,
                 shuffle = shuffleEnabled,
                 repeat = repeatEnabled,
                 positionMs = positionMs,
@@ -1462,6 +1475,8 @@ private fun SettingsScreen(
     spectrumEnabled: Boolean,
     hapticsEnabled: Boolean,
     keepScreenAwake: Boolean,
+    coverAnimationEnabled: Boolean,
+    onCoverAnimationChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     onEqEnabledChange: (Boolean) -> Unit,
@@ -1571,6 +1586,13 @@ private fun SettingsScreen(
                         Text("Пока приложение воспроизводит музыку", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = keepScreenAwake, onCheckedChange = onKeepScreenAwakeChange)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Анимация обложки", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Плавное изменение масштаба обложки при воспроизведении", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = coverAnimationEnabled, onCheckedChange = onCoverAnimationChange)
                 }
             }
         }
@@ -1790,12 +1812,17 @@ private fun TrackArtwork(imageUri: String?, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playing: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
+private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playing: Boolean, coverAnimationEnabled: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
+    val coverScale by animateFloatAsState(
+        targetValue = if (playing) 1f else 0.96f,
+        animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
+        label = "mini-cover-scale"
+    )
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(artworkUri, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
+            TrackArtwork(artworkUri, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).graphicsLayer { scaleX = coverScale; scaleY = coverScale })
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -1830,6 +1857,7 @@ private fun FullPlayerDialog(
     artist: String,
     artworkUri: String?,
     playing: Boolean,
+    coverAnimationEnabled: Boolean,
     shuffle: Boolean,
     repeat: Boolean,
     positionMs: Long,
@@ -1854,6 +1882,11 @@ private fun FullPlayerDialog(
     spectrumHistory: List<List<Float>>
 ) {
     var showQueue by remember { mutableStateOf(false) }
+    val coverScale by animateFloatAsState(
+        targetValue = if (playing) 1f else 0.96f,
+        animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
+        label = "full-cover-scale"
+    )
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -1879,7 +1912,7 @@ private fun FullPlayerDialog(
                         .background(Brush.linearGradient(listOf(Pink.copy(alpha = 0.85f), Violet, Color(0xFF30234B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    TrackArtwork(artworkUri, Modifier.fillMaxSize())
+                    TrackArtwork(artworkUri, Modifier.fillMaxSize().graphicsLayer { scaleX = coverScale; scaleY = coverScale })
                     if (spectrumEnabled) {
                         SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
                     }
