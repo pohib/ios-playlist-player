@@ -33,6 +33,20 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         }
     }
 
+    suspend fun transferTracks(tracks: List<TrackEntity>, targetPlaylistId: String, move: Boolean) = withContext(Dispatchers.IO) {
+        val existing = dao.getTracks(targetPlaylistId)
+        var nextOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val transferred = tracks.filter { it.playlistId != targetPlaylistId }.map { track ->
+            val result = track.copy(
+                id = if (move) track.id else UUID.randomUUID().toString(),
+                playlistId = targetPlaylistId,
+                sortOrder = nextOrder++
+            )
+            result
+        }
+        if (transferred.isNotEmpty()) dao.upsertTracks(transferred)
+    }
+
     suspend fun importAudio(uris: List<Uri>): ImportResult = withContext(Dispatchers.IO) {
         val playlist = dao.findSinglesBucket() ?: PlaylistEntity(
             id = UUID.randomUUID().toString(),
