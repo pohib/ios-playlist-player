@@ -196,45 +196,89 @@ final class VKClient {
             throw AppError(message: "Не похоже на ссылку на плейлист VK.")
         }
         referer = url.trimmingCharacters(in: .whitespacesAndNewlines)
-        let entity = "\(p.owner)_\(p.id)" + (p.key.map { "_\($0)" } ?? "")
-        let idsPayload = try await call("audio.getIdsBySource", ["source": "playlist", "entity_id": entity, "ref": ""])
-        let refs = (idsPayload["response"] as? [String: Any])?["audios"] as? [[String: Any]] ?? []
-        if refs.count > maxTracks { throw AppError(message: "Плейлист больше \(maxTracks) треков.") }
-        let audioIds = refs.compactMap { $0["audio_id"] as? String }.filter { $0.count <= 200 }
-        if audioIds.isEmpty { throw AppError(message: "VK не вернул композиции. Проверь, что плейлист публичный.") }
 
-        var fullIdByKey: [String: String] = [:]
-        for id in audioIds { fullIdByKey[id.split(separator: "_").prefix(2).joined(separator: "_")] = id }
-
-        var tracks: [Track] = []
-        var start = 0
-        while start < audioIds.count {
-            let batch = Array(audioIds[start..<min(start + batchSize, audioIds.count)])
-            let payload = try await call("audio.getById", ["audios": batch.joined(separator: ",")])
-            for item in Self.items(payload) {
-                let key = "\(Self.int(item["owner_id"]) ?? 0)_\(Self.int(item["id"]) ?? 0)"
-                if let t = Self.makeTrack(item, audioId: fullIdByKey[key]) { tracks.append(t) }
-            }
-            start += batchSize
-        }
-        if tracks.isEmpty { throw AppError(message: "VK не вернул метаданные аудиозаписей.") }
-        // getById может вернуть записи не в порядке запроса: возвращаем порядок плейлиста VK
-        var position: [String: Int] = [:]
-        for (i, id) in audioIds.enumerated() {
-            let key = id.split(separator: "_").prefix(2).joined(separator: "_")
-            if position[key] == nil { position[key] = i }
-        }
-        tracks = tracks.enumerated().sorted { lhs, rhs in
-            let a = position[lhs.element.vkKey ?? ""] ?? Int.max
-            let b = position[rhs.element.vkKey ?? ""] ?? Int.max
-            return a == b ? lhs.offset < rhs.offset : a < b
-        }.map { $0.element }
-
+        // Сначала запрашиваем сам плейлист: getPlaylistById может вернуть его аудио
+        // даже для публичной ссылки без access_key.
         var titleData = ["owner_id": p.owner, "playlist_id": p.id, "extended": "1"]
         if let k = p.key { titleData["access_key"] = k }
         let titlePayload = try? await call("audio.getPlaylistById", titleData)
-        let name = ((titlePayload?["response"] as? [String: Any])?["title"] as? String)?
+        let playlistResponse = titlePayload?["response"] as? [String: Any]
+        let name = (playlistResponse?["title"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var tracks: [Track] = []
+        let directItems = Self.items(titlePayload ?? [:])
+        if !directItems.isEmpty {
+            // В некоторых ответах VK аудио уже содержат access_key — сохраняем его
+            // в vkAudioId, чтобы последующее воспроизведение не потеряло доступ.
+            tracks = directItems.compactMap { item in
+                guard let owner = Self.int(item["owner_id"]),
+                      let id = Self.int(item["id"]) else { return nil }
+                let accessKey = (item["access_key"] as? String)
+                    ?? (item["track_access_key"] as? String)
+                let audioId = (item["audio_id"] as? String)
+                    ?? ("\(owner)_\(id)" + (accessKey.map { "_\($0)" } ?? ""))
+                return Self.makeTrack(item, audioId: audioId)
+            }
+        }
+
+        // Если VK не включил композиции в getPlaylistById, используем отдельный
+        // источник идентификаторов. Этот путь также поддерживает ссылки с ключом.
+        if tracks.isEmpty {
+            let entity = "\(p.owner)_\(p.id)" + (p.key.map { "_\($0)" } ?? "")
+            let idsPayload = try await call("audio.getIdsBySource", [
+                "source": "playlist", "entity_id": entity, "ref": ""
+            ])
+            let refs = (idsPayload["response"] as? [String: Any])?["audios"] as? [[String: Any]] ?? []
+            if refs.count > maxTracks {
+                throw AppError(message: "Плейлист больше \(maxTracks) треков.")
+            }
+            let audioIds = refs.compactMap { $0["audio_id"] as? String }.filter { $0.count <= 200 }
+            if audioIds.isEmpty {
+                throw AppError(message: "VK не вернул композиции. Проверь, что плейлист публичный.")
+            }
+
+            var fullIdByKey: [String: String] = [:]
+            for id in audioIds {
+                fullIdByKey[id.split(separator: "_").prefix(2).joined(separator: "_")] = id
+            }
+
+            var fetched: [Track] = []
+            var offset = 0
+            while offset < audioIds.count {
+                let batch = Array(audioIds[offset..<min(offset + batchSize, audioIds.count)])
+                let payload = try await call("audio.getById", ["audios": batch.joined(separator: ",")])
+                for item in Self.items(payload) {
+                    let key = "\(Self.int(item["owner_id"]) ?? 0)_\(Self.int(item["id"]) ?? 0)"
+                    if let track = Self.makeTrack(item, audioId: fullIdByKey[key]) {
+                        fetched.append(track)
+                    }
+                }
+                offset += batchSize
+            }
+            if fetched.isEmpty {
+                throw AppError(message: "VK не вернул метаданные аудиозаписей.")
+            }
+
+            // getById может вернуть записи не в порядке запроса — восстанавливаем порядок VK.
+            var position: [String: Int] = [:]
+            for (index, id) in audioIds.enumerated() {
+                let key = id.split(separator: "_").prefix(2).joined(separator: "_")
+                if position[key] == nil { position[key] = index }
+            }
+            tracks = fetched.enumerated().sorted { lhs, rhs in
+                let left = position[lhs.element.vkKey ?? ""] ?? Int.max
+                let right = position[rhs.element.vkKey ?? ""] ?? Int.max
+                return left == right ? lhs.offset < rhs.offset : left < right
+            }.map { $0.element }
+        }
+
+        if tracks.count > maxTracks {
+            throw AppError(message: "Плейлист больше \(maxTracks) треков.")
+        }
+        guard !tracks.isEmpty else {
+            throw AppError(message: "VK не вернул композиции. Проверь, что плейлист публичный.")
+        }
         return (name?.isEmpty == false ? String(name!.prefix(120)) : "Плейлист VK · \(p.id)", tracks)
     }
 
