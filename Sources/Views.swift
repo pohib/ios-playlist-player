@@ -881,7 +881,7 @@ struct PlaylistDetailView: View {
                 notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
             }
         }
-.listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
+.listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
