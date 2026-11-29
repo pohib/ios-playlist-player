@@ -580,7 +580,35 @@ private struct PlaylistManagementRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isPinned ? "Открепить" : "Закрепить")
         }
-        .padding(.vertical, 4)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [
+                        Theme.accentA.opacity(isPinned ? 0.30 : 0.23),
+                        Color(red: 0.16, green: 0.14, blue: 0.27).opacity(0.98),
+                        Theme.accentB.opacity(isPinned ? 0.22 : 0.14)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [Theme.accentA.opacity(0.58), Color.white.opacity(0.12), Theme.accentB.opacity(0.42)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                }
+                .shadow(color: Theme.accentA.opacity(0.10), radius: 10, y: 4)
+        }
+        .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button(role: .destructive, action: onDelete) {
                 Label("Удалить", systemImage: "trash")
