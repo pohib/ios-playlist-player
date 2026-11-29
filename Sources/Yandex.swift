@@ -168,7 +168,7 @@ final class YandexOAuthLogin {
 
         onCode(code.userCode, verificationURL)
 
-        let interval = max(code.interval ?? 5, 2)
+        var interval = max(code.interval ?? 5, 2)
         let deadline = Date().addingTimeInterval(max(code.expiresIn, 30))
         while Date() < deadline {
             try Task.checkCancellation()
@@ -191,7 +191,7 @@ final class YandexOAuthLogin {
             let oauthError = payload?["error"] as? String
             if oauthError == "authorization_pending" { continue }
             if oauthError == "slow_down" {
-                try await Task.sleep(nanoseconds: 2_000_000_000)
+                interval += 5
                 continue
             }
             let detail = payload?["error_description"] as? String ?? oauthError
