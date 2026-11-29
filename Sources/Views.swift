@@ -635,7 +635,7 @@ struct PlaylistDetailView: View {
                     downloads.start(playlistID: playlistID, library: library)
                 }
                 if playlist.downloadedCount > 0 {
-                    Button("Удалить офлайн-загрузки", systemImage: "trash", role: .destructive") {
+                    Button("Удалить офлайн-загрузки", systemImage: "trash", role: .destructive) {
                         library.removeDownloads(in: playlistID)
                     }
                 }
@@ -998,40 +998,57 @@ struct TrackLinkSheet: View {
 
 struct YandexSettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var token = YandexCredentials.token ?? ""
-    @State private var showToken = false
+    @State private var clientID = YandexCredentials.clientID ?? ""
+    @State private var isSigningIn = false
     @State private var status: String?
+    @State private var login = YandexOAuthLogin()
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("OAuth-токен") {
-                    Group {
-                        if showToken {
-                            TextField("Вставь токен Яндекс Музыки", text: $token)
-                        } else {
-                            SecureField("Вставь токен Яндекс Музыки", text: $token)
+                Section("Вход в Яндекс ID") {
+                    TextField("Client ID приложения", text: $clientID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button {
+                        isSigningIn = true
+                        status = nil
+                        Task {
+                            do {
+                                try await login.signIn(clientID: clientID)
+                                status = "Вход выполнен. Доступ сохранён в Keychain этого устройства."
+                            } catch {
+                                status = error.localizedDescription
+                            }
+                            isSigningIn = false
+                        }
+                    } label: {
+                        HStack {
+                            if isSigningIn { ProgressView() }
+                            Label(isSigningIn ? "Выполняется вход…" : "Войти через Яндекс", systemImage: "person.crop.circle.badge.checkmark")
                         }
                     }
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    Toggle("Показать токен", isOn: $showToken)
-                    Button("Сохранить токен") {
-                        YandexCredentials.token = token
-                        status = YandexCredentials.token == nil ? "Токен не сохранён." : "Токен сохранён в Keychain этого устройства."
-                    }
-                    .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isSigningIn || clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
                     if YandexCredentials.token != nil {
-                        Button("Удалить токен", role: .destructive) {
+                        Label("Яндекс подключён", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Button("Выйти из Яндекса", role: .destructive) {
                             YandexCredentials.token = nil
-                            token = ""
-                            status = "Токен удалён."
+                            status = "Выход выполнен. Для повторного входа нажми кнопку выше."
                         }
                     }
-                    if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
+                    if let status {
+                        Text(status).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Первичная настройка") {
+                    Text("Один раз зарегистрируй приложение в Яндекс OAuth и вставь сюда его Client ID. В настройках OAuth укажи Redirect URI: playlistplayer://yandex-auth. После этого вход будет открываться в системном окне Яндекс ID — пароль приложение не получает, токен сохраняется автоматически.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Link("Открыть Яндекс OAuth", destination: URL(string: "https://oauth.yandex.ru/client/new")!)
                 }
                 Section {
-                    Text("Для полного воспроизведения нужен OAuth-токен аккаунта Яндекс Музыки с активным доступом к трекам. Без авторизации API обычно возвращает только короткие preview. Токен хранится в системном Keychain и не отправляется никуда, кроме api.music.yandex.net.")
+                    Text("Вход нужен для полного воспроизведения и офлайн-загрузки треков. Сам OAuth-токен не нужно искать или копировать: приложение получает его после входа и хранит в Keychain.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
