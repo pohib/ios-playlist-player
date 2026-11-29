@@ -395,7 +395,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         try {
             val input = context.contentResolver.openInputStream(uri)
                 ?: throw IllegalArgumentException("Не удалось открыть выбранный аудиофайл.")
-            input.use { source -> destination.outputStream().buffered().use(source::copyTo) }
+            input.use { source -> destination.outputStream().buffered().use { output -> source.copyTo(output) } }
             require(destination.length() > 1024L) { "Файл пустой или слишком маленький." }
 
             val retriever = MediaMetadataRetriever()
