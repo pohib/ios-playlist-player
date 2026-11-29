@@ -47,9 +47,6 @@ enum AppPreferences {
         UserDefaults.standard.object(forKey: "app.coverAnimation.enabled") as? Bool ?? true
     }
 
-    static var spectrumEnabled: Bool {
-        UserDefaults.standard.object(forKey: "app.spectrum.enabled") as? Bool ?? true
-    }
 }
 
 struct AppBackground: View {
