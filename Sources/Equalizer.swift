@@ -307,8 +307,26 @@ struct EqualizerView: View {
     private let insetX: CGFloat = 18
     private let top: CGFloat = 34
     private let bottom: CGFloat = 32
-    private let fLow: Double = 30
-    private let fHigh: Double = 16000
+    private let fLow: Double = 20
+    private let fHigh: Double = 20000
+
+    private func frequencyLabel(_ frequency: Float) -> String {
+        if frequency >= 1000 { return String(format: "%.1fk", frequency / 1000).replacingOccurrences(of: ".0k", with: "k") }
+        return "\(Int(frequency.rounded()))"
+    }
+
+    private func frequency(forX xPos: CGFloat, width: CGFloat) -> Float {
+        let t = min(1, max(0, Double((xPos - insetX) / max(1, width - insetX * 2))))
+        return Float(pow(10, log10(fLow) + t * (log10(fHigh) - log10(fLow))))
+    }
+
+    private func logSliderValue(_ frequency: Float) -> Double {
+        (log10(Double(frequency)) - log10(fLow)) / (log10(fHigh) - log10(fLow))
+    }
+
+    private func frequency(fromLogSlider value: Double) -> Float {
+        Float(pow(10, log10(fLow) + min(1, max(0, value)) * (log10(fHigh) - log10(fLow))))
+    }
 
     var body: some View {
         ZStack {
@@ -386,15 +404,16 @@ struct EqualizerView: View {
                         let size = geo.size
                         if !dragging {
                             dragging = true
-                            let xs = (0..<5).map { x(for: Double(EqualizerModel.frequencies[$0]), width: size.width) }
+                            let xs = (0..<5).map { x(for: Double(eq.frequencies[$0]), width: size.width) }
                             selected = xs.enumerated()
                                 .min(by: { abs($0.element - v.startLocation.x) < abs($1.element - v.startLocation.x) })?.offset ?? selected
                             Theme.haptic(.soft)
                         }
                         let g = gain(forY: v.location.y, height: size.height)
                         let step = Int((g * 2).rounded())
-                        if step != lastStep { lastStep = step; Theme.haptic(.rigid) }   // тик на каждый 0.5 дБ
+                        if step != lastStep { lastStep = step; Theme.haptic(.rigid) }
                         eq.setGain(selected, value: g)
+                        eq.setFrequency(selected, value: frequency(forX: v.location.x, width: size.width))
                     }
                     .onEnded { _ in dragging = false }
             )
@@ -428,7 +447,7 @@ struct EqualizerView: View {
 
         // Вертикальные направляющие полос
         for i in 0..<5 {
-            let xx = x(for: Double(EqualizerModel.frequencies[i]), width: size.width)
+            let xx = x(for: Double(eq.frequencies[i]), width: size.width)
             var line = Path()
             line.move(to: CGPoint(x: xx, y: top - 6))
             line.addLine(to: CGPoint(x: xx, y: plotBottom))
@@ -458,7 +477,7 @@ struct EqualizerView: View {
 
         // Кривая через 5 точек
         let pts: [CGPoint] = (0..<5).map { i in
-            CGPoint(x: x(for: Double(EqualizerModel.frequencies[i]), width: size.width),
+            CGPoint(x: x(for: Double(eq.frequencies[i]), width: size.width),
                     y: y(for: eq.gains[i], height: size.height))
         }
         var curve = Path()
@@ -503,7 +522,7 @@ struct EqualizerView: View {
             ctx.fill(Path(ellipseIn: CGRect(x: p.x - inner, y: p.y - inner, width: inner * 2, height: inner * 2)),
                      with: .linearGradient(accent, startPoint: CGPoint(x: p.x - inner, y: p.y - inner),
                                            endPoint: CGPoint(x: p.x + inner, y: p.y + inner)))
-            ctx.draw(Text(EqualizerModel.labels[i] + " Гц")
+            ctx.draw(Text(frequencyLabel(eq.frequencies[i]))
                         .font(.system(size: 10, weight: isSel ? .bold : .regular))
                         .foregroundColor(isSel ? .white : .secondary),
                      at: CGPoint(x: p.x, y: size.height - 12))
@@ -533,7 +552,7 @@ struct EqualizerView: View {
                     Theme.haptic(.soft)
                 } label: {
                     VStack(spacing: 2) {
-                        Text(EqualizerModel.labels[i]).font(.subheadline.weight(.bold))
+                        Text(frequencyLabel(eq.frequencies[i])).font(.subheadline.weight(.bold))
                         Text((g > 0 ? "+" : "") + String(format: "%.1f", g))
                             .font(.caption2).foregroundStyle(selected == i ? Color.white : Color.secondary)
                     }
@@ -550,16 +569,49 @@ struct EqualizerView: View {
     }
 
     private var fineTune: some View {
-        HStack(spacing: 16) {
-            roundButton("minus") { eq.nudge(selected, by: -0.5); Theme.haptic(.rigid) }
-            VStack(spacing: 2) {
-                Text("\(EqualizerModel.labels[selected]) Гц").font(.caption).foregroundStyle(.secondary)
-                let g = eq.gains[selected]
-                Text((g > 0 ? "+" : "") + String(format: "%.1f дБ", g)).font(.title2.bold().monospacedDigit())
+        VStack(spacing: 14) {
+            HStack(spacing: 16) {
+                roundButton("minus") { eq.nudge(selected, by: -0.5); Theme.haptic(.rigid) }
+                VStack(spacing: 2) {
+                    Text("Усиление").font(.caption).foregroundStyle(.secondary)
+                    let g = eq.gains[selected]
+                    Text((g > 0 ? "+" : "") + String(format: "%.1f дБ", g))
+                        .font(.title2.bold().monospacedDigit())
+                }
+                .frame(maxWidth: .infinity)
+                roundButton("plus") { eq.nudge(selected, by: 0.5); Theme.haptic(.rigid) }
             }
-            .frame(maxWidth: .infinity)
-            roundButton("plus") { eq.nudge(selected, by: 0.5); Theme.haptic(.rigid) }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Частота")
+                    Spacer()
+                    Text(frequencyLabel(eq.frequencies[selected]) + " Гц")
+                        .monospacedDigit().foregroundStyle(Theme.accentA)
+                }
+                Slider(value: Binding(
+                    get: { logSliderValue(eq.frequencies[selected]) },
+                    set: { eq.setFrequency(selected, value: frequency(fromLogSlider: $0)) }
+                ), in: 0...1).tint(Theme.accentA)
+                HStack { Text("20 Гц"); Spacer(); Text("20 кГц") }
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Добротность Q")
+                    Spacer()
+                    Text(String(format: "%.2f", eq.qValues[selected]))
+                        .monospacedDigit().foregroundStyle(Theme.accentA)
+                }
+                Slider(value: Binding(
+                    get: { Double(eq.qValues[selected]) },
+                    set: { eq.setQ(selected, value: Float($0)) }
+                ), in: Double(EqualizerModel.minQ)...Double(EqualizerModel.maxQ))
+                    .tint(Theme.accentB)
+                HStack { Text("Широкая"); Spacer(); Text("Узкая") }
+                    .font(.caption2).foregroundStyle(.tertiary)
+            }
         }
+        .font(.subheadline.weight(.medium))
         .padding(14)
         .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
