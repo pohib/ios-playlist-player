@@ -408,7 +408,7 @@ final class YandexClient {
         guard let raw = try await request("/users/\(uid)/playlists/list") as? [[String: Any]] else {
             throw AppError(message: "Яндекс Музыка вернула список плейлистов в неизвестном формате.")
         }
-        let playlists = raw.compactMap { item -> YandexAccountPlaylist? in
+        var playlists = raw.compactMap { item -> YandexAccountPlaylist? in
             guard let kind = Self.string(item["kind"]), !kind.isEmpty else { return nil }
             let owner = Self.string(item["uid"]) ?? uid
             let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -423,6 +423,29 @@ final class YandexClient {
                 coverURL: Self.coverURL(cover)
             )
         }
+
+        // «Мне нравится» — системный плейлист (kind=3), который Яндекс
+        // не всегда включает в /playlists/list. Получаем его отдельно:
+        // likes/tracks возвращает library.tracks, а сам плейлист читается
+        // через стандартный /users/{uid}/playlists/3.
+        if !playlists.contains(where: { $0.id == "\(uid):3" }) {
+            let likedCount: Int
+            if let likes = try? await request("/users/\(uid)/likes/tracks") as? [String: Any],
+               let library = likes["library"] as? [String: Any],
+               let tracks = library["tracks"] as? [Any] {
+                likedCount = tracks.count
+            } else {
+                likedCount = 0
+            }
+            playlists.append(YandexAccountPlaylist(
+                id: "\(uid):3",
+                title: "Мне нравится",
+                url: "https://music.yandex.ru/users/\(uid)/playlists/3",
+                trackCount: likedCount,
+                coverURL: nil
+            ))
+        }
+
         return playlists.sorted {
             $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
         }
