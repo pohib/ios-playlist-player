@@ -363,6 +363,11 @@ final class LibraryStore: ObservableObject {
         return id
     }
 
+    /// Импортирует отдельные локальные аудиофайлы в общий плейлист одиночных треков.
+    func importLocalTracks(_ urls: [URL]) async -> Int {
+        await addLocalFiles(urls, to: singlesPlaylistID())
+    }
+
     /// Добавляет отдельный трек (VK или Яндекс) в плейлист. false — такой трек уже есть.
     func addTrackByLink(_ link: String, to id: UUID) async throws -> Bool {
         let expanded = await VKURL.expandShort(link)
