@@ -1902,8 +1902,12 @@ private fun QueueDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("${index + 1}", color = if (index == currentIndex) Pink else Color.LightGray,
-                                modifier = Modifier.padding(end = 12.dp))
-                            Column(Modifier.weight(1f)) {
+                                modifier = Modifier.padding(end = 10.dp))
+                            TrackArtwork(
+                                track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
+                                Modifier.size(42.dp).clip(RoundedCornerShape(10.dp))
+                            )
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                 Text(track.title, color = Color.White, maxLines = 1, fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal)
                                 Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             }
