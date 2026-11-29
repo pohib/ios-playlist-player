@@ -320,12 +320,17 @@ struct EqualizerView: View {
         return Float(pow(10, log10(fLow) + t * (log10(fHigh) - log10(fLow))))
     }
 
-    private func logSliderValue(_ frequency: Float) -> Double {
-        (log10(Double(frequency)) - log10(fLow)) / (log10(fHigh) - log10(fLow))
+    private func logSliderValue(_ frequency: Float, band: Int) -> Double {
+        let range = eq.frequencyRange(for: band)
+        return (log10(Double(frequency)) - log10(Double(range.lowerBound)))
+            / (log10(Double(range.upperBound)) - log10(Double(range.lowerBound)))
     }
 
-    private func frequency(fromLogSlider value: Double) -> Float {
-        Float(pow(10, log10(fLow) + min(1, max(0, value)) * (log10(fHigh) - log10(fLow))))
+    private func frequency(fromLogSlider value: Double, band: Int) -> Float {
+        let range = eq.frequencyRange(for: band)
+        let low = log10(Double(range.lowerBound))
+        let high = log10(Double(range.upperBound))
+        return Float(pow(10, low + min(1, max(0, value)) * (high - low)))
     }
 
     var body: some View {
@@ -589,11 +594,16 @@ struct EqualizerView: View {
                         .monospacedDigit().foregroundStyle(Theme.accentA)
                 }
                 Slider(value: Binding(
-                    get: { logSliderValue(eq.frequencies[selected]) },
-                    set: { eq.setFrequency(selected, value: frequency(fromLogSlider: $0)) }
+                    get: { logSliderValue(eq.frequencies[selected], band: selected) },
+                    set: { eq.setFrequency(selected, value: frequency(fromLogSlider: $0, band: selected)) }
                 ), in: 0...1).tint(Theme.accentA)
-                HStack { Text("20 Гц"); Spacer(); Text("20 кГц") }
-                    .font(.caption2).foregroundStyle(.tertiary)
+                let range = eq.frequencyRange(for: selected)
+                HStack {
+                    Text(frequencyLabel(range.lowerBound) + " Гц")
+                    Spacer()
+                    Text(frequencyLabel(range.upperBound) + " Гц")
+                }
+                .font(.caption2).foregroundStyle(.tertiary)
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
