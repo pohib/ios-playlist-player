@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
@@ -65,6 +66,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -893,6 +895,53 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun IosSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(0x2BFFFFFF), Color(0x12FFFFFF), AccentColor.copy(alpha = 0.075f))
+                )
+            )
+            .border(
+                1.dp,
+                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.48f), Color.White.copy(alpha = 0.12f))),
+                RoundedCornerShape(12.dp)
+            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Default.Search, contentDescription = null, tint = AccentColor, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(placeholder, color = Color(0xFFAAA7BC), style = MaterialTheme.typography.bodyMedium)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                cursorBrush = Brush.verticalGradient(listOf(AccentColor, Violet)),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (value.isNotEmpty()) {
+            IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(30.dp)) {
+                Icon(Icons.Default.Close, contentDescription = "Очистить поиск", tint = Color.LightGray, modifier = Modifier.size(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlaylistPlayerApp(
     playlists: Flow<List<PlaylistEntity>>,
     tracks: Flow<List<TrackEntity>>,
@@ -1117,7 +1166,7 @@ private fun PlaylistPlayerApp(
                 }
                 if (selected == 0) {
                     if (selectedPlaylistId == null) {
-                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists)
+                        LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack)
                     } else {
                         PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
@@ -1236,6 +1285,7 @@ private fun PlaylistPlayerApp(
 @Composable
 private fun ColumnScope.LibraryScreen(
     playlists: List<PlaylistEntity>,
+    tracks: List<TrackEntity>,
     importMessage: String?,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
@@ -1246,8 +1296,13 @@ private fun ColumnScope.LibraryScreen(
     onPinPlaylist: (String, Boolean) -> Unit,
     onMovePlaylist: (String, Int) -> Unit,
     onDeletePlaylist: (String) -> Unit,
-    editingPlaylists: Boolean
+    editingPlaylists: Boolean,
+    onPlayTrack: (List<TrackEntity>, Int) -> Unit
 ) {
+    var searchQuery by remember { mutableStateOf("") }
+    val filteredPlaylists = remember(playlists, searchQuery) {
+        if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
+    }
     var createDialog by remember { mutableStateOf(false) }
     var newPlaylistTitle by remember { mutableStateOf("") }
     var actionPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -1353,6 +1408,14 @@ private fun ColumnScope.LibraryScreen(
         )
     }
 
+    if (playlists.isNotEmpty()) {
+        IosSearchField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = "Поиск плейлистов",
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+        )
+    }
     if (playlists.isEmpty()) {
         Column(
             Modifier.weight(1f).fillMaxWidth(),
@@ -1390,7 +1453,7 @@ private fun ColumnScope.LibraryScreen(
 
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-            items(playlists, key = { it.id }) { playlist ->
+            items(filteredPlaylists, key = { it.id }) { playlist ->
                 var dragDistance by remember(playlist.id) { mutableStateOf(0f) }
                 val dragModifier = if (editingPlaylists) Modifier.pointerInput(playlist.id, editingPlaylists) {
                     detectDragGesturesAfterLongPress(
@@ -1454,6 +1517,9 @@ private fun ColumnScope.LibraryScreen(
                     }
                 }
             }
+        }
+        if (filteredPlaylists.isEmpty()) {
+            item { Text("Плейлисты не найдены", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp)) }
         }
         OperationStatus(importMessage, Modifier.padding(vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1655,13 +1721,11 @@ private fun ColumnScope.PlaylistDetailScreen(
                     TextButton(onClick = { transferMove = true; showTransferDialog = true }) { Text("Переместить", color = AccentColor) }
                 }
             }
-            OutlinedTextField(
+            IosSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                singleLine = true,
-                placeholder = { Text("Найти трек или исполнителя") },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = Color.LightGray) }
+                placeholder = "Найти трек или исполнителя",
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
             )
             TextButton(onClick = {
                 sortMode = when (sortMode) {
@@ -2237,8 +2301,17 @@ private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playi
     )
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
-    Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(
+        color = Color.Transparent,
+        shape = RoundedCornerShape(18.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+            .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), RoundedCornerShape(18.dp))
+    ) {
+        Row(
+            Modifier.background(Brush.linearGradient(listOf(Color(0xF52D2544), Color(0xF51B1A32), AccentColor.copy(alpha = 0.13f))))
+                .padding(11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             AnimatedTrackArtwork(
                 artworkUri,
                 Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).graphicsLayer {
