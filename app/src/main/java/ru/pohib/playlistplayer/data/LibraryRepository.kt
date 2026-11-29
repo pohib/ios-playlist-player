@@ -58,6 +58,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             TrackSource.VK -> VkClient().resolveAudioUrl(track)
             TrackSource.YANDEX -> YandexMusicClient(context).resolveAudioUrl(track)
             TrackSource.LOCAL -> error("Локальный трек уже доступен офлайн.")
+            TrackSource.APPLE_MUSIC -> error("Apple Music не разрешает скачивать защищённое аудио в локальную библиотеку.")
         }
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && !uri.host.isNullOrBlank()) { "Источник вернул небезопасную ссылку." }
