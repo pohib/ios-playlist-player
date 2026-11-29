@@ -18,8 +18,8 @@ final class EqualizerModel: ObservableObject {
         let name: String
         let gains: [Float]
         // Optional fields keep presets saved by older app versions readable.
-        let frequencies: [Float]?
-        let qValues: [Float]?
+        let frequencies: [Float]? = nil
+        let qValues: [Float]? = nil
         var id: String { name }
     }
 
@@ -671,7 +671,7 @@ struct EqualizerView: View {
     
 
     private var presetsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Пресеты").font(.headline)
                 Spacer()
@@ -680,6 +680,33 @@ struct EqualizerView: View {
                 }
                 .font(.subheadline).foregroundStyle(Theme.accentA)
             }
+
+            Button {
+                presetName = ""
+                showSave = true
+                Theme.haptic(.soft)
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text("Сохранить текущий пресет")
+                        .font(.subheadline.weight(.bold))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.bold))
+                        .opacity(0.8)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .stroke(Color.white.opacity(0.22), lineWidth: 0.8))
+                .shadow(color: Theme.accentA.opacity(0.22), radius: 10, y: 4)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Сохранить текущие настройки частот, усиления и добротности как отдельный пресет")
+
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(eq.allPresets) { preset in
@@ -699,13 +726,6 @@ struct EqualizerView: View {
                                 }
                             }
                         }
-                    }
-                    Button { presetName = ""; showSave = true } label: {
-                        Label("Сохранить", systemImage: "plus")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.white)
-                            .padding(.vertical, 9).padding(.horizontal, 14)
-                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                     }
                 }
             }
