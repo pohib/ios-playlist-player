@@ -212,9 +212,7 @@ struct PlaylistsView: View {
                       allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
             Task {
-                let id = library.createLocalPlaylist(title: "Локальные треки")
-                let count = await library.addLocalFiles(urls, to: id)
-                if count == 0 { library.deletePlaylist(id: id) }
+                let count = await library.importLocalTracks(urls)
                 notice = Notice(title: count > 0 ? "Готово" : "Не удалось импортировать",
                                 text: count > 0 ? "Добавлено отдельных треков: \(count)." : "Не удалось прочитать выбранные аудиофайлы.")
             }
@@ -1285,7 +1283,7 @@ struct ImportLinkSheet: View {
                                 .foregroundStyle(isYandexConnected ? .green : .secondary)
                         }
                         if !isYandexConnected {
-                            Text("Чтобы клонировать плейлист из Яндекс Музыки, сначала войди в аккаунт. Это займёт всего минуту.")
+                            Text("Чтобы добавлять треки и плейлисты из Яндекс Музыки, сначала войди в аккаунт.")
                                 .font(.footnote).foregroundStyle(.secondary)
                             Button {
                                 showYandexSettings = true
@@ -1294,7 +1292,7 @@ struct ImportLinkSheet: View {
                             }
                             .buttonStyle(GradientButtonStyle())
                         } else {
-                            Text("Готово к импорту: вставь ссылку на плейлист Яндекса ниже.")
+                            Text("Готово к импорту: вставь ссылку на трек или плейлист Яндекса ниже.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
