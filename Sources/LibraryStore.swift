@@ -794,20 +794,28 @@ final class LibraryStore: ObservableObject {
 
         var strict: [String: Track] = [:]
         var relaxed: [String: [Track]] = [:]
+        var strictLocal: [String: Track] = [:]
+        var relaxedLocal: [String: [Track]] = [:]
         for p in playlists where p.id != id {
             for t in p.tracks where t.isPlayable {
                 let sk = TrackMatcher.strictKey(artist: t.artist, title: t.title)
                 if strict[sk] == nil || (strict[sk]?.localFilename == nil && t.localFilename != nil) { strict[sk] = t }
                 relaxed[TrackMatcher.relaxedKey(artist: t.artist, title: t.title), default: []].append(t)
+                if t.localFilename != nil {
+                    if strictLocal[sk] == nil { strictLocal[sk] = t }
+                    relaxedLocal[TrackMatcher.relaxedKey(artist: t.artist, title: t.title), default: []].append(t)
+                }
             }
         }
 
         var found: [(UUID, Track)] = []
         for m in missing {
-            var candidate = strict[TrackMatcher.strictKey(artist: m.artist, title: m.title)]
+            let strictCandidates = m.source == .spotify ? strictLocal : strict
+            let relaxedCandidates = m.source == .spotify ? relaxedLocal : relaxed
+            var candidate = strictCandidates[TrackMatcher.strictKey(artist: m.artist, title: m.title)]
             if let c = candidate, !TrackMatcher.close(m.duration, Double(c.duration), tolerance: 6) { candidate = nil }
             if candidate == nil {
-                candidate = relaxed[TrackMatcher.relaxedKey(artist: m.artist, title: m.title)]?
+                candidate = relaxedCandidates[TrackMatcher.relaxedKey(artist: m.artist, title: m.title)]?
                     .first { TrackMatcher.close(m.duration, Double($0.duration), tolerance: 3) }
             }
             if let c = candidate { found.append((m.id, c)) }
