@@ -1418,6 +1418,11 @@ struct ImportLinkSheet: View {
     @State private var link = ""
     @State private var isYandexConnected = YandexCredentials.token != nil
     @State private var showYandexSettings = false
+    @FocusState private var isLinkFieldFocused: Bool
+
+    private var isUnsupportedVKPlaylistLink: Bool {
+        VKURL.isUnsupportedPlaylistLink(link)
+    }
 
     private var isYandexLink: Bool {
         YandexURL.isPlaylist(link) || YandexURL.isTrack(link)
@@ -1425,12 +1430,14 @@ struct ImportLinkSheet: View {
 
     private var canImport: Bool {
         !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isUnsupportedVKPlaylistLink
             && (!isYandexLink || isYandexConnected)
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            ScrollViewReader { scrollProxy in
+                ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
                         Image(systemName: "link.circle.fill")
@@ -1496,19 +1503,32 @@ struct ImportLinkSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .stroke(Theme.accentA.opacity(0.18), lineWidth: 1))
 
-                    HStack(spacing: 10) {
-                        Image(systemName: "person.2.fill")
-                            .font(.title3)
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Color.blue.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("ВКонтакте").font(.headline)
-                            Text("Вход не нужен — публичные плейлисты доступны сразу")
-                                .font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "person.2.fill")
+                                .font(.title3)
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Color.blue.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("ВКонтакте").font(.headline)
+                                Text("Для плейлистов используй ссылку с ключом доступа")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         }
-                        Spacer()
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Text("Как скопировать правильную ссылку:")
+                            .font(.subheadline.weight(.semibold))
+                        Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Скопировать».")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Нужный формат:")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("https://vk.ru/audio-192178570_456239073_4c158d1a31d9286725")
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(16)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
@@ -1520,7 +1540,15 @@ struct ImportLinkSheet: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
-                        if isYandexLink && !isYandexConnected {
+                            .focused($isLinkFieldFocused)
+                            .id("import-link-input")
+                        if isUnsupportedVKPlaylistLink {
+                            Label("Эта ссылка не подойдёт для импорта без входа в VK.", systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption.weight(.medium)).foregroundStyle(.orange)
+                            Text("VK скопировал короткую ссылку вида audio_playlist241688629_71. Вернись в приложение VK и скопируй ссылку через «Поделиться» → «Поделиться через…» → «Скопировать» — нужна ссылка формата audio-OWNER_ID_TRACK_ID_ACCESS_KEY.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if isYandexLink && !isYandexConnected {
                             Label("Для этой ссылки нужен вход в Яндекс", systemImage: "info.circle")
                                 .font(.caption).foregroundStyle(.orange)
                         }
@@ -1538,6 +1566,16 @@ struct ImportLinkSheet: View {
                     .opacity(canImport ? 1 : 0.55)
                 }
                 .padding(20)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: isLinkFieldFocused) { _, focused in
+                    guard focused else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        withAnimation(.easeOut(duration: 0.22)) {
+                            scrollProxy.scrollTo("import-link-input", anchor: .bottom)
+                        }
+                    }
+                }
             }
             .background { AppBackground() }
             .navigationTitle("Импорт")
