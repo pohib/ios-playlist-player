@@ -158,6 +158,13 @@ final class YandexOAuthLogin {
     private static let clientID = "23cabbbdc6cd418abb4b39c32c41195d"
     private static let clientSecret = "53bc75238f0c4d08a118e51fe9203300"
     private static let oauthBase = URL(string: "https://oauth.yandex.ru")!
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.waitsForConnectivity = true
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 90
+        return URLSession(configuration: configuration)
+    }()
 
     private struct DeviceCode: Decodable {
         let deviceCode: String
@@ -193,11 +200,33 @@ final class YandexOAuthLogin {
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = formBody(fields)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw AppError(message: "Яндекс OAuth вернул некорректный ответ.")
+
+        // Открытие страницы подтверждения уводит приложение в фон. iOS может
+        // оборвать текущий запрос при переключении сети/возврате из Safari.
+        // Повторяем только временные сетевые ошибки, не скрывая OAuth-ответы.
+        let retryable: Set<URLError.Code> = [
+            .networkConnectionLost, .notConnectedToInternet, .timedOut,
+            .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
+            .networkUnavailableReason
+        ]
+        var lastError: Error?
+        for attempt in 0..<6 {
+            try Task.checkCancellation()
+            do {
+                let (data, response) = try await Self.session.data(for: request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw AppError(message: "Яндекс OAuth вернул некорректный ответ.")
+                }
+                return (data, http)
+            } catch let error as URLError where retryable.contains(error.code) {
+                lastError = error
+                guard attempt < 5 else { break }
+                let delay = min(pow(2.0, Double(attempt)), 12.0)
+                try await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            }
         }
-        return (data, http)
+        if let lastError { throw lastError }
+        throw AppError(message: "Не удалось связаться с Яндекс OAuth.")
     }
 
     func signIn(onCode: @escaping @MainActor (String, URL) -> Void) async throws {
