@@ -1000,7 +1000,7 @@ private fun PlaylistPlayerApp(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(Color(0xFF090916), Color(0xFF17152D), Color(0xFF26143D)))
+                Brush.linearGradient(listOf(Color(0xFF090916), Color(0xFF17152D), AccentColor.copy(alpha = 0.18f)))
             ),
             containerColor = Color.Transparent,
             bottomBar = {
@@ -1043,9 +1043,18 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId != null) {
                         IconButton(onClick = onBackToLibrary) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("VK · Яндекс Музыка · Apple Music · Локальная библиотека", color = Color.LightGray)
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                                .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.LibraryMusic, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                            Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text("VK · Яндекс Музыка · Apple Music", color = Color(0xFFC9C6DA), style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     Box {
                         IconButton(onClick = { showMainMenu = true }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.White) }
