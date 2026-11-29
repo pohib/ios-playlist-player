@@ -25,7 +25,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         onProgress: (Int, Int, String) -> Unit = { _, _, _ -> }
     ): OfflineBatchResult = withContext(Dispatchers.IO) {
         val pending = dao.getTracks(playlistId).filter {
-            it.source != TrackSource.LOCAL && !it.offlineDownload
+            it.source != TrackSource.LOCAL && !it.offlineDownload && it.localUri.isNullOrBlank()
         }
         var downloaded = 0
         val failures = mutableListOf<String>()
@@ -53,10 +53,19 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
     }
 
     suspend fun downloadOffline(track: TrackEntity, onProgress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
-        require(track.source != TrackSource.LOCAL) { "Локальный трек уже доступен офлайн." }
-        val url = when (track.source) {
-            TrackSource.VK -> VkClient().resolveAudioUrl(track)
-            TrackSource.YANDEX -> YandexMusicClient(context).resolveAudioUrl(track)
+        require(track.source != TrackSource.LOCAL && track.localUri.isNullOrBlank()) {
+            "Для этого трека уже выбран локальный аудиофайл."
+        }
+        val url = when {
+            !track.vkAudioId.isNullOrBlank() -> VkClient().resolveAudioUrl(track)
+            track.source == TrackSource.VK -> VkClient().resolveAudioUrl(track)
+            track.source == TrackSource.YANDEX -> YandexMusicClient(context).resolveAudioUrl(track)
+            else -> error("Для этого источника офлайн-загрузка не поддерживается.")
+        }
+        /* legacy source dispatch removed */
+        val unusedLegacyDispatch = when (track.source) {
+            TrackSource.VK -> "" 
+            TrackSource.YANDEX -> ""
             TrackSource.LOCAL -> error("Локальный трек уже доступен офлайн.")
             TrackSource.APPLE_MUSIC -> error("Apple Music не разрешает скачивать защищённое аудио в локальную библиотеку.")
         }
