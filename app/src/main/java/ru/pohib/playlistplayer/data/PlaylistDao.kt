@@ -39,6 +39,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM tracks WHERE playlistId = :playlistId")
     suspend fun getTracks(playlistId: String): List<TrackEntity>
 
+    @Query("SELECT * FROM tracks WHERE id = :trackId LIMIT 1")
+    suspend fun getTrack(trackId: String): TrackEntity?
+
     @Query("SELECT * FROM tracks WHERE offlineDownload = 1")
     suspend fun getOfflineTracks(): List<TrackEntity>
 
