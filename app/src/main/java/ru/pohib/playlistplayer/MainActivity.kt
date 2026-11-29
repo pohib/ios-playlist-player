@@ -552,10 +552,17 @@ private fun ColumnScope.PlaylistDetailScreen(
     var editedTitle by remember { mutableStateOf("") }
     var editedArtist by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
-    val visibleTracks = remember(tracks, searchQuery) {
+    var sortMode by remember { mutableStateOf("Добавлены") }
+    val visibleTracks = remember(tracks, searchQuery, sortMode) {
         val query = searchQuery.trim()
-        if (query.isEmpty()) tracks else tracks.filter {
+        val filtered = if (query.isEmpty()) tracks else tracks.filter {
             it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+        }
+        when (sortMode) {
+            "Название" -> filtered.sortedBy { it.title.lowercase() }
+            "Исполнитель" -> filtered.sortedBy { it.artist.lowercase() }
+            "Длительность" -> filtered.sortedBy { it.durationMs }
+            else -> filtered.sortedBy { it.sortOrder }
         }
     }
     editingTrack?.let { track ->
@@ -586,6 +593,16 @@ private fun ColumnScope.PlaylistDetailScreen(
                 placeholder = { Text("Найти трек или исполнителя") },
                 leadingIcon = { Icon(Icons.Default.Search, null, tint = Color.LightGray) }
             )
+            TextButton(onClick = {
+                sortMode = when (sortMode) {
+                    "Добавлены" -> "Название"
+                    "Название" -> "Исполнитель"
+                    "Исполнитель" -> "Длительность"
+                    else -> "Добавлены"
+                }
+            }) {
+                Text("Сортировка: $sortMode", color = Pink)
+            }
         }
         if (tracks.isEmpty()) {
             Text("В этом плейлисте пока нет треков", color = Color.LightGray)
