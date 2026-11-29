@@ -658,6 +658,9 @@ struct PlaylistDetailView: View {
                 library.duplicatePlaylist(id: playlistID)
                 notice = Notice(title: "Готово", text: "Копия плейлиста создана.")
             }
+            Button("Удалить плейлист", systemImage: "trash", role: .destructive) {
+                library.deletePlaylist(id: playlistID)
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
         }
