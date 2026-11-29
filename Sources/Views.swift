@@ -1911,36 +1911,37 @@ struct TrackRow: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 8)
         .background {
-            if isCurrent {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [Theme.bgTop.opacity(0.96), Theme.bgBottom.opacity(0.94)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing))
-                    Circle()
-                        .fill(Theme.accentB.opacity(isPlaying ? 0.28 : 0.14))
-                        .frame(width: 190, height: 190)
-                        .blur(radius: 48)
-                        .offset(x: 76, y: -18)
-                    Circle()
-                        .fill(Theme.accentA.opacity(isPlaying ? 0.20 : 0.10))
-                        .frame(width: 150, height: 150)
-                        .blur(radius: 42)
-                        .offset(x: -72, y: 22)
+            ZStack {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(isCurrent
+                        ? LinearGradient(colors: [Theme.bgTop.opacity(0.98), Theme.bgBottom.opacity(0.96)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+                        : LinearGradient(colors: [Color.white.opacity(0.055), Color.white.opacity(0.025)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                if isCurrent {
+                    HStack(spacing: 0) {
+                        Theme.accentA.opacity(isPlaying ? 0.18 : 0.09)
+                        Theme.accentB.opacity(isPlaying ? 0.22 : 0.10)
+                    }
+                    .blur(radius: 28)
                     SpectrumAnalyzerBackground(isActive: isPlaying)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .opacity(isPlaying ? 0.94 : 0.48)
+                        .frame(maxWidth: .infinity)
+                        .opacity(isPlaying ? 0.72 : 0.34)
                     LinearGradient(colors: [
-                        Theme.bgTop.opacity(0.58),
-                        Theme.bgBottom.opacity(0.28),
-                        Theme.bgBottom.opacity(0.06)
+                        Theme.bgTop.opacity(0.82),
+                        Theme.bgBottom.opacity(0.48),
+                        Theme.bgBottom.opacity(0.24)
                     ], startPoint: .leading, endPoint: .trailing)
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(LinearGradient(colors: [
-                            Theme.accentA.opacity(0.48), Theme.accentB.opacity(0.38)
-                        ], startPoint: .leading, endPoint: .trailing), lineWidth: 0.9)
                 }
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(isCurrent
+                        ? LinearGradient(colors: [Theme.accentA.opacity(0.42), Theme.accentB.opacity(0.36)],
+                                         startPoint: .leading, endPoint: .trailing)
+                        : LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.045)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9)
             }
+            .frame(height: 68)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .opacity(track.isPlayable ? 1 : 0.78)
@@ -2165,17 +2166,20 @@ struct FullPlayerView: View {
                                value: player.isPlaying)
                 HStack {
                     Image(systemName: "chevron.left")
-                    Spacer()
+                        .padding(.leading, 3)
+                    Spacer(minLength: 0)
                     Image(systemName: "chevron.right")
+                        .padding(.trailing, 3)
                 }
-                .font(.system(size: 16, weight: .black))
-                .foregroundStyle(.white.opacity(0.94))
-                .padding(.horizontal, 7)
-                .frame(width: 354)
-                .shadow(color: Theme.accentB.opacity(0.9), radius: 9)
+                .font(.system(size: 27, weight: .bold))
+                .foregroundStyle(Color.white.opacity(0.58))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 8)
+                .shadow(color: Theme.accentB.opacity(0.42), radius: 12)
                 .allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity)
+            .frame(height: 316)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 12)
