@@ -64,7 +64,50 @@ final class LibraryStore: ObservableObject {
 
     
     var orderedPlaylists: [Playlist] {
-        playlists.filter { $0.id == Self.favoritesID } + playlists.filter { $0.id != Self.favoritesID }
+        let regular = playlists.enumerated().filter { $0.element.id != Self.favoritesID }
+        let sorted = regular.sorted { lhs, rhs in
+            let left = lhs.element
+            let right = rhs.element
+            if (left.isPinned == true) != (right.isPinned == true) {
+                return left.isPinned == true
+            }
+            let leftOrder = left.playlistOrder ?? lhs.offset
+            let rightOrder = right.playlistOrder ?? rhs.offset
+            return leftOrder == rightOrder ? lhs.offset < rhs.offset : leftOrder < rightOrder
+        }.map(\.element)
+        return playlists.filter { $0.id == Self.favoritesID } + sorted
+    }
+
+    func setPlaylistPinned(id: UUID, isPinned: Bool) {
+        guard id != Self.favoritesID else { return }
+        mutate(id) { $0.isPinned = isPinned }
+        normalizePlaylistOrder()
+    }
+
+    func movePlaylist(id: UUID, offset: Int) {
+        guard id != Self.favoritesID else { return }
+        var ordered = orderedPlaylists.filter { $0.id != Self.favoritesID }
+        guard let source = ordered.firstIndex(where: { $0.id == id }) else { return }
+        let destination = source + offset
+        guard destination >= 0, destination < ordered.count,
+              (ordered[source].isPinned == true) == (ordered[destination].isPinned == true) else { return }
+        let item = ordered.remove(at: source)
+        ordered.insert(item, at: destination)
+        for (index, playlist) in ordered.enumerated() {
+            if let storageIndex = playlists.firstIndex(where: { $0.id == playlist.id }) {
+                playlists[storageIndex].playlistOrder = index
+            }
+        }
+        save()
+    }
+
+    private func normalizePlaylistOrder() {
+        for (index, playlist) in orderedPlaylists.filter({ $0.id != Self.favoritesID }).enumerated() {
+            if let storageIndex = playlists.firstIndex(where: { $0.id == playlist.id }) {
+                playlists[storageIndex].playlistOrder = index
+            }
+        }
+        save()
     }
 
     func playlist(id: UUID) -> Playlist? { playlists.first { $0.id == id } }
