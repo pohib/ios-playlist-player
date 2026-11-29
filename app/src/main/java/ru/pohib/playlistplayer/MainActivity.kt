@@ -318,7 +318,7 @@ class MainActivity : ComponentActivity() {
                 onImportLink = { url ->
                     lifecycleScope.launch {
                         importMessage = "Импортирую публичный плейлист Яндекс Музыки…"
-                        runCatching { repository.importYandexPlaylist(url) }
+                        runCatching { repository.importYandexLink(url) }
                             .onSuccess { result ->
                                 importMessage = "Импортировано треков: ${result.tracks}"
                             }
@@ -646,15 +646,15 @@ private fun ColumnScope.LibraryScreen(
     if (importLinkDialog) {
         AlertDialog(
             onDismissRequest = { importLinkDialog = false },
-            title = { Text("Импорт плейлиста") },
+            title = { Text("Импорт из Яндекс Музыки") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Вставь ссылку на публичный плейлист Яндекс Музыки.", color = Color.LightGray)
+                    Text("Вставь ссылку на публичный плейлист или отдельный трек Яндекс Музыки.", color = Color.LightGray)
                     OutlinedTextField(
                         value = playlistLink,
                         onValueChange = { playlistLink = it },
-                        label = { Text("Ссылка на плейлист") },
-                        placeholder = { Text("music.yandex.ru/users/.../playlists/...") },
+                        label = { Text("Ссылка на плейлист или трек") },
+                        placeholder = { Text("music.yandex.ru/album/.../track/...") },
                         singleLine = true
                     )
                 }
