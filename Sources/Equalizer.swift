@@ -293,6 +293,23 @@ struct SpectrogramView: View {
             .opacity(0.35 + value * 0.65)
     }
 
+    private func syntheticLevel(phase: Double, position: Double, frequency: Double) -> Float {
+        let phaseFrequency: Double = 1.7 + frequency * 3.8
+        let firstPhase: Double = phase * phaseFrequency - position * 13.0
+        let secondPhase: Double = phase * 2.4 + position * 21.0 + frequency * 8.0
+        let waveA: Double = Foundation.sin(firstPhase)
+        let waveB: Double = Foundation.cos(secondPhase)
+        let wave: Double = waveA + 0.48 * waveB
+        let envelopeInput: Double = max(0.0, (wave + 1.48) / 2.96)
+        let envelope: Double = 0.12 + 0.88 * Foundation.pow(envelopeInput, 1.7)
+        let movingBand: Double = 0.25 + 0.13 * Foundation.sin(phase * 0.45)
+        let bandDistance: Double = Foundation.abs(frequency - movingBand)
+        let bandShape: Double = 0.35 + 0.65 * (1.0 - bandDistance * 1.6)
+        let pulse: Double = 0.55 + 0.45 * Foundation.sin(position * 9.0 + phase)
+        let rawLevel: Double = envelope * bandShape * pulse
+        return Float(min(1.0, max(0.0, rawLevel)))
+    }
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 18.0, paused: !spectrum.history.isEmpty)) { timeline in
             Canvas { context, size in
@@ -329,17 +346,7 @@ struct SpectrogramView: View {
                         let t = Double(column) / Double(columns)
                         for bin in 0..<bins {
                             let frequency = Double(bin) / Double(bins)
-                            let waveA = sin(phase * (1.7 + frequency * 3.8) - t * 13.0)
-                            let waveB = cos(phase * 2.4 + t * 21.0 + frequency * 8.0)
-                            let wave = waveA + 0.48 * waveB
-                            let envelopeInput = max(0.0, (wave + 1.48) / 2.96)
-                            let envelope = 0.12 + 0.88 * pow(envelopeInput, 1.7)
-                            let movingBand = 0.25 + 0.13 * sin(phase * 0.45)
-                            let bandDistance = abs(frequency - movingBand)
-                            let bandShape = 0.35 + 0.65 * (1.0 - bandDistance * 1.6)
-                            let pulse = 0.55 + 0.45 * sin(t * 9.0 + phase)
-                            let rawLevel = envelope * bandShape * pulse
-                            let level = Float(min(1.0, max(0.0, rawLevel)))
+                            let level = syntheticLevel(phase: phase, position: t, frequency: frequency)
                             let row = bins - 1 - bin
                             let rect = CGRect(x: CGFloat(column) * cellWidth,
                                               y: CGFloat(row) * cellHeight,
