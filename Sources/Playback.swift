@@ -335,7 +335,7 @@ final class StreamBackend: PlaybackBackend {
         guard let tap = StreamSpectrumTap.make(spectrum: SpectrumModel.shared) else { return nil }
         let parameters = AVMutableAudioMixInputParameters(track: track)
         if useMixID {
-            if #available(iOS 26.0, *) {
+            if #available(iOS 27.0, *) {
                 parameters.trackID = 0
             } else {
                 return nil
