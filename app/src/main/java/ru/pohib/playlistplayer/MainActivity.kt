@@ -47,6 +47,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
@@ -91,6 +93,8 @@ class MainActivity : ComponentActivity() {
     private var nowPlaying by mutableStateOf("Ничего не воспроизводится")
     private var nowPlayingArtist by mutableStateOf("")
     private var isPlaying by mutableStateOf(false)
+    private var shuffleEnabled by mutableStateOf(false)
+    private var repeatEnabled by mutableStateOf(false)
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
 
@@ -132,12 +136,18 @@ class MainActivity : ComponentActivity() {
                 nowPlaying = nowPlaying,
                 nowPlayingArtist = nowPlayingArtist,
                 isPlaying = isPlaying,
+                shuffleEnabled = shuffleEnabled,
+                repeatEnabled = repeatEnabled,
                 onOpenPlaylist = { selectedPlaylistId = it },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
                 onPlayTrack = { list, index -> playQueue(list, index) },
-                onTogglePlayback = { togglePlayback() }
+                onTogglePlayback = { togglePlayback() },
+                onPrevious = { controller?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) } },
+                onNext = { controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() else it.seekTo(0) } },
+                onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
+                onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } }
             )
         }
     }
@@ -150,6 +160,8 @@ class MainActivity : ComponentActivity() {
                     controller = future.get().also { player ->
                         player.addListener(object : Player.Listener {
                             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                            override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
+                            override fun onRepeatModeChanged(repeatMode: Int) { repeatEnabled = repeatMode != Player.REPEAT_MODE_OFF }
                             override fun onMediaMetadataChanged(metadata: MediaMetadata) {
                                 nowPlaying = metadata.title?.toString() ?: "Без названия"
                                 nowPlayingArtist = metadata.artist?.toString().orEmpty()
@@ -223,12 +235,18 @@ private fun PlaylistPlayerApp(
     nowPlaying: String,
     nowPlayingArtist: String,
     isPlaying: Boolean,
+    shuffleEnabled: Boolean,
+    repeatEnabled: Boolean,
     onOpenPlaylist: (String) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
-    onTogglePlayback: () -> Unit
+    onTogglePlayback: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onToggleRepeat: () -> Unit
 ) {
     var selected by remember { mutableIntStateOf(0) }
     val library by playlists.collectAsState(initial = emptyList())
@@ -264,7 +282,7 @@ private fun PlaylistPlayerApp(
                     SettingsPlaceholder()
                 }
                 Spacer(Modifier.weight(1f))
-                MiniPlayer(nowPlaying, nowPlayingArtist, isPlaying, onTogglePlayback)
+                MiniPlayer(nowPlaying, nowPlayingArtist, isPlaying, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat)
             }
         }
     }
@@ -363,7 +381,7 @@ private fun SettingsPlaceholder() {
 }
 
 @Composable
-private fun MiniPlayer(title: String, artist: String, playing: Boolean, onToggle: () -> Unit) {
+private fun MiniPlayer(title: String, artist: String, playing: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -379,8 +397,18 @@ private fun MiniPlayer(title: String, artist: String, playing: Boolean, onToggle
                     Box(Modifier.fillMaxWidth(if (playing) phase else 0.12f).height(3.dp).background(Brush.horizontalGradient(listOf(Pink, Violet))))
                 }
             }
-            IconButton(onClick = onToggle) {
-                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f)) }
+                    IconButton(onClick = onToggle) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White)
+                    }
+                    IconButton(onClick = onNext) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.graphicsLayer(rotationZ = 180f)) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onShuffle) { Text(if (shuffle) "Перемешано" else "Перемешать", color = if (shuffle) Pink else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
+                    TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор: выкл.", color = if (repeat) Pink else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
+                }
             }
         }
     }
