@@ -273,6 +273,7 @@ final class StreamBackend: PlaybackBackend {
     private var statusObserver: NSKeyValueObservation?
     private var spectrumMix: AVAudioMix?
     private var tapSetupTask: Task<Void, Never>?
+    private var wantsPlayback = false
 
     var isPlaying: Bool { player.timeControlStatus != .paused }
 
@@ -282,9 +283,14 @@ final class StreamBackend: PlaybackBackend {
     }
 
     func load(url: URL, headers: [String: String]) {
-        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         tapSetupTask?.cancel()
+        tapSetupTask = nil
+        wantsPlayback = false
         spectrumMix = nil
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
         duration = 0
         if let o = endObserver { NotificationCenter.default.removeObserver(o) }
@@ -292,7 +298,7 @@ final class StreamBackend: PlaybackBackend {
             forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             self?.onEnded?()
         }
-        statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
+        statusObserver = item.observe(\\.status, options: [.new]) { [weak self] item, _ in
             let status = item.status
             let message = item.error?.localizedDescription ?? "ошибка воспроизведения"
             let seconds = item.duration.seconds
@@ -301,42 +307,59 @@ final class StreamBackend: PlaybackBackend {
                 if status == .failed { self?.onFailed?(message) }
             }
         }
-        player.replaceCurrentItem(with: item)
-        tapSetupTask = Task { [weak self] in
-            await self?.installSpectrumTap(on: item, asset: asset)
+
+        if #available(iOS 26.0, *) {
+            // Install the mix tap before the item enters AVPlayer's render pipeline.
+            spectrumMix = makeSpectrumMix(track: nil, useMixID: true)
+            item.audioMix = spectrumMix
+            player.replaceCurrentItem(with: item)
+        } else {
+            // On older systems only ordinary asset tracks can be tapped; HLS may expose none.
+            tapSetupTask = Task { @MainActor [weak self] in
+                let tracks = try? await asset.loadTracks(withMediaType: .audio)
+                guard !Task.isCancelled, let self else { return }
+                if let audioTrack = tracks?.first {
+                    self.spectrumMix = self.makeSpectrumMix(track: audioTrack, useMixID: false)
+                    item.audioMix = self.spectrumMix
+                }
+                self.player.replaceCurrentItem(with: item)
+                if self.wantsPlayback { self.player.play() }
+                self.tapSetupTask = nil
+            }
         }
     }
 
-    private func installSpectrumTap(on item: AVPlayerItem, asset: AVAsset) async {
-        let parameters: AVMutableAudioMixInputParameters
-        if #available(iOS 26.0, *) {
-            // iOS 26 supports tapping the combined output of every AVPlayerItem,
-            // including HLS items that expose no ordinary AVAssetTrack.
-            parameters = AVMutableAudioMixInputParameters(track: nil)
-            parameters.trackID = AVAudioMixInputParametersTrackID.mixID.rawValue
-        } else {
-            // Older iOS versions can tap ordinary asset audio tracks, but not HLS mixes.
-            guard let tracks = try? await asset.loadTracks(withMediaType: .audio),
-                  let audioTrack = tracks.first else { return }
-            parameters = AVMutableAudioMixInputParameters(track: audioTrack)
+    private func makeSpectrumMix(track: AVAssetTrack?, useMixID: Bool) -> AVAudioMix? {
+        guard let tap = StreamSpectrumTap.make(spectrum: SpectrumModel.shared) else { return nil }
+        let parameters = AVMutableAudioMixInputParameters(track: track)
+        if useMixID {
+            if #available(iOS 26.0, *) {
+                parameters.trackID = AVAudioMixInputParametersTrackID.mixID.rawValue
+            } else {
+                return nil
+            }
         }
-
-        guard let tap = StreamSpectrumTap.make(spectrum: SpectrumModel.shared) else { return }
         parameters.audioTapProcessor = tap
         let mix = AVMutableAudioMix()
         mix.inputParameters = [parameters]
-        item.audioMix = mix
-        spectrumMix = mix
+        return mix
+    }
+    func play() {
+        wantsPlayback = true
+        if player.currentItem != nil { player.play() }
     }
 
-    func play() { player.play() }
-    func pause() { player.pause() }
+    func pause() {
+        wantsPlayback = false
+        player.pause()
+    }
 
     func seek(to seconds: Double) {
         player.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
     }
 
     func stop() {
+        wantsPlayback = false
         tapSetupTask?.cancel()
         tapSetupTask = nil
         player.pause()
