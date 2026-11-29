@@ -18,8 +18,16 @@ final class EqualizerModel: ObservableObject {
         let name: String
         let gains: [Float]
         // Optional fields keep presets saved by older app versions readable.
-        let frequencies: [Float]? = nil
-        let qValues: [Float]? = nil
+        let frequencies: [Float]?
+        let qValues: [Float]?
+
+        init(name: String, gains: [Float], frequencies: [Float]? = nil, qValues: [Float]? = nil) {
+            self.name = name
+            self.gains = gains
+            self.frequencies = frequencies
+            self.qValues = qValues
+        }
+
         var id: String { name }
     }
 
