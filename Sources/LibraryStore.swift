@@ -341,6 +341,12 @@ final class LibraryStore: ObservableObject {
     /// Принимает ссылку на плейлист или трек VK / Яндекс Музыки (в том числе vk.cc)
     @discardableResult
     func importLink(_ link: String) async throws -> UUID {
+        if AppleMusicURL.isPlaylist(link) { return try await importAppleMusicPlaylist(url: link) }
+        if AppleMusicURL.isSong(link) {
+            let id = singlesPlaylistID()
+            _ = try await addTrackByLink(link, to: id)
+            return id
+        }
         let expanded = await VKURL.expandShort(link)
         if YandexURL.isPlaylist(expanded) { return try await importYandexPlaylist(url: expanded) }
         if YandexURL.isTrack(expanded) {
@@ -354,7 +360,7 @@ final class LibraryStore: ObservableObject {
             _ = try await addTrackByLink(expanded, to: id)
             return id
         }
-        throw AppError(message: "Не похоже на ссылку на плейлист или трек VK / Яндекс Музыки.")
+        throw AppError(message: "Не похоже на ссылку на плейлист или трек VK, Яндекс Музыки или Apple Music.")
     }
 
     private func singlesPlaylistID() -> UUID {
@@ -371,12 +377,16 @@ final class LibraryStore: ObservableObject {
 
     /// Добавляет отдельный трек (VK или Яндекс) в плейлист. false — такой трек уже есть.
     func addTrackByLink(_ link: String, to id: UUID) async throws -> Bool {
-        let expanded = await VKURL.expandShort(link)
         let track: Track
-        if YandexURL.isTrack(expanded) {
-            track = try await YandexClient.shared.fetchTrack(url: expanded)
+        if AppleMusicURL.isSong(link) {
+            track = try await AppleMusicClient.shared.fetchSong(url: link)
         } else {
-            track = try await VKClient.shared.fetchTrack(url: expanded)
+            let expanded = await VKURL.expandShort(link)
+            if YandexURL.isTrack(expanded) {
+                track = try await YandexClient.shared.fetchTrack(url: expanded)
+            } else {
+                track = try await VKClient.shared.fetchTrack(url: expanded)
+            }
         }
         guard let p = playlist(id: id) else { throw AppError(message: "Плейлист не найден.") }
         if let key = track.identityKey, p.tracks.contains(where: { $0.identityKey == key }) { return false }
@@ -421,6 +431,44 @@ final class LibraryStore: ObservableObject {
         return playlist.id
     }
 
+    @discardableResult
+    func importAppleMusicPlaylist(url: String) async throws -> UUID {
+        let imported = try await AppleMusicClient.shared.fetchPlaylist(url: url)
+        if let existing = playlists.first(where: { $0.appleMusicID == imported.id }) {
+            _ = try await syncPlaylist(id: existing.id)
+            return existing.id
+        }
+        let playlist = Playlist(
+            title: imported.title,
+            sourceURL: imported.url,
+            tracks: imported.tracks,
+            lastSyncedAt: Date(),
+            appleMusicID: imported.id
+        )
+        playlists.insert(playlist, at: 0)
+        save()
+        return playlist.id
+    }
+
+    @discardableResult
+    func importAppleMusicLibraryPlaylist(id: String) async throws -> UUID {
+        let imported = try await AppleMusicClient.shared.fetchLibraryPlaylist(id: id)
+        if let existing = playlists.first(where: { $0.appleMusicID == imported.id }) {
+            _ = try await syncPlaylist(id: existing.id)
+            return existing.id
+        }
+        let playlist = Playlist(
+            title: imported.title,
+            sourceURL: imported.url,
+            tracks: imported.tracks,
+            lastSyncedAt: Date(),
+            appleMusicID: imported.id
+        )
+        playlists.insert(playlist, at: 0)
+        save()
+        return playlist.id
+    }
+
     func setRemoveMissing(_ value: Bool, id: UUID) {
         mutate(id) { $0.removeMissingOnSync = value }
     }
@@ -429,14 +477,18 @@ final class LibraryStore: ObservableObject {
     /// Новые треки встают рядом с соседями по порядку источника; ваша ручная сортировка сохраняется.
     /// matchSourceOrder — дополнительно привести порядок к исходному.
     func syncPlaylist(id: UUID, matchSourceOrder: Bool = false) async throws -> SyncResult {
-        guard let p = playlist(id: id), let url = p.sourceURL else {
-            throw AppError(message: "У этого плейлиста нет источника для обновления.")
+        guard let p = playlist(id: id) else {
+            throw AppError(message: "Плейлист не найден.")
         }
         let remote: [Track]
-        if YandexURL.isPlaylist(url) {
+        if let appleMusicID = p.appleMusicID {
+            remote = try await AppleMusicClient.shared.fetchLibraryPlaylist(id: appleMusicID).tracks
+        } else if let url = p.sourceURL, YandexURL.isPlaylist(url) {
             remote = try await YandexClient.shared.fetchPlaylist(url: url).tracks
-        } else {
+        } else if let url = p.sourceURL {
             remote = try await VKClient.shared.fetchPlaylist(url: url).tracks
+        } else {
+            throw AppError(message: "У этого плейлиста нет источника для обновления.")
         }
         var result = SyncResult(added: 0, removed: 0)
         mutate(id) { pl in
@@ -497,7 +549,7 @@ final class LibraryStore: ObservableObject {
             }
             pl.lastSyncedAt = Date()
         }
-        if YandexURL.isPlaylist(url) { autoMatchFromLibrary(id: id) }
+        if p.appleMusicID == nil, let url = p.sourceURL, YandexURL.isPlaylist(url) { autoMatchFromLibrary(id: id) }
         return result
     }
 
