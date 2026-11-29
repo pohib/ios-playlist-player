@@ -2,8 +2,15 @@ package ru.pohib.playlistplayer.data
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
 
 enum class TrackSource { VK, LOCAL, YANDEX }
+
+class DatabaseConverters {
+    @TypeConverter fun sourceToString(value: TrackSource): String = value.name
+    @TypeConverter fun stringToSource(value: String): TrackSource = TrackSource.valueOf(value)
+}
 
 @Entity(tableName = "playlists")
 data class PlaylistEntity(
@@ -42,8 +49,3 @@ data class TrackEntity(
         ?: yandexId?.let { "ym:$it" }
         ?: "meta:${artist.lowercase()}|${title.lowercase()}|${durationMs}"
 }
-
-data class PlaylistWithTracks(
-    val playlist: PlaylistEntity,
-    val tracks: List<TrackEntity>
-)
