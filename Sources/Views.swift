@@ -264,9 +264,12 @@ struct PlaylistsView: View {
                 .contextMenu {
                     Button("Название и обложка", systemImage: "pencil") { editing = IDBox(id: playlist.id) }
                     Button("Дублировать", systemImage: "plus.square.on.square") {
-                        let copyID = library.duplicatePlaylist(id: playlist.id)
-                        let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
-                        notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
+                        if let copyID = library.duplicatePlaylist(id: playlist.id) {
+                            let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
+                            notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
+                        } else {
+                            notice = Notice(title: "Ошибка", text: "Не удалось создать копию плейлиста.")
+                        }
                     }
                     Button("Удалить", systemImage: "trash", role: .destructive) {
                         library.deletePlaylist(id: playlist.id)
@@ -690,8 +693,21 @@ struct PlaylistDetailView: View {
             }
             Button("Отмена", role: .cancel) {}
         }
-        .alert(item: $notice) { n in
-            Alert(title: Text(n.title), message: Text(n.text), dismissButton: .default(Text("OK")))
+        .overlay(alignment: .top) {
+            if let notice {
+                NoticeToast(notice: notice) {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { self.notice = nil }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .zIndex(20)
+            }
+        }
+        .task(id: notice?.id) {
+            guard notice != nil else { return }
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { notice = nil }
         }
         .sheet(isPresented: $showEditSheet) { PlaylistEditSheet(playlistID: playlistID) }
         .sheet(isPresented: $showWizard) { LinkWizardSheet(playlistID: playlistID) }
@@ -753,9 +769,12 @@ struct PlaylistDetailView: View {
                 Label("Поделиться списком треков", systemImage: "square.and.arrow.up")
             }
             Button("Дублировать плейлист", systemImage: "plus.square.on.square") {
-                let copyID = library.duplicatePlaylist(id: playlistID)
-                let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
-                notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
+                if let copyID = library.duplicatePlaylist(id: playlistID) {
+                    let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
+                    notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
+                } else {
+                    notice = Notice(title: "Ошибка", text: "Не удалось создать копию плейлиста.")
+                }
             }
             Button("Удалить плейлист", systemImage: "trash", role: .destructive) {
                 library.deletePlaylist(id: playlistID)
