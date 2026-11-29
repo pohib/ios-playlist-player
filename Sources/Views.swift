@@ -1047,9 +1047,9 @@ struct YandexSettingsView: View {
                     }
                 }
                 Section("Первичная настройка") {
-                    Text("Один раз зарегистрируй приложение в Яндекс OAuth и вставь сюда его Client ID. В настройках OAuth укажи Redirect URI: playlistplayer://yandex-auth. После этого вход будет открываться в системном окне Яндекс ID — пароль приложение не получает, токен сохраняется автоматически.")
+                    Text("Один раз создай приложение типа «Для авторизации пользователей», включи платформу «Веб-сервисы» и задай Redirect URI: playlistplayer://yandex-auth. Вставь сюда выданный Client ID. После этого вход будет открываться в системном окне Яндекс ID — пароль приложение не получает, токен сохраняется автоматически.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Link("Открыть Яндекс OAuth", destination: URL(string: "https://oauth.yandex.ru/client/new")!)
+                    Link("Открыть Яндекс OAuth", destination: URL(string: "https://oauth.yandex.ru/client/new/id/")!)
                 }
                 Section {
                     Text("Вход нужен для полного воспроизведения и офлайн-загрузки треков. Сам OAuth-токен не нужно искать или копировать: приложение получает его после входа и хранит в Keychain.")
