@@ -363,6 +363,27 @@ class MainActivity : ComponentActivity() {
                         dao.getPlaylist(id)?.let { dao.upsertPlaylist(it.copy(title = title.trim())) }
                     }
                 },
+                onPinPlaylist = { id, pinned ->
+                    lifecycleScope.launch {
+                        dao.getPlaylist(id)?.let { dao.upsertPlaylist(it.copy(isPinned = pinned)) }
+                        dao.getAllPlaylists().filter { it.id != LibraryIds.FAVORITES }
+                            .forEachIndexed { index, playlist -> dao.updatePlaylistOrder(playlist.id, index) }
+                    }
+                },
+                onMovePlaylist = { id, offset ->
+                    lifecycleScope.launch {
+                        val ordered = dao.getAllPlaylists().filter { it.id != LibraryIds.FAVORITES }.toMutableList()
+                        val source = ordered.indexOfFirst { it.id == id }
+                        val destination = source + offset
+                        if (source >= 0 && destination in ordered.indices &&
+                            ordered[source].isPinned == ordered[destination].isPinned
+                        ) {
+                            val item = ordered.removeAt(source)
+                            ordered.add(destination, item)
+                            ordered.forEachIndexed { index, playlist -> dao.updatePlaylistOrder(playlist.id, index) }
+                        }
+                    }
+                },
                 onDeletePlaylist = { id ->
                     lifecycleScope.launch {
                         offlineBatchJob?.cancel()
@@ -902,6 +923,8 @@ private fun PlaylistPlayerApp(
     onSharePlaylist: (String, List<TrackEntity>) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
+    onPinPlaylist: (String, Boolean) -> Unit,
+    onMovePlaylist: (String, Int) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onDownloadPlaylist: (String) -> Unit,
     onCancelOfflineDownload: () -> Unit,
@@ -976,7 +999,7 @@ private fun PlaylistPlayerApp(
                 }
                 if (selected == 0) {
                     if (selectedPlaylistId == null) {
-                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
+                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist)
                     } else {
                         PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
@@ -1066,6 +1089,8 @@ private fun ColumnScope.LibraryScreen(
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
+    onPinPlaylist: (String, Boolean) -> Unit,
+    onMovePlaylist: (String, Int) -> Unit,
     onDeletePlaylist: (String) -> Unit
 ) {
     var createDialog by remember { mutableStateOf(false) }
@@ -1202,6 +1227,7 @@ private fun ColumnScope.LibraryScreen(
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.LibraryMusic, null, tint = AccentColor)
                         Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
+                        if (playlist.isPinned) Text("📌", modifier = Modifier.padding(end = 4.dp))
                         IconButton(onClick = {
                             actionPlaylist = playlist
                             renameTitle = playlist.title
@@ -1224,7 +1250,32 @@ private fun ColumnScope.LibraryScreen(
                 AlertDialog(
                     onDismissRequest = { actionPlaylist = null },
                     title = { Text(playlist.title) },
-                    text = { Text("Управление плейлистом") },
+                    text = {
+                        val index = playlists.indexOfFirst { it.id == playlist.id }
+                        val previous = playlists.getOrNull(index - 1)
+                        val next = playlists.getOrNull(index + 1)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Управление плейлистом")
+                            if (playlist.id != LibraryIds.FAVORITES) {
+                                TextButton(onClick = {
+                                    onPinPlaylist(playlist.id, !playlist.isPinned)
+                                    actionPlaylist = null
+                                }) {
+                                    Text(if (playlist.isPinned) "Открепить от начала" else "Закрепить вверху")
+                                }
+                                Row {
+                                    TextButton(
+                                        onClick = { onMovePlaylist(playlist.id, -1); actionPlaylist = null },
+                                        enabled = previous != null && previous.id != LibraryIds.FAVORITES && previous.isPinned == playlist.isPinned
+                                    ) { Text("↑ Выше") }
+                                    TextButton(
+                                        onClick = { onMovePlaylist(playlist.id, 1); actionPlaylist = null },
+                                        enabled = next != null && next.id != LibraryIds.FAVORITES && next.isPinned == playlist.isPinned
+                                    ) { Text("↓ Ниже") }
+                                }
+                            }
+                        }
+                    },
                     confirmButton = {
                         TextButton(onClick = {
                             renameTitle = playlist.title
