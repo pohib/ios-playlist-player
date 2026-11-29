@@ -207,19 +207,19 @@ struct AnimatedTrackCover: View {
     private var isAnimating: Bool { animationEnabled && player.isPlaying }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !isAnimating)) { context in
             let elapsed = context.date.timeIntervalSinceReferenceDate
             let phase = isAnimating ? (elapsed.truncatingRemainder(dividingBy: 3.6) / 3.6) : 0
-            let pulse = isAnimating ? 1 + 0.024 * sin(elapsed * 2 * .pi / 3.8) : 1
+            let pulse = isAnimating ? 1 + 0.008 * sin(elapsed * 2 * .pi / 5.2) : 1
 
             TrackCover(track: track, size: size)
                 .overlay {
                     LinearGradient(
                         colors: [
                             .clear,
-                            Theme.accentA.opacity(isAnimating ? 0.38 : 0.04),
-                            Color.white.opacity(isAnimating ? 0.30 : 0.025),
-                            Theme.accentB.opacity(isAnimating ? 0.40 : 0.04),
+                            Theme.accentA.opacity(isAnimating ? 0.16 : 0.025),
+                            Color.white.opacity(isAnimating ? 0.10 : 0.015),
+                            Theme.accentB.opacity(isAnimating ? 0.17 : 0.025),
                             .clear
                         ],
                         startPoint: UnitPoint(x: phase * 2.4 - 1.2, y: 0),
@@ -229,14 +229,14 @@ struct AnimatedTrackCover: View {
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
-                        .stroke(Theme.accentGradient.opacity(isAnimating ? 0.92 : 0.12),
+                        .stroke(Theme.accentGradient.opacity(isAnimating ? 0.58 : 0.10),
                                 lineWidth: isAnimating ? 1.8 : 1)
-                        .shadow(color: Theme.accentA.opacity(isAnimating ? 0.72 : 0),
+                        .shadow(color: Theme.accentA.opacity(isAnimating ? 0.38 : 0),
                                 radius: isAnimating ? max(5, size * 0.075) : 0)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.14, style: .continuous))
                 .scaleEffect(pulse)
-                .shadow(color: Theme.accentA.opacity(isAnimating ? 0.48 : 0.10),
+                .shadow(color: Theme.accentA.opacity(isAnimating ? 0.28 : 0.08),
                         radius: isAnimating ? max(9, size * 0.11) : 6, y: isAnimating ? 5 : 2)
                 .frame(width: size, height: size)
         }
