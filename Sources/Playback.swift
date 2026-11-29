@@ -242,7 +242,7 @@ private enum StreamSpectrumTap {
             }
         )
 
-        var unmanagedTap: Unmanaged<MTAudioProcessingTap>?
+        var unmanagedTap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(
             kCFAllocatorDefault,
             &callbacks,
@@ -253,7 +253,7 @@ private enum StreamSpectrumTap {
             retainedContext.release()
             return nil
         }
-        return unmanagedTap.takeRetainedValue()
+        return unmanagedTap
     }
 }
 
@@ -282,6 +282,7 @@ final class StreamBackend: PlaybackBackend {
         return t.isFinite ? t : 0
     }
 
+    @MainActor
     func load(url: URL, headers: [String: String]) {
         tapSetupTask?.cancel()
         tapSetupTask = nil
@@ -308,7 +309,7 @@ final class StreamBackend: PlaybackBackend {
             }
         }
 
-        if #available(iOS 26.0, *) {
+        if #available(iOS 27.0, *) {
             // Install the mix tap before the item enters AVPlayer's render pipeline.
             spectrumMix = makeSpectrumMix(track: nil, useMixID: true)
             item.audioMix = spectrumMix
@@ -329,12 +330,13 @@ final class StreamBackend: PlaybackBackend {
         }
     }
 
+    @MainActor
     private func makeSpectrumMix(track: AVAssetTrack?, useMixID: Bool) -> AVAudioMix? {
         guard let tap = StreamSpectrumTap.make(spectrum: SpectrumModel.shared) else { return nil }
         let parameters = AVMutableAudioMixInputParameters(track: track)
         if useMixID {
             if #available(iOS 26.0, *) {
-                parameters.trackID = AVAudioMixInputParametersTrackID.mixID.rawValue
+                parameters.trackID = 0
             } else {
                 return nil
             }
