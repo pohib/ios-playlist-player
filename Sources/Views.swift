@@ -881,7 +881,7 @@ struct PlaylistDetailView: View {
                 notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
             }
         }
-        .listRowInsets(EdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14))
+.listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -1924,20 +1924,42 @@ struct TrackRow: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 8)
         .background {
-            if isCurrent && spectrumEnabled {
-                SpectrumAnalyzerBackground(isActive: isPlaying)
-                    .frame(height: 68)
-                    .opacity(isPlaying ? 0.48 : 0.20)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(isCurrent
+                        ? LinearGradient(colors: [Theme.bgTop.opacity(0.94), Theme.bgBottom.opacity(0.88)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)
+                        : LinearGradient(colors: [Color.white.opacity(0.075), Color.white.opacity(0.035)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                if isCurrent {
+                    LinearGradient(colors: [
+                        Theme.accentA.opacity(isPlaying ? 0.16 : 0.08),
+                        Theme.accentB.opacity(isPlaying ? 0.19 : 0.09)
+                    ], startPoint: .leading, endPoint: .trailing)
+                    .blur(radius: 18)
+                    if spectrumEnabled {
+                        SpectrumAnalyzerBackground(isActive: isPlaying)
+                            .opacity(isPlaying ? 0.58 : 0.24)
+                    }
+                    LinearGradient(colors: [
+                        Theme.bgTop.opacity(0.58),
+                        Theme.bgBottom.opacity(0.18)
+                    ], startPoint: .leading, endPoint: .trailing)
+                }
             }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 4)
+            .padding(.vertical, 3)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .stroke(isCurrent
-                    ? LinearGradient(colors: [Theme.accentA.opacity(0.58), Theme.accentB.opacity(0.48)],
+                    ? LinearGradient(colors: [Theme.accentA.opacity(0.62), Theme.accentB.opacity(0.50)],
                                      startPoint: .leading, endPoint: .trailing)
-                    : LinearGradient(colors: [Color.white.opacity(0.17), Color.white.opacity(0.08)],
+                    : LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.075)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3)
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .opacity(track.isPlayable ? 1 : 0.78)
