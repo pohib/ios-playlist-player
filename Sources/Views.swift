@@ -947,31 +947,86 @@ struct PlaylistDetailView: View {
     }
 
     private func editBar(_ playlist: Playlist) -> some View {
-        HStack(spacing: 14) {
-            Button(selection.count == playlist.tracks.count && !playlist.tracks.isEmpty ? "Снять всё" : "Все") {
-                selection = selection.count == playlist.tracks.count ? [] : Set(playlist.tracks.map { $0.id })
+        let allSelected = !playlist.tracks.isEmpty && selection.count == playlist.tracks.count
+        let selectedTracks = playlist.tracks.filter { selection.contains($0.id) }
+        let offlineCount = selectedTracks.filter {
+            $0.localFilename != nil && ($0.isOfflineDownload == true || $0.vkAudioId != nil || $0.source == .yandex)
+        }.count
+
+        return HStack(spacing: 9) {
+            Button {
+                withAnimation(.snappy(duration: 0.2)) {
+                    selection = allSelected ? [] : Set(playlist.tracks.map { $0.id })
+                }
+                Theme.haptic()
+            } label: {
+                Text(allSelected ? "Снять" : "Все")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .frame(height: 38)
+                    .background(Theme.accentA.opacity(0.20), in: Capsule())
+                    .overlay(Capsule().stroke(Theme.accentA.opacity(0.35), lineWidth: 1))
             }
-            Text("\(selection.count) выбрано").font(.footnote).foregroundStyle(.secondary)
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityLabel(allSelected ? "Снять выделение" : "Выбрать все треки")
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(selection.count)")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.primary)
+                Text("выбрано")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+            .fixedSize()
+
+            Spacer(minLength: 2)
+
             if selection.count == 1, let id = selection.first,
                let track = playlist.tracks.first(where: { $0.id == id }) {
-                Button { editTrack = track } label: { Image(systemName: "pencil") }
-                    .accessibilityLabel("Изменить выбранный трек")
+                editActionButton("pencil", label: "Изменить выбранный трек") { editTrack = track }
                 if track.source == .yandex || !track.isPlayable {
-                    Button { linkTrack = track } label: { Image(systemName: "link") }
-                        .accessibilityLabel("Привязать звук к выбранному треку")
+                    editActionButton("link", label: "Привязать звук к выбранному треку") { linkTrack = track }
                 }
             }
-            Button { pickerMode = .move } label: { Image(systemName: "folder") }
+            if offlineCount > 0 {
+                editActionButton("arrow.down.circle", label: "Удалить офлайн-копии выбранных треков", tint: .orange) {
+                    let removed = selectedTracks.reduce(0) { count, track in
+                        count + (library.removeDownload(trackID: track.id, in: playlistID) ? 1 : 0)
+                    }
+                    notice = Notice(title: removed == offlineCount ? "Готово" : "Не всё удалено",
+                                    text: "Удалено офлайн-файлов: \(removed) из \(offlineCount).")
+                }
+            }
+            editActionButton("folder", label: "Переместить выбранные треки") { pickerMode = .move }
                 .disabled(selection.isEmpty)
-            Button { pickerMode = .copy } label: { Image(systemName: "doc.on.doc") }
+            editActionButton("doc.on.doc", label: "Копировать выбранные треки") { pickerMode = .copy }
                 .disabled(selection.isEmpty)
-            Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
+            editActionButton("trash", label: "Удалить выбранные треки", tint: .red) { confirmDelete = true }
                 .disabled(selection.isEmpty)
         }
-        .font(.title3)
-        .padding(.horizontal, 16).padding(.vertical, 12)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .stroke(Color.white.opacity(0.12), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.22), radius: 14, y: 6)
+    }
+
+    private func editActionButton(_ symbol: String, label: String, tint: Color = .white,
+                                  action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 34, height: 36)
+                .background(Color.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .stroke(Color.white.opacity(0.09), lineWidth: 0.7))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     // MARK: действия
@@ -1408,17 +1463,35 @@ struct DownloadPanel: View {
                 }
 
                 if let job = downloads.jobs[playlist.id] {
-                    ProgressView(value: Double(job.done + job.failed), total: Double(max(job.total, 1)))
-                        .tint(Theme.accentA)
-                    HStack {
-                        Text("Скачивание \(job.done + job.failed) из \(job.total) · \(job.current)")
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer()
-                        Button { downloads.cancel(playlist.id) } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 7) {
+                        GeometryReader { geometry in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(Color.white.opacity(0.09))
+                                Capsule()
+                                    .fill(Theme.accentGradient)
+                                    .frame(width: geometry.size.width * min(1, Double(job.done + job.failed) / Double(max(job.total, 1))))
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Остановить скачивание")
+                        .frame(height: 7)
+                        HStack(alignment: .center, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Скачивание \(job.done + job.failed) из \(job.total)")
+                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .foregroundStyle(.primary)
+                                Text(job.current.isEmpty ? "Подготовка…" : job.current)
+                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 4)
+                            Button { downloads.cancel(playlist.id) } label: {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 30, height: 30)
+                                    .background(Color.white.opacity(0.08), in: Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Остановить скачивание")
+                        }
                     }
                 } else {
                     HStack(spacing: 10) {
