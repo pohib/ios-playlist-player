@@ -12,7 +12,7 @@ The reference README and Swift sources describe these capabilities. Each item mu
 - [x] Local audio import using Storage Access Framework; folder-tree import preserving folder-to-playlist structure and metadata/artwork.
 - [ ] Track editing, playlist editing, sorting, drag reorder, duplicate, multi-select, copy/move/delete, search and favorites.
 - [ ] Media playback for local/VK/Yandex sources, background playback, notification and lock-screen controls, audio focus, headset controls. Local-file playback and Media3 session connection are implemented; service sources and device-level validation remain.
-- [ ] Queue, play-next, reorder/remove/jump, previous/next, shuffle, repeat, seek, volume and 0.75×–2× speed. Current implementation starts a playlist from a selected local track; advanced queue controls remain.
+- [ ] Queue, play-next, reorder/remove/jump, previous/next, shuffle, repeat, seek, volume and 0.75×–2× speed. Previous/next, shuffle and repeat-all are now wired to Media3; queue editing and seek/speed controls remain.
 - [ ] Mini-player and full player; sleep timer including end-of-track mode.
 - [ ] Offline downloads, per-playlist storage, download state and deletion.
 - [ ] Five-band equalizer and user presets.
@@ -32,4 +32,6 @@ The reference README and Swift sources describe these capabilities. Each item mu
 
 ## Current implementation status
 
-Initial project scaffold only: Gradle/Compose app, Room entities/DAO/database, and a Media3 media-session service are in place. UI is a temporary scaffold; import buttons and player controls are not yet wired. No service API parity is claimed yet.
+Implemented: Kotlin/Compose application shell; Room persistence for playlists and tracks; local audio file import and recursive folder import through the Storage Access Framework; metadata and embedded-cover extraction; playlist list/detail screens; local playlist playback through a connected Media3 MediaController/MediaSessionService; basic mini-player play/pause, previous/next navigation, shuffle and repeat-all controls; current-track metadata display.
+
+Still incomplete: VK/Yandex service integrations, remote playlist and track import, favorites, playlist/track editing, advanced queue operations (reordering, removal, play-next), full-screen player, sleep timer, offline download manager, equalizer, FFT spectrum, full settings, export/share, and end-to-end testing on physical Android devices. The Android branch is not yet feature-equivalent to iOS.
