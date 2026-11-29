@@ -28,9 +28,31 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             isSinglesBucket = false,
             sortOrder = existing?.sortOrder ?: 0
         )
-        val tracks = imported.tracks.map { it.copy(playlistId = playlistId) }
+        val previousTracks = existing?.let { dao.getTracks(playlistId) }.orEmpty()
+        val previousByYandexId = previousTracks.filter { it.yandexId != null }.associateBy { it.yandexId }
+        var nextOrder = (previousTracks.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val remoteIds = imported.tracks.mapNotNull { it.yandexId }.toSet()
+        val mergedRemote = imported.tracks.map { remote ->
+            val previous = remote.yandexId?.let(previousByYandexId::get)
+            if (previous != null) {
+                remote.copy(
+                    id = previous.id,
+                    playlistId = playlistId,
+                    sortOrder = previous.sortOrder,
+                    addedManually = previous.addedManually
+                )
+            } else {
+                remote.copy(playlistId = playlistId, sortOrder = nextOrder++)
+            }
+        }
+        val retainedLocal = previousTracks.filter { oldTrack ->
+            oldTrack.yandexId == null ||
+                oldTrack.addedManually ||
+                (!playlist.removeMissingOnSync && oldTrack.yandexId !in remoteIds)
+        }
+        val tracks = (mergedRemote + retainedLocal).distinctBy { it.id }
         dao.replacePlaylist(playlist, tracks)
-        ImportResult(1, tracks.size, emptyList())
+        ImportResult(1, mergedRemote.count { it.yandexId !in previousByYandexId }, emptyList())
     }
 
     suspend fun toggleFavorite(track: TrackEntity) = withContext(Dispatchers.IO) {
