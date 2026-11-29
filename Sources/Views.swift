@@ -134,7 +134,7 @@ struct PlaylistsView: View {
     @State private var showFolderImporter = false
     @State private var showAudioImporter = false
     @State private var showEQ = false
-    @State private var showYandexSettings = false
+    @State private var showSettings = false
     @State private var showYandexPlaylists = false
     @State private var linkText = ""
     @State private var newTitle = ""
@@ -163,7 +163,7 @@ struct PlaylistsView: View {
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
-                Button { showYandexSettings = true } label: {
+                Button { showSettings = true } label: {
                     Image(systemName: "gearshape.fill")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.accentA)
@@ -205,7 +205,7 @@ struct PlaylistsView: View {
             }
         }
         .sheet(isPresented: $showEQ) { EqualizerView() }
-        .sheet(isPresented: $showYandexSettings) { YandexSettingsView() }
+        .sheet(isPresented: $showSettings) { AppSettingsView() }
         .sheet(isPresented: $showYandexPlaylists) { YandexAccountPlaylistsSheet() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(isPresented: $showAudioImporter, allowedContentTypes: [.audio],
@@ -1583,10 +1583,12 @@ struct YandexAccountPlaylistsSheet: View {
 
 // MARK: - Доступ к Яндекс Музыке
 
-struct YandexSettingsView: View {
+struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var player: PlayerManager
-    @State private var showEQ = false
+    @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
+    @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
+    @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
     @State private var showSleepTimer = false
     @State private var isSigningIn = false
     @State private var status: String?
@@ -1659,20 +1661,36 @@ struct YandexSettingsView: View {
                     }
                 }
                 Section("Воспроизведение") {
-                    Picker("Скорость по умолчанию", selection: $player.playbackRate) {
+                    Picker("Скорость", selection: $player.playbackRate) {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
                             Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
                         }
                     }
                     Button {
-                        showEQ = true
-                    } label: {
-                        Label("Эквалайзер", systemImage: "slider.vertical.3")
-                    }
-                    Button {
                         showSleepTimer = true
                     } label: {
                         Label("Таймер сна", systemImage: "moon.zzz")
+                    }
+                }
+                Section("Внешний вид и управление") {
+                    Toggle(isOn: $hapticsEnabled) {
+                        Label("Тактильный отклик", systemImage: "hand.tap")
+                    }
+                    Toggle(isOn: $coverAnimationEnabled) {
+                        Label("Анимация обложки", systemImage: "waveform")
+                    }
+                    Toggle(isOn: $keepScreenAwake) {
+                        Label("Не выключать экран при воспроизведении", systemImage: "sun.max")
+                    }
+                    Text("Экран останется включённым, пока играет музыка. Настройка не влияет на блокировку вручную.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
+                    Button("Сбросить настройки приложения", role: .destructive) {
+                        hapticsEnabled = true
+                        keepScreenAwake = false
+                        coverAnimationEnabled = true
+                        player.playbackRate = 1
                     }
                 }
                 Section("О Яндекс Музыке") {
@@ -1689,7 +1707,6 @@ struct YandexSettingsView: View {
                 }
             }
         }
-        .sheet(isPresented: $showEQ) { EqualizerView() }
         .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
         .preferredColorScheme(.dark)
     }
@@ -1939,7 +1956,6 @@ struct FullPlayerView: View {
     @State private var scrubbing = false
     @State private var scrubValue = 0.0
     @State private var showQueue = false
-    @State private var showEQ = false
     @State private var showSleepTimer = false
 
     private func rateLabel(_ r: Float) -> String {
@@ -1964,8 +1980,9 @@ struct FullPlayerView: View {
                 Circle()
                     .fill(Color.white)
                     .frame(width: 19, height: 19)
-                    .overlay(Circle().fill(Theme.accentGradient).frame(width: 9, height: 9))
-                    .shadow(color: Theme.accentA.opacity(0.45), radius: 7, y: 2)
+                    .overlay(Circle().strokeBorder(Theme.accentGradient, lineWidth: 2.5))
+                    .shadow(color: Theme.accentA.opacity(0.72), radius: 9, y: 0)
+                    .shadow(color: Theme.accentB.opacity(0.42), radius: 15, y: 2)
                     .position(x: min(width - 9.5, max(9.5, knobX)), y: geometry.size.height / 2)
             }
             .frame(maxHeight: .infinity)
@@ -2001,8 +2018,21 @@ struct FullPlayerView: View {
                 TrackCover(track: player.currentTrack, size: 252)
                     .shadow(color: Theme.accentA.opacity(0.18), radius: 22, y: 12)
                     .scaleEffect(player.isPlaying ? 1 : 0.96)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.72), value: player.isPlaying)
+                    .animation(AppPreferences.coverAnimationEnabled ? .spring(response: 0.5, dampingFraction: 0.72) : .none,
+                               value: player.isPlaying)
             }
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        let horizontal = value.translation.width
+                        let vertical = value.translation.height
+                        guard abs(horizontal) > 65, abs(horizontal) > abs(vertical) * 1.25 else { return }
+                        Theme.haptic(.soft)
+                        if horizontal < 0 { player.next() } else { player.previous() }
+                    }
+            )
+            .accessibilityHint("Проведи влево или вправо, чтобы переключить трек")
 
             SpectrumBars(height: 26).padding(.horizontal, 16)
 
@@ -2074,8 +2104,6 @@ struct FullPlayerView: View {
             .glassCard(corner: 22)
 
             HStack(spacing: 10) {
-                Button { showEQ = true } label: { Label("Эквалайзер", systemImage: "slider.vertical.3") }
-                    .buttonStyle(SoftButtonStyle())
                 Button { showQueue = true } label: { Label("Очередь", systemImage: "list.bullet") }
                     .buttonStyle(SoftButtonStyle())
                 Button { showSleepTimer = true } label: { Label("Таймер", systemImage: "moon.zzz") }
@@ -2123,7 +2151,6 @@ struct FullPlayerView: View {
         .preferredColorScheme(.dark)
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showQueue) { QueueView() }
-        .sheet(isPresented: $showEQ) { EqualizerView() }
         .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
     }
 }
