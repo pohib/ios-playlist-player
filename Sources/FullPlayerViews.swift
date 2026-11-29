@@ -90,8 +90,8 @@ struct FullPlayerView: View {
                 AnimatedTrackCover(track: player.currentTrack, size: 292)
                     .shadow(color: Theme.accentA.opacity(0.22), radius: 26, y: 14)
                     .offset(x: coverDragOffset)
-                    .scaleEffect(player.isPlaying ? 1 : 0.96)
-                    .animation(AppPreferences.coverAnimationEnabled ? .spring(response: 0.5, dampingFraction: 0.72) : .none,
+                    .scaleEffect(player.isPlaying ? 1 : 0.985)
+                    .animation(AppPreferences.coverAnimationEnabled ? .easeInOut(duration: 0.65) : .none,
                                value: player.isPlaying)
             }
             .frame(maxWidth: .infinity)
@@ -148,7 +148,7 @@ struct FullPlayerView: View {
                             return
                         }
                         guard abs(horizontal) > 65, abs(horizontal) > abs(vertical) * 1.25 else {
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                            withAnimation(.spring(response: 0.42, dampingFraction: 0.90)) {
                                 coverDragOffset = 0
                             }
                             return
@@ -160,7 +160,7 @@ struct FullPlayerView: View {
                         } completion: {
                             if direction < 0 { player.next() } else { player.previousTrack() }
                             coverDragOffset = -direction * UIScreen.main.bounds.width
-                            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                            withAnimation(.spring(response: 0.46, dampingFraction: 0.90)) {
                                 coverDragOffset = 0
                             }
                         }
