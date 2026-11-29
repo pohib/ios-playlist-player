@@ -21,8 +21,14 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE sourceUrl LIKE :sourcePattern LIMIT 1")
     suspend fun getPlaylistByAppleMusicId(sourcePattern: String): PlaylistEntity?
 
-    @Query("SELECT * FROM playlists ORDER BY CASE WHEN id = '00000000-0000-0000-0000-00000000FA70' THEN 0 ELSE 1 END, sortOrder, title")
+    @Query("SELECT * FROM playlists ORDER BY CASE WHEN id = '00000000-0000-0000-0000-00000000FA70' THEN 0 ELSE 1 END, isPinned DESC, sortOrder, title")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM playlists ORDER BY CASE WHEN id = '00000000-0000-0000-0000-00000000FA70' THEN 0 ELSE 1 END, isPinned DESC, sortOrder, title")
+    suspend fun getAllPlaylists(): List<PlaylistEntity>
+
+    @Query("UPDATE playlists SET sortOrder = :sortOrder WHERE id = :playlistId")
+    suspend fun updatePlaylistOrder(playlistId: String, sortOrder: Int)
 
     @Query("SELECT * FROM tracks WHERE playlistId = :playlistId ORDER BY sortOrder")
     fun observeTracks(playlistId: String): Flow<List<TrackEntity>>
