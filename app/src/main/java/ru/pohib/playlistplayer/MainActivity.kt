@@ -3,6 +3,7 @@ package ru.pohib.playlistplayer
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -193,7 +194,7 @@ class MainActivity : ComponentActivity() {
                     MediaMetadata.Builder()
                         .setTitle(track.title)
                         .setArtist(track.artist)
-                        .setArtworkUri(track.coverPath?.let(Uri::fromFile))
+                        .setArtworkUri(track.coverPath?.let { Uri.fromFile(File(it)) })
                         .build()
                 )
                 .build()
