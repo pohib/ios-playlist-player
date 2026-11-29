@@ -2,6 +2,7 @@ package ru.pohib.playlistplayer
 
 import android.content.Intent
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import java.util.UUID
 import java.io.File
@@ -93,6 +94,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.pohib.playlistplayer.data.AppDatabase
 import ru.pohib.playlistplayer.data.LibraryRepository
+import ru.pohib.playlistplayer.data.YandexOAuthClient
+import ru.pohib.playlistplayer.data.YandexTokenStore
 import ru.pohib.playlistplayer.data.LibraryIds
 import ru.pohib.playlistplayer.data.PlaylistEntity
 import ru.pohib.playlistplayer.data.TrackEntity
@@ -118,6 +121,10 @@ class MainActivity : ComponentActivity() {
     private var durationMs by mutableLongStateOf(0L)
     private var volume by mutableStateOf(1f)
     private var playbackSpeed by mutableStateOf(1f)
+    private var yandexConnected by mutableStateOf(false)
+    private var yandexLoginCode by mutableStateOf<String?>(null)
+    private var yandexAuthMessage by mutableStateOf<String?>(null)
+    private var yandexLoginPending by mutableStateOf(false)
     private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var queueIndex by mutableIntStateOf(0)
     private var controller: MediaController? = null
@@ -151,6 +158,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = LibraryRepository(this, dao)
+        yandexConnected = YandexTokenStore.read(this) != null
         lifecycleScope.launch {
             dao.upsertPlaylist(PlaylistEntity(
                 id = LibraryIds.FAVORITES,
@@ -177,6 +185,51 @@ class MainActivity : ComponentActivity() {
                 playbackSpeed = playbackSpeed,
                 queueTracks = queueTracks,
                 queueIndex = queueIndex,
+                yandexConnected = yandexConnected,
+                yandexLoginCode = yandexLoginCode,
+                yandexAuthMessage = yandexAuthMessage,
+                yandexLoginPending = yandexLoginPending,
+                onYandexSignIn = {
+                    if (!yandexLoginPending) lifecycleScope.launch {
+                        yandexLoginPending = true
+                        yandexAuthMessage = "Запрашиваю код входа…"
+                        yandexLoginCode = null
+                        runCatching {
+                            val device = YandexOAuthClient().requestDeviceAuthorization()
+                            yandexLoginCode = device.userCode
+                            yandexAuthMessage = "Открой страницу Яндекса и подтверди вход. Приложение проверит авторизацию автоматически."
+                            runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(device.verificationUrl)))
+                            }
+                            YandexOAuthClient().awaitAuthorization(device)
+                        }.onSuccess { tokens ->
+                            YandexTokenStore.save(this@MainActivity, tokens.accessToken, tokens.refreshToken, ((tokens.expiresAtMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L))
+                            yandexConnected = true
+                            yandexLoginCode = null
+                            yandexAuthMessage = "Аккаунт Яндекс ID подключён."
+                        }.onFailure { error ->
+                            yandexAuthMessage = error.message ?: "Не удалось подключить Яндекс ID."
+                        }
+                        yandexLoginPending = false
+                    }
+                },
+                onYandexDisconnect = {
+                    YandexTokenStore.clear(this)
+                    yandexConnected = false
+                    yandexLoginCode = null
+                    yandexAuthMessage = "Аккаунт Яндекс ID отключён."
+                },
+                onImportYandexAccount = {
+                    lifecycleScope.launch {
+                        importMessage = "Загружаю плейлисты аккаунта Яндекс Музыки…"
+                        runCatching { repository.importYandexAccountPlaylists() }
+                            .onSuccess { result ->
+                                importMessage = "Импортировано плейлистов: ${result.playlists}, треков: ${result.tracks}" +
+                                    if (result.failures.isNotEmpty()) ". Ошибок: ${result.failures.size}" else ""
+                            }
+                            .onFailure { error -> importMessage = error.message ?: "Не удалось получить плейлисты аккаунта." }
+                    }
+                },
                 onOpenPlaylist = { selectedPlaylistId = it },
                 onCreatePlaylist = { title ->
                     lifecycleScope.launch {
@@ -427,6 +480,13 @@ private fun PlaylistPlayerApp(
     playbackSpeed: Float,
     queueTracks: List<TrackEntity>,
     queueIndex: Int,
+    yandexConnected: Boolean,
+    yandexLoginCode: String?,
+    yandexAuthMessage: String?,
+    yandexLoginPending: Boolean,
+    onYandexSignIn: () -> Unit,
+    onYandexDisconnect: () -> Unit,
+    onImportYandexAccount: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
@@ -490,7 +550,15 @@ private fun PlaylistPlayerApp(
                         PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
                 } else {
-                    SettingsPlaceholder()
+                    SettingsScreen(
+                        yandexConnected = yandexConnected,
+                        yandexLoginCode = yandexLoginCode,
+                        yandexAuthMessage = yandexAuthMessage,
+                        yandexLoginPending = yandexLoginPending,
+                        onYandexSignIn = onYandexSignIn,
+                        onYandexDisconnect = onYandexDisconnect,
+                        onImportYandexAccount = onImportYandexAccount
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 MiniPlayer(nowPlaying, nowPlayingArtist, isPlaying, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
@@ -892,10 +960,74 @@ private fun ColumnScope.PlaylistDetailScreen(
 }
 
 @Composable
-private fun SettingsPlaceholder() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun SettingsScreen(
+    yandexConnected: Boolean,
+    yandexLoginCode: String?,
+    yandexAuthMessage: String?,
+    yandexLoginPending: Boolean,
+    onYandexSignIn: () -> Unit,
+    onYandexDisconnect: () -> Unit,
+    onImportYandexAccount: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-        Text("Эквалайзер, спектр, офлайн, подключение сервисов — перенос в процессе.", color = Color.LightGray)
+        Surface(
+            color = Panel,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFFFF4E4E), Color(0xFFFFB347)))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Я", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                    }
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Яндекс Музыка", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(if (yandexConnected) "Аккаунт подключён" else "Аккаунт не подключён", color = if (yandexConnected) Color(0xFF75D6A0) else Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (yandexConnected) {
+                        TextButton(onClick = onYandexDisconnect) { Text("Отключить", color = Color(0xFFFF8B9A)) }
+                    }
+                }
+                if (!yandexConnected) {
+                    Button(onClick = onYandexSignIn, enabled = !yandexLoginPending, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (yandexLoginPending) "Ожидание подтверждения…" else "Подключить Яндекс ID")
+                    }
+                } else {
+                    Button(onClick = onImportYandexAccount, modifier = Modifier.fillMaxWidth()) {
+                        Text("Импортировать плейлисты аккаунта")
+                    }
+                }
+                if (!yandexLoginCode.isNullOrBlank()) {
+                    Surface(color = Night, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Код подтверждения", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                            Text(yandexLoginCode, color = Pink, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                            Text("Если браузер не открылся, перейди на страницу входа Яндекса и введи этот код.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if (!yandexAuthMessage.isNullOrBlank()) {
+                    Text(yandexAuthMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                }
+                Text(
+                    "Токен хранится в зашифрованном виде с использованием Android Keystore.",
+                    color = Color.Gray,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            }
+        }
+        Text("Другие возможности", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Surface(color = Panel.copy(alpha = 0.65f), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Эквалайзер, спектр, офлайн-загрузка и VK", color = Color.White)
+                Text("Эти функции ещё переносятся.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 
