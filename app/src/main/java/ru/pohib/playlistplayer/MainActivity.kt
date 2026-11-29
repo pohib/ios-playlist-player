@@ -1558,9 +1558,6 @@ private fun ColumnScope.LibraryScreen(
                 item { Text("Ничего не найдено", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp)) }
             }
         }
-        if (searchQuery.isNotBlank() && filteredPlaylists.isEmpty() && filteredTracks.isEmpty()) {
-            Text("Ничего не найдено", color = Color.LightGray, modifier = Modifier.padding(vertical = 8.dp))
-        }
         OperationStatus(importMessage, Modifier.padding(vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
