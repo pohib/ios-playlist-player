@@ -2173,6 +2173,53 @@ private fun TrackArtwork(imageUri: String?, modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun AnimatedTrackArtwork(imageUri: String?, modifier: Modifier = Modifier, enabled: Boolean) {
+    val transition = rememberInfiniteTransition(label = "cover-light")
+    val phase by transition.animateFloat(
+        0f, 1f,
+        infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
+        label = "cover-light-phase"
+    )
+    val pulse by transition.animateFloat(
+        1f, 1.012f,
+        infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "cover-soft-pulse"
+    )
+    Box(
+        modifier.graphicsLayer {
+            val scale = if (enabled) pulse else 1f
+            scaleX = scale
+            scaleY = scale
+        }
+    ) {
+        TrackArtwork(imageUri, Modifier.fillMaxSize())
+        if (enabled) {
+            Canvas(Modifier.fillMaxSize()) {
+                val sweep = phase * size.width * 2.2f - size.width * 0.6f
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            AccentColor.copy(alpha = 0.18f),
+                            Color.White.copy(alpha = 0.10f),
+                            Violet.copy(alpha = 0.16f),
+                            Color.Transparent
+                        ),
+                        start = Offset(sweep, 0f),
+                        end = Offset(sweep + size.width * 0.9f, size.height)
+                    )
+                )
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.72f), Violet.copy(alpha = 0.48f))),
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.2.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx())
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playing: Boolean, coverAnimationEnabled: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
     val coverScale by animateFloatAsState(
         targetValue = if (playing) 1f else 0.96f,
@@ -2181,19 +2228,16 @@ private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playi
     )
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
-    val coverTransition = rememberInfiniteTransition(label = "mini-cover-animation")
-    val coverRotation by coverTransition.animateFloat(0f, 360f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart), label = "mini-cover-rotation")
-    val coverPulse by coverTransition.animateFloat(1f, 1.035f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "mini-cover-pulse")
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(
+            AnimatedTrackArtwork(
                 artworkUri,
                 Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).graphicsLayer {
-                    rotationY = if (coverAnimationEnabled && playing) coverRotation else 0f
-                    scaleX = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
-                    scaleY = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
-                    cameraDistance = 12f * density
-                }
+                    val scale = coverScale
+                    scaleX = scale
+                    scaleY = scale
+                },
+                enabled = coverAnimationEnabled && playing
             )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -2259,9 +2303,6 @@ private fun FullPlayerDialog(
         animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
         label = "full-cover-scale"
     )
-    val coverTransition = rememberInfiniteTransition(label = "full-cover-animation")
-    val coverRotation by coverTransition.animateFloat(0f, 360f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart), label = "full-cover-rotation")
-    val coverPulse by coverTransition.animateFloat(1f, 1.035f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "full-cover-pulse")
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -2287,14 +2328,13 @@ private fun FullPlayerDialog(
                         .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.95f), AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    TrackArtwork(
+                    AnimatedTrackArtwork(
                         artworkUri,
                         Modifier.fillMaxSize().graphicsLayer {
-                            rotationY = if (coverAnimationEnabled && playing) coverRotation else 0f
-                            scaleX = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
-                            scaleY = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
-                            cameraDistance = 12f * density
-                        }
+                            scaleX = coverScale
+                            scaleY = coverScale
+                        },
+                        enabled = coverAnimationEnabled && playing
                     )
                     if (spectrumEnabled) {
                         SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
