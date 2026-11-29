@@ -3,6 +3,7 @@ package ru.pohib.playlistplayer
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import java.util.UUID
 import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -32,17 +33,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -140,6 +144,24 @@ class MainActivity : ComponentActivity() {
                 shuffleEnabled = shuffleEnabled,
                 repeatEnabled = repeatEnabled,
                 onOpenPlaylist = { selectedPlaylistId = it },
+                onCreatePlaylist = { title ->
+                    lifecycleScope.launch {
+                        dao.upsertPlaylist(PlaylistEntity(UUID.randomUUID().toString(), title.trim().ifBlank { "Новый плейлист" }))
+                    }
+                },
+                onRenamePlaylist = { id, title ->
+                    lifecycleScope.launch {
+                        dao.getPlaylist(id)?.let { dao.upsertPlaylist(it.copy(title = title.trim())) }
+                    }
+                },
+                onDeletePlaylist = { id ->
+                    lifecycleScope.launch {
+                        dao.deleteTracks(id)
+                        dao.deletePlaylist(id)
+                        if (selectedPlaylistId == id) selectedPlaylistId = null
+                    }
+                },
+                onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
@@ -239,6 +261,10 @@ private fun PlaylistPlayerApp(
     shuffleEnabled: Boolean,
     repeatEnabled: Boolean,
     onOpenPlaylist: (String) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
+    onDeletePlaylist: (String) -> Unit,
+    onDeleteTrack: (String) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
@@ -275,9 +301,9 @@ private fun PlaylistPlayerApp(
                 }
                 if (selected == 0) {
                     if (selectedPlaylistId == null) {
-                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist)
+                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, importMessage, onPlayTrack)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, importMessage, onPlayTrack, onDeleteTrack)
                     }
                 } else {
                     SettingsPlaceholder()
@@ -295,8 +321,70 @@ private fun ColumnScope.LibraryScreen(
     importMessage: String?,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
-    onOpenPlaylist: (String) -> Unit
+    onOpenPlaylist: (String) -> Unit,
+    onCreatePlaylist: (String) -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
+    onDeletePlaylist: (String) -> Unit
 ) {
+    var createDialog by remember { mutableStateOf(false) }
+    var newPlaylistTitle by remember { mutableStateOf("") }
+    var actionPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var renameDialog by remember { mutableStateOf(false) }
+    var renameTitle by remember { mutableStateOf("") }
+    var deleteDialog by remember { mutableStateOf(false) }
+
+    if (createDialog) {
+        AlertDialog(
+            onDismissRequest = { createDialog = false },
+            title = { Text("Новый плейлист") },
+            text = {
+                OutlinedTextField(value = newPlaylistTitle, onValueChange = { newPlaylistTitle = it },
+                    label = { Text("Название") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onCreatePlaylist(newPlaylistTitle)
+                    newPlaylistTitle = ""
+                    createDialog = false
+                }) { Text("Создать") }
+            },
+            dismissButton = { TextButton(onClick = { createDialog = false }) { Text("Отмена") } }
+        )
+    }
+    if (renameDialog && actionPlaylist != null) {
+        AlertDialog(
+            onDismissRequest = { renameDialog = false },
+            title = { Text("Переименовать плейлист") },
+            text = {
+                OutlinedTextField(value = renameTitle, onValueChange = { renameTitle = it },
+                    label = { Text("Название") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onRenamePlaylist(actionPlaylist!!.id, renameTitle)
+                    renameDialog = false
+                    actionPlaylist = null
+                }, enabled = renameTitle.isNotBlank()) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { renameDialog = false }) { Text("Отмена") } }
+        )
+    }
+    if (deleteDialog && actionPlaylist != null) {
+        AlertDialog(
+            onDismissRequest = { deleteDialog = false },
+            title = { Text("Удалить плейлист?") },
+            text = { Text("«${actionPlaylist!!.title}» и все его записи будут удалены из библиотеки.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeletePlaylist(actionPlaylist!!.id)
+                    deleteDialog = false
+                    actionPlaylist = null
+                }) { Text("Удалить", color = Pink) }
+            },
+            dismissButton = { TextButton(onClick = { deleteDialog = false }) { Text("Отмена") } }
+        )
+    }
+
     if (playlists.isEmpty()) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(26.dp)) {
@@ -307,6 +395,7 @@ private fun ColumnScope.LibraryScreen(
                     Text("Твоя музыка начинается здесь", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("Импортируй плейлист VK или Яндекс Музыки либо добавь аудиофайлы с устройства.", color = Color.LightGray)
                     Spacer(Modifier.height(14.dp))
+                    Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
                     Button(onClick = onPickAudio) { Text("Добавить аудиофайлы") }
                     Button(onClick = {}) { Text("Импортировать по ссылке") }
                     Button(onClick = onPickFolder) { Text("Импортировать папку") }
@@ -325,15 +414,42 @@ private fun ColumnScope.LibraryScreen(
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.LibraryMusic, null, tint = Pink)
                         Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-                        IconButton(onClick = { onOpenPlaylist(playlist.id) }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray) }
+                        IconButton(onClick = {
+                            actionPlaylist = playlist
+                            renameTitle = playlist.title
+                            renameDialog = false
+                            deleteDialog = false
+                        }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray) }
                     }
                 }
             }
         }
         importMessage?.let { Text(it, color = Color.LightGray, modifier = Modifier.padding(vertical = 8.dp)) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
             Button(onClick = onPickAudio) { Text("Добавить аудио") }
             Button(onClick = onPickFolder) { Text("Импорт папки") }
+        }
+        actionPlaylist?.let { playlist ->
+            if (!renameDialog && !deleteDialog) {
+                AlertDialog(
+                    onDismissRequest = { actionPlaylist = null },
+                    title = { Text(playlist.title) },
+                    text = { Text("Управление плейлистом") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            renameTitle = playlist.title
+                            renameDialog = true
+                        }) { Text("Переименовать") }
+                    },
+                    dismissButton = {
+                        Row {
+                            TextButton(onClick = { deleteDialog = true }) { Text("Удалить", color = Pink) }
+                            TextButton(onClick = { actionPlaylist = null }) { Text("Закрыть") }
+                        }
+                    }
+                )
+            }
         }
     }
 }
@@ -343,7 +459,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     title: String,
     tracks: List<TrackEntity>,
     importMessage: String?,
-    onPlayTrack: (List<TrackEntity>, Int) -> Unit
+    onPlayTrack: (List<TrackEntity>, Int) -> Unit,
+    onDeleteTrack: (String) -> Unit
 ) {
     Column(Modifier.weight(1f)) {
         Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -364,6 +481,9 @@ private fun ColumnScope.PlaylistDetailScreen(
                         }
                         IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }) {
                             Icon(Icons.Default.PlayArrow, null, tint = Pink)
+                        }
+                        IconButton(onClick = { onDeleteTrack(track.id) }) {
+                            Icon(Icons.Default.DeleteOutline, null, tint = Color.LightGray)
                         }
                     }
                 }
