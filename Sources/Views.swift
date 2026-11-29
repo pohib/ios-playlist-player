@@ -1430,7 +1430,6 @@ struct ImportLinkSheet: View {
 
     private var canImport: Bool {
         !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !isUnsupportedVKPlaylistLink
             && (!isYandexLink || isYandexConnected)
     }
 
