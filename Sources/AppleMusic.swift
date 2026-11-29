@@ -109,7 +109,7 @@ final class AppleMusicClient {
             page = next
             songs.append(contentsOf: page)
         }
-        return songs.map(makeTrack)
+        return songs.map { makeTrack($0) }
     }
 
     func fetchPlaylist(url rawURL: String) async throws -> AppleMusicImportedPlaylist {
