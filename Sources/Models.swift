@@ -5,6 +5,8 @@ enum TrackSource: String, Codable {
     case local
     /// Трек Яндекс Музыки: поток разрешается через API, также можно привязать VK/локальный файл
     case yandex
+    /// Метаданные каталога Apple Music; аудиопоток не извлекается.
+    case appleMusic
 }
 
 struct Track: Identifiable, Codable {
@@ -30,6 +32,9 @@ struct Track: Identifiable, Codable {
     var ymId: String?
     /// Страница трека в Яндекс Музыке (чтобы открыть её)
     var ymURL: String?
+    /// ID и ссылка Apple Music для перехода к оригиналу.
+    var appleMusicID: String?
+    var appleMusicURL: String?
 
     /// "owner_id" — по нему плейлист сверяется с VK при обновлении
     var vkKey: String? {
@@ -41,6 +46,7 @@ struct Track: Identifiable, Codable {
     /// Яндекс-id важнее: трек из Яндекса мог быть привязан к треку VK.
     var identityKey: String? {
         if let ym = ymId { return "ym:\(ym)" }
+        if let apple = appleMusicID { return "apple:\(apple)" }
         if let vk = vkKey { return "vk:\(vk)" }
         return nil
     }
@@ -52,6 +58,7 @@ struct Track: Identifiable, Codable {
     var favoriteKey: String {
         if let vk = vkKey { return "vk:\(vk)" }
         if let ym = ymId { return "ym:\(ym)" }
+        if let apple = appleMusicID { return "apple:\(apple)" }
         return "meta:\(artist.lowercased())|\(title.lowercased())|\(duration)"
     }
 }
@@ -68,6 +75,8 @@ struct Playlist: Identifiable, Codable {
     var customCoverFilename: String?
     /// Служебный плейлист для отдельных треков, добавленных по ссылке
     var isSinglesBucket: Bool?
+    /// Каталожный или библиотечный ID Apple Music для обновления импортированного плейлиста.
+    var appleMusicID: String?
 }
 
 extension Playlist {
