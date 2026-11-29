@@ -32,6 +32,43 @@ class YandexMusicClient(private val context: Context? = null) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    fun importTrack(rawUrl: String): TrackEntity {
+        val ref = parseTrackUrl(rawUrl)
+            ?: throw IllegalArgumentException("Вставь ссылку на трек Яндекс Музыки.")
+        val lookup = ref.albumId?.let { "${ref.trackId}:$it" } ?: ref.trackId
+        val tracks = postTracks(lookup).optJSONArray("result") ?: JSONArray()
+        val track = tracks.optJSONObject(0)
+            ?: throw IllegalStateException("Яндекс Музыка не вернула данные трека.")
+        val title = track.optString("title").trim()
+        if (title.isBlank() || title == "null") throw IllegalStateException("У трека нет названия.")
+        val artists = track.optJSONArray("artists")
+        val artistNames = buildList {
+            if (artists != null) for (index in 0 until artists.length()) {
+                val name = artists.optJSONObject(index)?.optString("name")?.trim()
+                if (!name.isNullOrBlank() && name != "null") add(name)
+            }
+        }
+        val albums = track.optJSONArray("albums")
+        val albumId = albums?.optJSONObject(0)?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
+            ?: ref.albumId
+        val cover = track.optString("coverUri").takeIf { it.isNotBlank() && it != "null" }
+            ?: albums?.optJSONObject(0)?.optString("coverUri")?.takeIf { it.isNotBlank() && it != "null" }
+        val coverUrl = cover?.replace("%%", "400x400")?.let { if (it.startsWith("http")) it else "https://$it" }
+        return TrackEntity(
+            id = UUID.randomUUID().toString(),
+            playlistId = "",
+            source = TrackSource.YANDEX,
+            artist = artistNames.ifEmpty { listOf("Неизвестный исполнитель") }.joinToString(", "),
+            title = title,
+            durationMs = track.optLong("durationMs", 0L).coerceAtLeast(0L),
+            coverUrl = coverUrl,
+            yandexId = ref.trackId,
+            yandexUrl = albumId?.let { "https://music.yandex.ru/album/$it/track/${ref.trackId}" }
+                ?: "https://music.yandex.ru/track/${ref.trackId}",
+            addedManually = true
+        )
+    }
+
     fun importPublicPlaylist(rawUrl: String): YandexPlaylistImport {
         val ref = parsePlaylistUrl(rawUrl)
             ?: throw IllegalArgumentException("Вставь ссылку на публичный плейлист Яндекс Музыки.")
@@ -238,6 +275,26 @@ class YandexMusicClient(private val context: Context? = null) {
         val playlistId: String,
         val canonicalUrl: String
     )
+
+    private data class TrackRef(val trackId: String, val albumId: String?)
+
+    private fun parseTrackUrl(raw: String): TrackRef? {
+        val candidate = Regex("(?i)(https?://)?music\\.yandex\\.[a-z]{2,}/[^\\s]+")
+            .find(raw.trim())?.value?.trimEnd('.', ',', ';', ')', ']', '>')
+            ?: return null
+        val normalized = if (candidate.startsWith("http", true)) candidate else "https://$candidate"
+        val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (!host.matches(Regex("music\\.yandex\\.[a-z]{2,}"))) return null
+        val parts = uri.path.split('/').filter { it.isNotBlank() }
+        if (parts.size >= 4 && parts[0] == "album" && parts[2] == "track" && parts[3].matches(Regex("\\d+"))) {
+            return TrackRef(parts[3], parts[1].takeIf { it.matches(Regex("\\d+")) })
+        }
+        if (parts.size >= 2 && parts[0] == "track" && parts[1].matches(Regex("\\d+"))) {
+            return TrackRef(parts[1], null)
+        }
+        return null
+    }
 
     private fun parsePlaylistUrl(raw: String): PlaylistRef? {
         val candidate = Regex("(?i)(https?://)?music\\.yandex\\.[a-z]{2,}/[^\\s]+")
