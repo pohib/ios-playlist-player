@@ -25,7 +25,16 @@ enum Theme {
 
     static func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
         guard AppPreferences.hapticsEnabled else { return }
-        UIImpactFeedbackGenerator(style: style).impactOccurred()
+        let playFeedback = {
+            let generator = UIImpactFeedbackGenerator(style: style)
+            generator.prepare()
+            generator.impactOccurred(intensity: 0.9)
+        }
+        if Thread.isMainThread {
+            playFeedback()
+        } else {
+            DispatchQueue.main.async(execute: playFeedback)
+        }
     }
 }
 
