@@ -1042,6 +1042,12 @@ struct PlaylistDetailView: View {
         let moveAction: ((IndexSet, Int) -> Void)? = (isEditing && query.isEmpty)
             ? { library.moveTracks(in: playlistID, from: $0, to: $1) } : nil
         return List {
+            CustomSearchField(text: $filter, prompt: "Поиск в плейлисте")
+                .padding(.vertical, 2)
+                .listRowInsets(EdgeInsets(top: 8, leading: 14, bottom: 10, trailing: 14))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+
             header(playlist)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
@@ -1054,13 +1060,6 @@ struct PlaylistDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-        .safeAreaInset(edge: .top, spacing: 0) {
-            CustomSearchField(text: $filter, prompt: "Поиск в плейлисте")
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
-                .background(.ultraThinMaterial.opacity(0.72))
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if isEditing {
                 editBar(playlist)
