@@ -195,6 +195,7 @@ class MainActivity : ComponentActivity() {
     private var queueIndex by mutableIntStateOf(0)
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
+    private var pendingTrackAudio by mutableStateOf<TrackEntity?>(null)
 
     private val audioPicker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNullOrEmpty()) {
@@ -203,6 +204,25 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 val result = repository.importAudio(uris)
                 importMessage = importSummary(result.playlists, result.tracks, result.failures)
+            }
+        }
+    }
+
+    private val trackAudioPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val track = pendingTrackAudio
+        pendingTrackAudio = null
+        if (uri == null) {
+            importMessage = "Локальный аудиофайл не выбран"
+        } else if (track != null) {
+            lifecycleScope.launch {
+                runCatching { repository.linkLocalAudio(track, uri) }
+                    .onSuccess { updated ->
+                        refreshQueuedTrack(updated)
+                        importMessage = "Локальный файл привязан: ${updated.title}"
+                    }
+                    .onFailure { error ->
+                        importMessage = error.message ?: "Не удалось привязать локальный файл."
+                    }
             }
         }
     }
@@ -595,6 +615,35 @@ class MainActivity : ComponentActivity() {
                 },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
+                onLinkVkAudio = { track, url ->
+                    lifecycleScope.launch {
+                        importMessage = "Получаю аудио VK…"
+                        runCatching { repository.linkVkAudio(track, url) }
+                            .onSuccess { updated ->
+                                refreshQueuedTrack(updated)
+                                importMessage = "Аудио VK привязано: ${updated.title}"
+                            }
+                            .onFailure { error ->
+                                importMessage = error.message ?: "Не удалось привязать аудио VK."
+                            }
+                    }
+                },
+                onPickTrackAudio = { track ->
+                    pendingTrackAudio = track
+                    trackAudioPicker.launch(arrayOf("audio/*"))
+                },
+                onUnlinkLocalAudio = { track ->
+                    lifecycleScope.launch {
+                        runCatching { repository.unlinkLocalAudio(track) }
+                            .onSuccess { updated ->
+                                refreshQueuedTrack(updated)
+                                importMessage = "Локальный файл отвязан: ${updated.title}"
+                            }
+                            .onFailure { error ->
+                                importMessage = error.message ?: "Не удалось отвязать локальный файл."
+                            }
+                    }
+                },
                 onPickFolder = { folderPicker.launch(null) },
                 onImportLink = { url ->
                     lifecycleScope.launch {
@@ -745,8 +794,9 @@ class MainActivity : ComponentActivity() {
     private suspend fun mediaItemFor(track: TrackEntity): MediaItem? {
         val uri = when {
             !track.localUri.isNullOrBlank() -> track.localUri
-            track.source.name == "YANDEX" -> YandexMusicClient(this).resolveAudioUrl(track)
-            track.source.name == "VK" -> VkClient().resolveAudioUrl(track)
+            !track.vkAudioId.isNullOrBlank() -> VkClient().resolveAudioUrl(track)
+            track.source == TrackSource.YANDEX -> YandexMusicClient(this).resolveAudioUrl(track)
+            track.source == TrackSource.VK -> VkClient().resolveAudioUrl(track)
             else -> null
         } ?: return null
         val artwork = track.coverPath?.let { Uri.fromFile(File(it)) }
@@ -762,6 +812,19 @@ class MainActivity : ComponentActivity() {
                     .build()
             )
             .build()
+    }
+
+    private fun refreshQueuedTrack(updated: TrackEntity) {
+        val index = queueTracks.indexOfFirst { it.id == updated.id }
+        if (index < 0) return
+        queueTracks = queueTracks.toMutableList().also { it[index] = updated }
+        val active = controller ?: return
+        if (active.currentMediaItemIndex != index) return
+        lifecycleScope.launch {
+            runCatching { mediaItemFor(updated) }
+                .onSuccess { item -> if (item != null) active.replaceMediaItem(index, item) }
+                .onFailure { error -> importMessage = error.message ?: "Не удалось обновить источник текущего трека." }
+        }
     }
 
     private fun playQueue(tracks: List<TrackEntity>, startIndex: Int) {
@@ -1017,6 +1080,9 @@ private fun PlaylistPlayerApp(
     onMoveQueueItem: (Int, Int) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
+    onLinkVkAudio: (TrackEntity, String) -> Unit,
+    onPickTrackAudio: (TrackEntity) -> Unit,
+    onUnlinkLocalAudio: (TrackEntity) -> Unit,
     onPickFolder: () -> Unit,
     onImportLink: (String) -> Unit,
     onRefreshPlaylist: (String) -> Unit,
@@ -1250,6 +1316,9 @@ private fun PlaylistPlayerApp(
                 onTransferTracks = onTransferTracks,
                 onToggleFavorite = onToggleFavorite,
                 onEditTrack = onEditTrack,
+                onLinkVkAudio = onLinkVkAudio,
+                onPickTrackAudio = onPickTrackAudio,
+                onUnlinkLocalAudio = onUnlinkLocalAudio,
                 onPlayNext = onPlayNext,
                 title = nowPlaying,
                 artist = nowPlayingArtist,
@@ -2400,6 +2469,9 @@ private fun FullPlayerDialog(
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
+    onLinkVkAudio: (TrackEntity, String) -> Unit,
+    onPickTrackAudio: (TrackEntity) -> Unit,
+    onUnlinkLocalAudio: (TrackEntity) -> Unit,
     onPlayNext: (TrackEntity) -> Unit,
     title: String,
     artist: String,
@@ -2435,6 +2507,8 @@ private fun FullPlayerDialog(
     var showTransferDialog by remember { mutableStateOf(false) }
     var transferMovesTrack by remember { mutableStateOf(false) }
     var editingCurrentTrack by remember { mutableStateOf(false) }
+    var showVkLinkDialog by remember { mutableStateOf(false) }
+    var vkAudioLink by remember { mutableStateOf("") }
     var editedCurrentTitle by remember { mutableStateOf("") }
     var editedCurrentArtist by remember { mutableStateOf("") }
     val coverScale by animateFloatAsState(
@@ -2482,6 +2556,34 @@ private fun FullPlayerDialog(
                                         showTrackMenu = false
                                     }
                                 )
+                                if (currentTrack.source != TrackSource.APPLE_MUSIC) {
+                                    DropdownMenuItem(
+                                        text = { Text("Привязать аудио VK") },
+                                        onClick = {
+                                            vkAudioLink = ""
+                                            showVkLinkDialog = true
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Выбрать локальный аудиофайл") },
+                                        onClick = {
+                                            onPickTrackAudio(currentTrack)
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                    if (currentTrack.source != TrackSource.LOCAL &&
+                                        !currentTrack.localUri.isNullOrBlank() && !currentTrack.offlineDownload
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Отвязать локальный файл", color = Color(0xFFFFB36B)) },
+                                            onClick = {
+                                                onUnlinkLocalAudio(currentTrack)
+                                                showTrackMenu = false
+                                            }
+                                        )
+                                    }
+                                }
                                 if (playlists.any { it.id == currentTrack.playlistId }) {
                                     DropdownMenuItem(
                                         text = { Text("Переместить в плейлист") },
@@ -2597,6 +2699,41 @@ private fun FullPlayerDialog(
                     }
                 }
             }
+        }
+        if (showVkLinkDialog && currentTrack != null) {
+            AlertDialog(
+                onDismissRequest = { showVkLinkDialog = false },
+                title = { Text("Привязать аудио VK") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Вставь ссылку на отдельную аудиозапись VK. Метаданные текущего трека сохранятся.",
+                            color = Color.LightGray,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        OutlinedTextField(
+                            value = vkAudioLink,
+                            onValueChange = { vkAudioLink = it },
+                            label = { Text("Ссылка VK") },
+                            placeholder = { Text("https://vk.ru/audio-123_456_...") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onLinkVkAudio(currentTrack, vkAudioLink.trim())
+                            showVkLinkDialog = false
+                        },
+                        enabled = vkAudioLink.isNotBlank()
+                    ) { Text("Привязать") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showVkLinkDialog = false }) { Text("Отмена") }
+                }
+            )
         }
         if (editingCurrentTrack && currentTrack != null) {
             AlertDialog(
