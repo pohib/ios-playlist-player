@@ -2962,6 +2962,19 @@ struct FullPlayerView: View {
     @State private var showQueue = false
     @State private var showSleepTimer = false
     @State private var coverDragOffset: CGFloat = 0
+    @State private var showTrackTransfer = false
+    @State private var transferMovesTrack = false
+
+    private var currentTrackPlaylist: Playlist? {
+        guard let track = player.currentTrack else { return nil }
+        return library.playlists.first { playlist in playlist.tracks.contains { $0.id == track.id } }
+    }
+
+    private var currentTrackHasOfflineCopy: Bool {
+        guard let track = player.currentTrack, track.localFilename != nil else { return false }
+        return track.isOfflineDownload == true || track.vkAudioId != nil
+            || track.source == .yandex || track.source == .spotify
+    }
 
     private func rateLabel(_ r: Float) -> String {
         r == 1 ? "Обычная (1×)" : String(format: "%g×", r)
@@ -3125,7 +3138,35 @@ struct FullPlayerView: View {
                             .foregroundStyle(fav ? Theme.accentA : Color.white)
                             .frame(width: 42, height: 42)
                             .background(Color.white.opacity(0.07), in: Circle())
-                }
+                    }
+                    Menu {
+                        if let source = currentTrackPlaylist {
+                            Button("Переместить в плейлист", systemImage: "arrowshape.turn.up.right") {
+                                transferMovesTrack = true
+                                showTrackTransfer = true
+                            }
+                            Button("Скопировать в плейлист", systemImage: "doc.on.doc") {
+                                transferMovesTrack = false
+                                showTrackTransfer = true
+                            }
+                            Divider()
+                            Button("Удалить из плейлиста", systemImage: "trash", role: .destructive) {
+                                library.deleteTracks(ids: [t.id], in: source.id)
+                            }
+                        }
+                        if currentTrackHasOfflineCopy, let source = currentTrackPlaylist {
+                            Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
+                                _ = library.removeDownload(trackID: t.id, in: source.id)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.title3.weight(.semibold))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 42, height: 42)
+                            .background(Color.white.opacity(0.07), in: Circle())
+                    }
+                    .accessibilityLabel("Настройки трека")
                 }
             }
 
@@ -3239,6 +3280,48 @@ struct FullPlayerView: View {
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
+        .sheet(isPresented: $showTrackTransfer) {
+            NavigationStack {
+                List {
+                    let destinations = library.orderedPlaylists.filter { $0.id != currentTrackPlaylist?.id }
+                    if destinations.isEmpty {
+                        Text("Нет других плейлистов").foregroundStyle(.secondary)
+                    } else {
+                        ForEach(destinations) { destination in
+                            Button {
+                                guard let track = player.currentTrack,
+                                      let source = currentTrackPlaylist else { return }
+                                _ = library.transferTracks(
+                                    ids: [track.id],
+                                    from: source.id,
+                                    to: destination.id,
+                                    move: transferMovesTrack
+                                )
+                                showTrackTransfer = false
+                            } label: {
+                                HStack(spacing: 12) {
+                                    PlaylistCover(playlist: destination).frame(width: 42)
+                                    Text(destination.title).foregroundStyle(.primary)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background { AppBackground() }
+                .navigationTitle(transferMovesTrack ? "Переместить трек" : "Скопировать трек")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("Готово") { showTrackTransfer = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+        }
     }
 }
 
