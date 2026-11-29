@@ -807,8 +807,12 @@ struct PlaylistDetailView: View {
             Spacer()
             if selection.count == 1, let id = selection.first,
                let track = playlist.tracks.first(where: { $0.id == id }) {
-                Button { editTrack = track } label: { Image(systemName: "pencil.line") }
+                Button { editTrack = track } label: { Image(systemName: "pencil") }
                     .accessibilityLabel("Изменить выбранный трек")
+                if track.source == .yandex || !track.isPlayable {
+                    Button { linkTrack = track } label: { Image(systemName: "link") }
+                        .accessibilityLabel("Привязать звук к выбранному треку")
+                }
             }
             Button { pickerMode = .move } label: { Image(systemName: "folder") }
                 .disabled(selection.isEmpty)
