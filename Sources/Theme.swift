@@ -217,21 +217,38 @@ struct AnimatedTrackCover: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { context in
             let elapsed = context.date.timeIntervalSinceReferenceDate
-            let rotation = isAnimating ? (elapsed.truncatingRemainder(dividingBy: 20) / 20) * 360 : 0
-            let pulse = isAnimating ? 1 + 0.025 * sin(elapsed * 2 * .pi / 3.2) : 1
+            let phase = isAnimating ? (elapsed.truncatingRemainder(dividingBy: 6.0) / 6.0) : 0
+            let pulse = isAnimating ? 1 + 0.012 * sin(elapsed * 2 * .pi / 4.8) : 1
 
             TrackCover(track: track, size: size)
-                .rotation3DEffect(.degrees(rotation), axis: (x: 0, y: 1, z: 0), perspective: 0.62)
+                .overlay {
+                    LinearGradient(
+                        colors: [
+                            .clear,
+                            Theme.accentA.opacity(isAnimating ? 0.17 : 0.04),
+                            Color.white.opacity(isAnimating ? 0.10 : 0.025),
+                            Theme.accentB.opacity(isAnimating ? 0.16 : 0.04),
+                            .clear
+                        ],
+                        startPoint: UnitPoint(x: phase * 1.8 - 0.8, y: 0),
+                        endPoint: UnitPoint(x: phase * 1.8 + 0.8, y: 1)
+                    )
+                    .blendMode(.screen)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
+                        .stroke(Theme.accentGradient.opacity(isAnimating ? 0.55 : 0.12), lineWidth: 1)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.14, style: .continuous))
                 .scaleEffect(pulse)
-                .shadow(color: Theme.accentA.opacity(isAnimating ? 0.34 : 0.12),
-                        radius: isAnimating ? 18 : 7, y: isAnimating ? 8 : 3)
+                .shadow(color: Theme.accentA.opacity(isAnimating ? 0.28 : 0.10),
+                        radius: isAnimating ? 15 : 6, y: isAnimating ? 6 : 2)
                 .frame(width: size, height: size)
         }
         .frame(width: size, height: size)
-        .accessibilityLabel("Обложка\(isAnimating ? ", анимация включена" : "")")
+        .accessibilityLabel("Обложка\\(isAnimating ? ", анимация включена" : "")")
     }
 }
-
 
 struct PlaylistCover: View {
     let playlist: Playlist
