@@ -555,7 +555,7 @@ struct PlaylistCard: View {
 
     private var sourceLabel: String {
         if playlist.appleMusicID != nil { return " · Apple Music" }
-        if playlist.spotifyID != nil { return " · Spotify" }
+        if playlist.spotifyID != nil || playlist.tracks.contains(where: { $0.source == .spotify }) { return " · Spotify" }
         guard let url = playlist.sourceURL else { return "" }
         if YandexURL.isPlaylist(url) { return " · Яндекс" }
         if AppleMusicURL.isPlaylist(url) { return " · Apple Music" }
