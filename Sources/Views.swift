@@ -2031,9 +2031,10 @@ struct MiniPlayer: View {
             .padding(.top, 10)
             .padding(.bottom, 5)
 
-            SpectrogramView(height: 22, cornerRadius: 4)
+            SpectrumAnalyzerBackground(isActive: player.isPlaying)
+                .frame(height: 22)
                 .padding(.horizontal, 14)
-                .opacity(player.isPlaying ? 0.68 : 0.22)
+                .opacity(player.isPlaying ? 0.78 : 0.32)
                 .padding(.bottom, 5)
 
             GeometryReader { g in
@@ -2171,7 +2172,9 @@ struct FullPlayerView: View {
             )
             .accessibilityHint("Проведи влево или вправо, чтобы переключить трек")
 
-            SpectrogramView(height: 26, cornerRadius: 5).padding(.horizontal, 16)
+            SpectrumAnalyzerBackground(isActive: player.isPlaying)
+                .frame(height: 26)
+                .padding(.horizontal, 16)
 
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -2283,8 +2286,9 @@ struct FullPlayerView: View {
                     .opacity(0.32)
                 VStack(spacing: 0) {
                     Spacer()
-                    SpectrogramView(height: 190, cornerRadius: 0)
-                        .opacity(player.isPlaying ? 0.30 : 0.08)
+                    SpectrumAnalyzerBackground(isActive: player.isPlaying)
+                        .frame(height: 190)
+                        .opacity(player.isPlaying ? 0.38 : 0.12)
                         .blur(radius: 0.6)
                         .mask(LinearGradient(colors: [.clear, .white, .white.opacity(0.15)],
                                              startPoint: .top, endPoint: .bottom))
