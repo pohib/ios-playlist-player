@@ -6,13 +6,13 @@ This branch is the native Android implementation of the iOS Playlist Player. The
 
 The reference README and Swift sources describe these capabilities. Each item must be implemented and verified before parity is claimed.
 
-- [ ] Persistent library and playlists; favorites; singles bucket; custom covers.
+- [x] Persistent library and playlists; singles bucket for imported loose tracks. Favorites and custom covers remain pending.
 - [ ] Public VK playlist import, VK track links, playlist refresh/order reconciliation, optional removal of missing tracks.
 - [ ] Yandex public playlist import, account playlist import, OAuth Device Flow, track links and account state.
-- [ ] Local audio import using Storage Access Framework; folder-tree import preserving folder-to-playlist structure and metadata/artwork.
+- [x] Local audio import using Storage Access Framework; folder-tree import preserving folder-to-playlist structure and metadata/artwork.
 - [ ] Track editing, playlist editing, sorting, drag reorder, duplicate, multi-select, copy/move/delete, search and favorites.
-- [ ] Media playback for local/VK/Yandex sources, background playback, notification and lock-screen controls, audio focus, headset controls.
-- [ ] Queue, play-next, reorder/remove/jump, previous/next, shuffle, repeat, seek, volume and 0.75×–2× speed.
+- [ ] Media playback for local/VK/Yandex sources, background playback, notification and lock-screen controls, audio focus, headset controls. Local-file playback and Media3 session connection are implemented; service sources and device-level validation remain.
+- [ ] Queue, play-next, reorder/remove/jump, previous/next, shuffle, repeat, seek, volume and 0.75×–2× speed. Current implementation starts a playlist from a selected local track; advanced queue controls remain.
 - [ ] Mini-player and full player; sleep timer including end-of-track mode.
 - [ ] Offline downloads, per-playlist storage, download state and deletion.
 - [ ] Five-band equalizer and user presets.
