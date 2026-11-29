@@ -96,6 +96,7 @@ import ru.pohib.playlistplayer.data.AppDatabase
 import ru.pohib.playlistplayer.data.LibraryRepository
 import ru.pohib.playlistplayer.data.YandexOAuthClient
 import ru.pohib.playlistplayer.data.YandexTokenStore
+import ru.pohib.playlistplayer.data.YandexMusicClient
 import ru.pohib.playlistplayer.data.LibraryIds
 import ru.pohib.playlistplayer.data.PlaylistEntity
 import ru.pohib.playlistplayer.data.TrackEntity
@@ -275,29 +276,30 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onPlayNext = { track ->
-                    val active = controller
-                    val uri = track.localUri
-                    if (active == null || uri.isNullOrBlank()) {
-                        importMessage = "Добавление следующим пока доступно для локальных треков"
-                    } else {
-                        val item = MediaItem.Builder()
-                            .setMediaId(track.id)
-                            .setUri(Uri.parse(uri))
-                            .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
-                                .setArtworkUri(track.coverPath?.let { Uri.fromFile(File(it)) }).build())
-                            .build()
-                        if (active.mediaItemCount == 0) {
-                            active.setMediaItem(item)
-                            active.prepare()
-                            active.play()
-                            queueTracks = listOf(track)
-                            queueIndex = 0
+                    lifecycleScope.launch {
+                        val active = controller
+                        if (active == null) {
+                            importMessage = "Плеер ещё подключается, попробуй снова через секунду"
                         } else {
-                            val insertAt = (active.currentMediaItemIndex + 1).coerceIn(0, active.mediaItemCount)
-                            active.addMediaItem(insertAt, item)
-                            queueTracks = queueTracks.toMutableList().apply { add(insertAt, track) }
-                            if (insertAt <= queueIndex) queueIndex++
-                            importMessage = "Добавлено следующим: ${track.title}"
+                            runCatching { mediaItemFor(track) }.onSuccess { item ->
+                                if (item == null) {
+                                    importMessage = "Этот источник пока не поддерживается для воспроизведения"
+                                } else if (active.mediaItemCount == 0) {
+                                    active.setMediaItem(item)
+                                    active.prepare()
+                                    active.play()
+                                    queueTracks = listOf(track)
+                                    queueIndex = 0
+                                } else {
+                                    val insertAt = (active.currentMediaItemIndex + 1).coerceIn(0, active.mediaItemCount)
+                                    active.addMediaItem(insertAt, item)
+                                    queueTracks = queueTracks.toMutableList().apply { add(insertAt, track) }
+                                    if (insertAt <= queueIndex) queueIndex++
+                                    importMessage = "Добавлено следующим: ${track.title}"
+                                }
+                            }.onFailure { error ->
+                                importMessage = error.message ?: "Не удалось добавить трек в очередь."
+                            }
                         }
                     }
                 },
@@ -411,34 +413,60 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun mediaItemFor(track: TrackEntity): MediaItem? {
+        val uri = when {
+            !track.localUri.isNullOrBlank() -> track.localUri
+            track.source.name == "YANDEX" -> YandexMusicClient(this).resolveAudioUrl(track)
+            else -> null
+        } ?: return null
+        val artwork = track.coverPath?.let { Uri.fromFile(File(it)) }
+            ?: track.coverUrl?.let(Uri::parse)
+        return MediaItem.Builder()
+            .setMediaId(track.id)
+            .setUri(Uri.parse(uri))
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(track.title)
+                    .setArtist(track.artist)
+                    .setArtworkUri(artwork)
+                    .build()
+            )
+            .build()
+    }
+
     private fun playQueue(tracks: List<TrackEntity>, startIndex: Int) {
-        val playable = tracks.filter { !it.localUri.isNullOrBlank() }
         val selected = tracks.getOrNull(startIndex) ?: return
-        val index = playable.indexOfFirst { it.id == selected.id }
-        if (index < 0 || playable.isEmpty()) {
-            importMessage = "Для этого источника воспроизведение пока не подключено"
-            return
+        lifecycleScope.launch {
+            val playable = mutableListOf<TrackEntity>()
+            val items = mutableListOf<MediaItem>()
+            var firstError: String? = null
+            tracks.forEach { track ->
+                runCatching { mediaItemFor(track) }
+                    .onSuccess { item ->
+                        if (item != null) {
+                            playable += track
+                            items += item
+                        }
+                    }
+                    .onFailure { error -> if (firstError == null) firstError = error.message }
+            }
+            val index = playable.indexOfFirst { it.id == selected.id }
+            if (index < 0 || items.isEmpty()) {
+                importMessage = firstError ?: "Для этого источника воспроизведение пока не подключено"
+                return@launch
+            }
+            val active = controller
+            if (active == null) {
+                importMessage = "Плеер ещё подключается, попробуй снова через секунду"
+                return@launch
+            }
+            queueTracks = playable
+            queueIndex = index
+            active.setMediaItems(items, index, 0L)
+            active.prepare()
+            active.play()
+            importMessage = if (firstError != null) "Часть треков пропущена: ${firstError}" else null
         }
-        queueTracks = playable
-        queueIndex = index
-        val items = playable.map { track ->
-            MediaItem.Builder()
-                .setMediaId(track.id)
-                .setUri(Uri.parse(track.localUri))
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(track.title)
-                        .setArtist(track.artist)
-                        .setArtworkUri(track.coverPath?.let { Uri.fromFile(File(it)) })
-                        .build()
-                )
-                .build()
-        }
-        controller?.apply {
-            setMediaItems(items, index, 0L)
-            prepare()
-            play()
-        } ?: run { importMessage = "Плеер ещё подключается, попробуй снова через секунду" }
     }
 
     private fun togglePlayback() {
