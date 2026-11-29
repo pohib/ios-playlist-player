@@ -8,30 +8,30 @@ enum RepeatMode {
     case off, all, one
 }
 
-/// Время вынесено отдельно, чтобы списки не перерисовывались 4 раза в секунду
+
 final class PlaybackClock: ObservableObject {
     @Published var currentTime: Double = 0
     @Published var duration: Double = 0
-    /// Секунды до остановки по таймеру сна (nil — таймер не включён)
+    
     @Published var sleepRemaining: Double?
 }
 
 @MainActor
 final class PlayerManager: ObservableObject {
-    /// Очередь в порядке воспроизведения (при shuffle — уже перемешанная)
+    
     @Published private(set) var queue: [Track] = []
     @Published private(set) var position = 0
     @Published private(set) var currentTrack: Track?
     @Published private(set) var isPlaying = false
     @Published private(set) var isLoading = false
-    /// false — играет запасной HLS-поток без эквалайзера и спектра
+    
     @Published private(set) var fxAvailable = true
     @Published var errorMessage: String?
-    /// Скорость воспроизведения (0.75–2×)
+    
     @Published var playbackRate: Float = 1.0 {
         didSet { if !isAppleMusicActive { active.rate = playbackRate } }
     }
-    /// true — остановиться, когда закончится текущий трек
+    
     @Published private(set) var sleepAfterTrack = false
     @Published var repeatMode: RepeatMode = .off
     @Published var shuffle = false {
@@ -95,7 +95,7 @@ final class PlayerManager: ObservableObject {
         setupRemoteCommands()
     }
 
-    // MARK: Управление
+    
 
     func play(_ tracks: [Track], startAt index: Int) {
         guard tracks.indices.contains(index) else { return }
@@ -163,7 +163,7 @@ final class PlayerManager: ObservableObject {
         }
     }
 
-    /// Принудительно переключает на предыдущий трек, не перематывая текущий в начало.
+    
     func previousTrack() {
         guard !queue.isEmpty else { return }
         if position > 0 {
@@ -189,7 +189,7 @@ final class PlayerManager: ObservableObject {
         updateNowPlaying()
     }
 
-    /// minutes == nil — выключить таймер
+    
     func setSleepTimer(minutes: Int?) {
         sleepAfterTrack = false
         if let m = minutes {
@@ -215,7 +215,7 @@ final class PlayerManager: ObservableObject {
         }
     }
 
-    // MARK: Очередь
+    
 
     func jump(to index: Int) {
         guard queue.indices.contains(index) else { return }
@@ -233,7 +233,7 @@ final class PlayerManager: ObservableObject {
         syncPosition()
     }
 
-    /// Играющий сейчас трек из очереди не удаляется.
+    
     func removeFromQueue(at offsets: IndexSet) {
         let ids = Set(offsets.map { queue[$0].id }.filter { $0 != currentTrack?.id })
         queue.removeAll { ids.contains($0.id) }
@@ -319,13 +319,13 @@ final class PlayerManager: ObservableObject {
     private func playbackFailed(_ message: String) {
         isLoading = false
         loaded = false
-        if let t = currentTrack { errorMessage = "\(t.artist) — \(t.title): \(message)" }
+        if let t = currentTrack { errorMessage = t.artistt.titlemessage }
         failureStreak += 1
         guard failureStreak <= 5 else { return }
         advance(auto: true)
     }
 
-    // MARK: Загрузка и воспроизведение
+    
 
     private func startCurrent() {
         guard queue.indices.contains(position) else { return }
@@ -343,12 +343,12 @@ final class PlayerManager: ObservableObject {
 
         loadTask = Task { [weak self] in
             guard let self else { return }
-            let bg = UIApplication.shared.beginBackgroundTask(withName: "load-track")
+            let bg = UIApplication.shared.beginBackgroundTask(withName: )
             defer { UIApplication.shared.endBackgroundTask(bg) }
             do {
                 if track.source == .appleMusic {
                     guard let id = track.appleMusicID else {
-                        throw AppError(message: "У трека Apple Music отсутствует идентификатор каталога.")
+                        throw AppError(message: )
                     }
                     let song = try await AppleMusicClient.shared.fetchPlayableSong(id: id)
                     if Task.isCancelled { return }
@@ -381,14 +381,14 @@ final class PlayerManager: ObservableObject {
     }
 
     private func resolve(_ track: Track) async throws -> Playable {
-        // 1. Файл на устройстве (локальный или скачанный)
+        
         if let url = AudioPaths.url(for: track), FileManager.default.fileExists(atPath: url.path) {
             return .file(url)
         }
         if let id = track.vkAudioId {
-            // VK: mp3 кэшируется целиком и играет через engine (эквалайзер + спектр)
+            
             let info = try await VKClient.shared.streamInfo(audioId: id)
-            if info.format == "mp3", let cached = try? await StreamCache.shared.fetch(audioId: id, from: info.url) {
+            if info.format == , let cached = try? await StreamCache.shared.fetch(audioId: id, from: info.url) {
                 return .file(cached)
             }
             return .hls(info.url)
@@ -396,7 +396,7 @@ final class PlayerManager: ObservableObject {
         if track.source == .yandex {
             return .hls(try await YandexClient.shared.audioURL(for: track))
         }
-        throw AppError(message: "Файл не найден на устройстве.")
+        throw AppError(message: )
     }
 
     private func start(_ playable: Playable) throws {
@@ -408,7 +408,7 @@ final class PlayerManager: ObservableObject {
             fxAvailable = true
         case .hls(let url):
             if active !== streamBackend { active.stop(); active = streamBackend }
-            streamBackend.load(url: url, headers: ["User-Agent": VKClient.userAgent, "Referer": "https://vk.ru/"])
+            streamBackend.load(url: url, headers: [: VKClient.userAgent, : ])
             fxAvailable = false
         }
         active.rate = playbackRate
@@ -423,7 +423,7 @@ final class PlayerManager: ObservableObject {
         prefetchNext()
     }
 
-    /// Пока играет трек, следующий из VK докачивается в кэш
+    
     private func prefetchNext() {
         prefetchTask?.cancel()
         let index = position + 1
@@ -432,7 +432,7 @@ final class PlayerManager: ObservableObject {
         guard t.source == .vk, let id = t.vkAudioId else { return }
         if let url = AudioPaths.url(for: t), FileManager.default.fileExists(atPath: url.path) { return }
         prefetchTask = Task.detached(priority: .utility) {
-            guard let info = try? await VKClient.shared.streamInfo(audioId: id), info.format == "mp3" else { return }
+            guard let info = try? await VKClient.shared.streamInfo(audioId: id), info.format ==  else { return }
             _ = try? await StreamCache.shared.fetch(audioId: id, from: info.url)
         }
     }
@@ -483,7 +483,7 @@ final class PlayerManager: ObservableObject {
         if !(active === engineBackend && playing) { SpectrumModel.shared.decay() }
     }
 
-    // MARK: Экран блокировки
+    
 
     private func setupRemoteCommands() {
         let c = MPRemoteCommandCenter.shared()
