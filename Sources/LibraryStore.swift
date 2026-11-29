@@ -51,6 +51,7 @@ final class LibraryStore: ObservableObject {
 
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var busy: BusyState?
+    @Published private(set) var lastLocalImportError: String?
     private let fileURL = AudioPaths.baseDirectory.appendingPathComponent("library.json")
 
     init() {
@@ -535,7 +536,7 @@ final class LibraryStore: ObservableObject {
         let cover: String?
     }
 
-    private func importFile(_ url: URL, into id: UUID) async -> ImportedFile? {
+    private func importFile(_ url: URL, into id: UUID) async throws -> ImportedFile {
         let dir = AudioPaths.ensureDirectory(for: id)
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -543,23 +544,26 @@ final class LibraryStore: ObservableObject {
         let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
         let filename = "\(UUID().uuidString).\(ext)"
         let dest = dir.appendingPathComponent(filename)
+
+        // Координация и копирование выполняются синхронно, пока security-scoped
+        // доступ к URL гарантированно активен. Task.detached здесь терял контекст
+        // доступа к документу у некоторых File Provider.
         do {
-            try await Task.detached {
-                let coordinator = NSFileCoordinator(filePresenter: nil)
-                var coordinationError: NSError?
-                var copyError: Error?
-                coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { readableURL in
-                    do {
-                        try FileManager.default.copyItem(at: readableURL, to: dest)
-                    } catch {
-                        copyError = error
-                    }
+            let coordinator = NSFileCoordinator(filePresenter: nil)
+            var coordinationError: NSError?
+            var copyError: Error?
+            coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { readableURL in
+                do {
+                    try FileManager.default.copyItem(at: readableURL, to: dest)
+                } catch {
+                    copyError = error
                 }
-                if let coordinationError { throw coordinationError }
-                if let copyError { throw copyError }
-            }.value
+            }
+            if let coordinationError { throw coordinationError }
+            if let copyError { throw copyError }
         } catch {
-            return nil
+            try? FileManager.default.removeItem(at: dest)
+            throw error
         }
 
         let asset = AVURLAsset(url: dest)
@@ -580,20 +584,26 @@ final class LibraryStore: ObservableObject {
 
     func addLocalFiles(_ urls: [URL], to id: UUID) async -> Int {
         var added: [Track] = []
+        var failures: [String] = []
         for (i, url) in urls.enumerated() {
             busy = BusyState(title: "Импорт файлов: \(i + 1) из \(urls.count)",
                              fraction: Double(i) / Double(max(urls.count, 1)))
-            guard let f = await importFile(url, into: id) else { continue }
-            added.append(Track(
-                source: .local,
-                artist: f.artist ?? "Неизвестный исполнитель",
-                title: f.title ?? url.deletingPathExtension().lastPathComponent,
-                duration: Int(f.seconds),
-                localFilename: f.filename,
-                folder: id.uuidString,
-                coverFilename: f.cover))
+            do {
+                let f = try await importFile(url, into: id)
+                added.append(Track(
+                    source: .local,
+                    artist: f.artist ?? "Неизвестный исполнитель",
+                    title: f.title ?? url.deletingPathExtension().lastPathComponent,
+                    duration: Int(f.seconds),
+                    localFilename: f.filename,
+                    folder: id.uuidString,
+                    coverFilename: f.cover))
+            } catch {
+                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+            }
         }
         busy = nil
+        lastLocalImportError = failures.isEmpty ? nil : failures.prefix(3).joined(separator: "\n")
         if !added.isEmpty { mutate(id) { $0.tracks.insert(contentsOf: added, at: 0) } }
         return added.count
     }
