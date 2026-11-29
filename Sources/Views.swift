@@ -385,7 +385,8 @@ struct PlaylistsView: View {
         VStack(spacing: 22) {
             ZStack {
                 Circle()
-                    .fill(Theme.accentGradient.opacity(0.18))
+                    .fill(Theme.accentGradient)
+                    .opacity(0.18)
                     .frame(width: 156, height: 156)
                     .blur(radius: 18)
                 RoundedRectangle(cornerRadius: 38, style: .continuous)
