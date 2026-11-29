@@ -1972,17 +1972,17 @@ private struct AnimatedTrackGradientText: View {
                 .foregroundStyle(
                     LinearGradient(
                         colors: [
-                            Theme.accentA,
-                            Color(red: 1.0, green: 0.48, blue: 0.78),
-                            Theme.accentB,
-                            Color(red: 0.72, green: 0.48, blue: 1.0),
-                            Theme.accentA
+                            Color(red: 1.0, green: 0.68, blue: 0.86),
+                            Color(red: 1.0, green: 0.78, blue: 0.91),
+                            Color(red: 0.82, green: 0.70, blue: 1.0),
+                            Color(red: 0.91, green: 0.78, blue: 1.0),
+                            Color(red: 1.0, green: 0.68, blue: 0.86)
                         ],
                         startPoint: UnitPoint(x: shift - 0.65, y: 0),
                         endPoint: UnitPoint(x: shift + 0.65, y: 1)
                     )
                 )
-                .shadow(color: Theme.accentA.opacity(0.28), radius: 5, y: 0)
+                .shadow(color: Color(red: 1.0, green: 0.58, blue: 0.82).opacity(0.20), radius: 3, y: 0)
         }
         .accessibilityLabel(value)
     }
