@@ -211,29 +211,24 @@ struct AnimatedTrackCover: View {
     @AppStorage("app.coverAnimation.enabled") private var animationEnabled = true
     let track: Track?
     let size: CGFloat
-    @State private var rotation = 0.0
+
+    private var isAnimating: Bool { animationEnabled && player.isPlaying }
 
     var body: some View {
-        TrackCover(track: track, size: size)
-            .rotationEffect(.degrees(rotation))
-            .onAppear(perform: updateAnimation)
-            .onChange(of: player.isPlaying) { _, _ in updateAnimation() }
-            .onChange(of: animationEnabled) { _, _ in updateAnimation() }
-            .onChange(of: track?.id) { _, _ in
-                rotation = 0
-                updateAnimation()
-            }
-    }
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isAnimating)) { context in
+            let elapsed = context.date.timeIntervalSinceReferenceDate
+            let rotation = isAnimating ? (elapsed.truncatingRemainder(dividingBy: 20) / 20) * 360 : 0
+            let pulse = isAnimating ? 1 + 0.025 * sin(elapsed * 2 * .pi / 3.2) : 1
 
-    private func updateAnimation() {
-        guard animationEnabled, player.isPlaying else {
-            withAnimation(.easeOut(duration: 0.35)) { rotation = 0 }
-            return
+            TrackCover(track: track, size: size)
+                .rotation3DEffect(.degrees(rotation), axis: (x: 0, y: 1, z: 0), perspective: 0.62)
+                .scaleEffect(pulse)
+                .shadow(color: Theme.accentA.opacity(isAnimating ? 0.34 : 0.12),
+                        radius: isAnimating ? 18 : 7, y: isAnimating ? 8 : 3)
+                .frame(width: size, height: size)
         }
-        rotation = 0
-        withAnimation(.linear(duration: 24).repeatForever(autoreverses: false)) {
-            rotation = 360
-        }
+        .frame(width: size, height: size)
+        .accessibilityLabel("Обложка\(isAnimating ? ", анимация включена" : "")")
     }
 }
 
