@@ -911,6 +911,7 @@ struct TrackEditSheet: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            .textFieldStyle(GlassTextFieldStyle())
             .scrollContentBackground(.hidden)
             .background { AppBackground() }
             .navigationTitle("Изменить трек")
