@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -44,6 +45,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,10 +60,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -78,6 +83,8 @@ import androidx.media3.session.SessionToken
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.pohib.playlistplayer.data.AppDatabase
 import ru.pohib.playlistplayer.data.LibraryRepository
@@ -102,6 +109,8 @@ class MainActivity : ComponentActivity() {
     private var isPlaying by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
     private var repeatEnabled by mutableStateOf(false)
+    private var positionMs by mutableLongStateOf(0L)
+    private var durationMs by mutableLongStateOf(0L)
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
 
@@ -133,6 +142,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         repository = LibraryRepository(this, dao)
+        lifecycleScope.launch {
+            dao.upsertPlaylist(PlaylistEntity(
+                id = LibraryIds.FAVORITES,
+                title = "Избранное",
+                sortOrder = Int.MIN_VALUE
+            ))
+        }
         connectPlayback()
         setContent {
             PlaylistPlayerApp(
@@ -146,6 +162,8 @@ class MainActivity : ComponentActivity() {
                 isPlaying = isPlaying,
                 shuffleEnabled = shuffleEnabled,
                 repeatEnabled = repeatEnabled,
+                positionMs = positionMs,
+                durationMs = durationMs,
                 onOpenPlaylist = { selectedPlaylistId = it },
                 onCreatePlaylist = { title ->
                     lifecycleScope.launch {
@@ -174,7 +192,8 @@ class MainActivity : ComponentActivity() {
                 onPrevious = { controller?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) } },
                 onNext = { controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() else it.seekTo(0) } },
                 onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
-                onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } }
+                onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } },
+                onSeek = { value -> controller?.seekTo(value) }
             )
         }
     }
@@ -194,6 +213,15 @@ class MainActivity : ComponentActivity() {
                                 nowPlayingArtist = metadata.artist?.toString().orEmpty()
                             }
                         })
+                        lifecycleScope.launch {
+                            while (isActive) {
+                                controller?.let { activePlayer ->
+                                    positionMs = activePlayer.currentPosition.coerceAtLeast(0L)
+                                    durationMs = activePlayer.duration.takeIf { it > 0L } ?: 0L
+                                }
+                                delay(400)
+                            }
+                        }
                         player.currentMediaItem?.mediaMetadata?.let {
                             nowPlaying = it.title?.toString() ?: nowPlaying
                             nowPlayingArtist = it.artist?.toString().orEmpty()
@@ -265,6 +293,8 @@ private fun PlaylistPlayerApp(
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
     repeatEnabled: Boolean,
+    positionMs: Long,
+    durationMs: Long,
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
@@ -279,8 +309,10 @@ private fun PlaylistPlayerApp(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onToggleShuffle: () -> Unit,
-    onToggleRepeat: () -> Unit
+    onToggleRepeat: () -> Unit,
+    onSeek: (Long) -> Unit
 ) {
+    var showFullPlayer by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
     val library by playlists.collectAsState(initial = emptyList())
     val trackList by tracks.collectAsState(initial = emptyList())
@@ -317,8 +349,26 @@ private fun PlaylistPlayerApp(
                     SettingsPlaceholder()
                 }
                 Spacer(Modifier.weight(1f))
-                MiniPlayer(nowPlaying, nowPlayingArtist, isPlaying, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat)
+                MiniPlayer(nowPlaying, nowPlayingArtist, isPlaying, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
             }
+        }
+        if (showFullPlayer) {
+            FullPlayerDialog(
+                title = nowPlaying,
+                artist = nowPlayingArtist,
+                playing = isPlaying,
+                shuffle = shuffleEnabled,
+                repeat = repeatEnabled,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                onDismiss = { showFullPlayer = false },
+                onToggle = onTogglePlayback,
+                onPrevious = onPrevious,
+                onNext = onNext,
+                onShuffle = onToggleShuffle,
+                onRepeat = onToggleRepeat,
+                onSeek = onSeek
+            )
         }
     }
 }
@@ -516,7 +566,7 @@ private fun SettingsPlaceholder() {
 }
 
 @Composable
-private fun MiniPlayer(title: String, artist: String, playing: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit) {
+private fun MiniPlayer(title: String, artist: String, playing: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
@@ -545,6 +595,95 @@ private fun MiniPlayer(title: String, artist: String, playing: Boolean, shuffle:
                     TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор: выкл.", color = if (repeat) Pink else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
                 }
             }
+            IconButton(onClick = onExpand) {
+                Icon(Icons.Default.OpenInFull, "Открыть плеер", tint = Color.LightGray)
+            }
         }
     }
+}
+
+@Composable
+private fun FullPlayerDialog(
+    title: String,
+    artist: String,
+    playing: Boolean,
+    shuffle: Boolean,
+    repeat: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    onDismiss: () -> Unit,
+    onToggle: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onShuffle: () -> Unit,
+    onRepeat: () -> Unit,
+    onSeek: (Long) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Night,
+            shape = RoundedCornerShape(0.dp)
+        ) {
+            Column(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color(0xFF21152F), Night, Color(0xFF171126)))
+                ).padding(horizontal = 24.dp, vertical = 30.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+                    Text("СЕЙЧАС ИГРАЕТ", color = Color.LightGray, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.weight(1f))
+                    Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray)
+                }
+                Box(
+                    Modifier.fillMaxWidth().weight(1f).padding(vertical = 24.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Brush.linearGradient(listOf(Pink.copy(alpha = 0.85f), Violet, Color(0xFF30234B)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.LibraryMusic, null, tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.fillMaxSize(0.35f))
+                }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold, maxLines = 2)
+                    Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray,
+                        style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                    Slider(
+                        value = positionMs.coerceAtMost(durationMs.coerceAtLeast(1L)).toFloat(),
+                        onValueChange = { onSeek(it.toLong()) },
+                        valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+                        enabled = durationMs > 0L
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(formatTime(positionMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        Text(formatTime(durationMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = onShuffle) { Text("Перемешать", color = if (shuffle) Pink else Color.LightGray) }
+                        IconButton(onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                        IconButton(onClick = onToggle, modifier = Modifier.background(
+                            Brush.linearGradient(listOf(Pink, Violet)), CircleShape
+                        )) {
+                            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null,
+                                tint = Color.White, modifier = Modifier.padding(12.dp))
+                        }
+                        IconButton(onClick = onNext) {
+                            Icon(Icons.Default.ArrowBack, null, tint = Color.White, modifier = Modifier.graphicsLayer(rotationZ = 180f))
+                        }
+                        TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор", color = if (repeat) Pink else Color.LightGray) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatTime(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
 }
