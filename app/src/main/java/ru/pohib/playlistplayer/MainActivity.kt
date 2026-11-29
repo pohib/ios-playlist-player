@@ -603,8 +603,6 @@ private fun PlaylistPlayerApp(
     onDeleteTrack: (String) -> Unit,
     onDownloadTrack: (TrackEntity) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
-    offlineBatchRunning: Boolean,
-    onCancelOfflineDownload: () -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
