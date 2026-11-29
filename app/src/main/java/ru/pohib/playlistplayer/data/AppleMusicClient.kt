@@ -138,16 +138,22 @@ class AppleMusicClient(private val developerToken: String) {
             val body = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val detail = runCatching {
-                    JSONObject(body).optJSONArray("errors")?.optJSONObject(0)?.optJSONObject("title")?.toString()
+                    JSONObject(body).optJSONArray("errors")?.optJSONObject(0)?.let { error ->
+                        sequenceOf(error.optString("detail"), error.optString("title"), error.optString("code"))
+                            .map(String::trim)
+                            .firstOrNull { it.isNotBlank() && it != "null" }
+                    }
                 }.getOrNull()
-                throw IOException(
-                    when (response.code) {
-                        401 -> "Developer Token Apple Music недействителен или истёк."
-                        403 -> "Apple Music отклонил запрос. Проверьте права Developer Token и регион."
-                        404 -> "Запись Apple Music не найдена."
-                        else -> "Ошибка Apple Music API (HTTP ${response.code})."
-                    } + (detail?.takeIf(String::isNotBlank)?.let { " $it" } ?: "")
-                )
+                val reason = when (response.code) {
+                    400 -> "Apple Music не принял параметры запроса. Проверь ссылку и storefront."
+                    401 -> "Developer Token Apple Music недействителен или истёк."
+                    403 -> "Apple Music отклонил запрос. Проверь права Developer Token и регион."
+                    404 -> "Запись Apple Music не найдена."
+                    429 -> "Apple Music временно ограничил частоту запросов. Повтори попытку позже."
+                    in 500..599 -> "Сервис Apple Music временно недоступен."
+                    else -> "Ошибка Apple Music API (HTTP ${response.code})."
+                }
+                throw IOException(reason + (detail?.takeIf(String::isNotBlank)?.let { " $it" } ?: ""))
             }
             return runCatching { JSONObject(body) }
                 .getOrElse { throw IOException("Apple Music вернул некорректный JSON.") }
