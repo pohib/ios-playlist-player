@@ -294,35 +294,63 @@ struct SpectrogramView: View {
     }
 
     var body: some View {
-        Canvas { context, size in
-            let frames = spectrum.history
-            guard !frames.isEmpty, size.width > 0, size.height > 0 else { return }
-            let columns = min(frames.count, 72)
-            let bins = SpectrumModel.barCount
-            let cellWidth = size.width / CGFloat(columns)
-            let cellHeight = size.height / CGFloat(bins)
-            for column in 0..<columns {
-                let frame = frames[frames.count - columns + column]
-                for bin in 0..<min(frame.count, bins) {
-                    // Low frequencies sit at the bottom, high frequencies at the top.
-                    let row = bins - 1 - bin
-                    let rect = CGRect(
-                        x: CGFloat(column) * cellWidth,
-                        y: CGFloat(row) * cellHeight,
-                        width: max(1, cellWidth + 0.35),
-                        height: max(1, cellHeight + 0.35)
-                    )
-                    context.fill(Path(roundedRect: rect, cornerRadius: min(1.5, cellHeight * 0.22)),
-                                 with: .color(color(for: frame[bin])))
+        TimelineView(.animation(minimumInterval: 1.0 / 18.0, paused: !spectrum.history.isEmpty)) { timeline in
+            Canvas { context, size in
+                guard size.width > 0, size.height > 0 else { return }
+                let bins = SpectrumModel.barCount
+                let cellHeight = size.height / CGFloat(bins)
+                let frames = spectrum.history
+
+                if !frames.isEmpty {
+                    // Real mode: columns are successive FFT frames (time), rows are frequency bins.
+                    let columns = min(frames.count, 72)
+                    let cellWidth = size.width / CGFloat(columns)
+                    for column in 0..<columns {
+                        let frame = frames[frames.count - columns + column]
+                        for bin in 0..<min(frame.count, bins) {
+                            let row = bins - 1 - bin
+                            let rect = CGRect(x: CGFloat(column) * cellWidth,
+                                              y: CGFloat(row) * cellHeight,
+                                              width: max(1, cellWidth + 0.35),
+                                              height: max(1, cellHeight + 0.35))
+                            context.fill(Path(roundedRect: rect, cornerRadius: min(1.5, cellHeight * 0.22)),
+                                         with: .color(color(for: frame[bin])))
+                        }
+                    }
+                    let marker = CGRect(x: max(0, size.width - 1.5), y: 0, width: 1.5, height: size.height)
+                    context.fill(Path(marker), with: .color(Color.white.opacity(0.42)))
+                } else {
+                    // Fallback mode for AVPlayer/HLS and other sources without PCM tap data.
+                    // This is intentionally synthetic and is never presented as measured audio.
+                    let columns = 48
+                    let cellWidth = size.width / CGFloat(columns)
+                    let phase = timeline.date.timeIntervalSinceReferenceDate
+                    for column in 0..<columns {
+                        let t = Double(column) / Double(columns)
+                        for bin in 0..<bins {
+                            let frequency = Double(bin) / Double(bins)
+                            let wave = sin(phase * (1.7 + frequency * 3.8) - t * 13.0)
+                                + 0.48 * cos(phase * 2.4 + t * 21.0 + frequency * 8.0)
+                            let envelope = 0.12 + 0.88 * pow(max(0, (wave + 1.48) / 2.96), 1.7)
+                            let bandShape = 0.35 + 0.65 * (1 - abs(frequency - (0.25 + 0.13 * sin(phase * 0.45))) * 1.6)
+                            let level = Float(min(1, max(0, envelope * bandShape * (0.55 + 0.45 * sin(t * 9 + phase)))))
+                            let row = bins - 1 - bin
+                            let rect = CGRect(x: CGFloat(column) * cellWidth,
+                                              y: CGFloat(row) * cellHeight,
+                                              width: max(1, cellWidth + 0.35),
+                                              height: max(1, cellHeight + 0.35))
+                            context.fill(Path(roundedRect: rect, cornerRadius: min(1.5, cellHeight * 0.22)),
+                                         with: .color(color(for: level)))
+                        }
+                    }
                 }
             }
-            // A fine highlight marks the newest FFT frame.
-            let marker = CGRect(x: max(0, size.width - 1.5), y: 0, width: 1.5, height: size.height)
-            context.fill(Path(marker), with: .color(Color.white.opacity(0.42)))
         }
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-        .accessibilityLabel("Спектрограмма: частоты во времени")
+        .accessibilityLabel(spectrum.history.isEmpty
+            ? "Анимированная визуализация, не измерение аудиосигнала"
+            : "Спектрограмма: частоты во времени")
     }
 }
 
