@@ -89,7 +89,7 @@ class AppleMusicClient(private val developerToken: String) {
             next = page.optString("next")
             pageCount++
         }
-        AppleMusicPlaylistImport(playlistId, title, canonicalUrl, tracks.distinctBy { it.appleMusicId })
+        return AppleMusicPlaylistImport(playlistId, title, canonicalUrl, tracks.distinctBy { it.appleMusicId })
     }
 
     private fun importSong(link: AppleMusicLink, raw: String): TrackEntity {
