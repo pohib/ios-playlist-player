@@ -9,6 +9,17 @@ struct Notice: Identifiable {
 
     var isError: Bool {
         ["Ошибка", "Ошибка импорта аудио", "Импорт завершён частично", "Не удалось импортировать", "Нет звука", "Нет аудио", "Сначала войди в Яндекс"].contains(title)
+            || title.localizedCaseInsensitiveContains("ошиб")
+            || title.localizedCaseInsensitiveContains("не удалось")
+    }
+
+    var isWarning: Bool {
+        !isError && (title.localizedCaseInsensitiveContains("не всё")
+            || title.localizedCaseInsensitiveContains("частично")
+            || title.localizedCaseInsensitiveContains("предупреж")
+            || title.localizedCaseInsensitiveContains("сопостав")
+            || title.localizedCaseInsensitiveContains("нет файлов")
+            || title.localizedCaseInsensitiveContains("нет аудио"))
     }
 }
 
@@ -17,13 +28,14 @@ struct NoticeToast: View {
     let notice: Notice
     let onDismiss: () -> Void
 
-    private var tint: Color { notice.isError ? .orange : Color.green }
+    private var tint: Color { notice.isError || notice.isWarning ? .orange : Color.green }
+    private var accent: Color { notice.isWarning ? Color(red: 1.0, green: 0.68, blue: 0.28) : tint }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            Image(systemName: notice.isError || notice.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(notice.isError ? Color.orange : Color.green)
+                .foregroundStyle(accent)
                 .frame(width: 38, height: 38)
                 .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
@@ -50,9 +62,19 @@ struct NoticeToast: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [
+                        Color(red: 0.15, green: 0.11, blue: 0.24).opacity(0.98),
+                        accent.opacity(0.20),
+                        Color(red: 0.10, green: 0.09, blue: 0.19).opacity(0.98)
+                    ],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ))
+        }
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .stroke(notice.isError ? Color.orange.opacity(0.32) : Color.green.opacity(0.24), lineWidth: 1))
+            .stroke(LinearGradient(colors: [accent.opacity(0.48), Color.white.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
         .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
@@ -1957,11 +1979,16 @@ struct DownloadPanel: View {
                         } label: {
                             Label(done == total ? "Всё скачано" : (done == 0 ? "Скачать треки" : "Докачать"),
                                   systemImage: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                                .font(.subheadline.weight(.bold))
-                                .frame(maxWidth: .infinity)
-                                .frame(height: 46)
+                                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .padding(.horizontal, 15)
+                                .frame(height: 40)
+                                .background(Theme.accentGradient, in: Capsule())
+                                .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.7))
+                                .shadow(color: Theme.accentA.opacity(0.28), radius: 8, y: 3)
                         }
-                        .buttonStyle(GradientButtonStyle())
+                        .buttonStyle(.plain)
                         .disabled(done == total)
 
                         if done > 0 {
@@ -1970,7 +1997,7 @@ struct DownloadPanel: View {
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.system(size: 15, weight: .semibold))
-                                    .frame(width: 46, height: 46)
+                                    .frame(width: 40, height: 40)
                                     .foregroundStyle(.red.opacity(0.9))
                                     .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.red.opacity(0.22), lineWidth: 1))
@@ -1991,12 +2018,12 @@ struct DownloadPanel: View {
             .padding(16)
             .background {
                 ZStack {
-                    cardShape.fill(.ultraThinMaterial)
                     cardShape.fill(LinearGradient(
                         colors: [
-                            Theme.accentA.opacity(0.12),
-                            Theme.accentB.opacity(0.075),
-                            Color.white.opacity(0.025)
+                            Color(red: 0.13, green: 0.10, blue: 0.22).opacity(0.98),
+                            Theme.accentA.opacity(0.17),
+                            Theme.accentB.opacity(0.16),
+                            Color(red: 0.09, green: 0.08, blue: 0.17).opacity(0.98)
                         ],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
