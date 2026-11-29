@@ -207,7 +207,7 @@ final class LibraryStore: ObservableObject {
             added.append(clone(t, into: destID, move: move))
             if move { removeIDs.insert(t.id) }
         }
-        mutate(destID) { $0.tracks.append(contentsOf: added) }
+        mutate(destID) { $0.tracks.insert(contentsOf: added, at: 0) }
         if move { mutate(sourceID) { $0.tracks.removeAll { removeIDs.contains($0.id) } } }
         return added.count
     }
@@ -374,7 +374,7 @@ final class LibraryStore: ObservableObject {
         }
         guard let p = playlist(id: id) else { throw AppError(message: "Плейлист не найден.") }
         if let key = track.identityKey, p.tracks.contains(where: { $0.identityKey == key }) { return false }
-        mutate(id) { $0.tracks.append(track) }
+        mutate(id) { $0.tracks.insert(track, at: 0) }
         return true
     }
 
@@ -574,7 +574,7 @@ final class LibraryStore: ObservableObject {
                 coverFilename: f.cover))
         }
         busy = nil
-        if !added.isEmpty { mutate(id) { $0.tracks.append(contentsOf: added) } }
+        if !added.isEmpty { mutate(id) { $0.tracks.insert(contentsOf: added, at: 0) } }
         return added.count
     }
 
