@@ -181,6 +181,7 @@ struct PlaylistsView: View {
     @State private var showEQ = false
     @State private var showSettings = false
     @State private var showYandexPlaylists = false
+    @State private var showAppleMusicPlaylists = false
     @State private var linkText = ""
     @State private var newTitle = ""
     @State private var isImporting = false
@@ -234,6 +235,7 @@ struct PlaylistsView: View {
                     if YandexCredentials.token != nil {
                         Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
                     }
+                    Button("Плейлисты Apple Music", systemImage: "apple.logo") { showAppleMusicPlaylists = true }
                     Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") {
                         localImporterKind = .audio
                         showLocalImporter = true
@@ -258,6 +260,7 @@ struct PlaylistsView: View {
         .sheet(isPresented: $showEQ) { EqualizerView() }
         .sheet(isPresented: $showSettings) { AppSettingsView() }
         .sheet(isPresented: $showYandexPlaylists) { YandexAccountPlaylistsSheet() }
+        .sheet(isPresented: $showAppleMusicPlaylists) { AppleMusicAccountPlaylistsSheet() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(
             isPresented: $showLocalImporter,
@@ -528,8 +531,11 @@ struct PlaylistCard: View {
     @EnvironmentObject var downloads: DownloadManager
 
     private var sourceLabel: String {
+        if playlist.appleMusicID != nil { return " · Apple Music" }
         guard let url = playlist.sourceURL else { return "" }
-        return YandexURL.isPlaylist(url) ? " · Яндекс" : " · VK"
+        if YandexURL.isPlaylist(url) { return " · Яндекс" }
+        if AppleMusicURL.isPlaylist(url) { return " · Apple Music" }
+        return " · VK"
     }
 
     var body: some View {
@@ -814,7 +820,7 @@ struct PlaylistDetailView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if isBusy { ProgressView() }
-                if playlist.sourceURL != nil && !isEditing {
+                if (playlist.sourceURL != nil || playlist.appleMusicID != nil) && !isEditing {
                     Button { sync() } label: {
                         Image(systemName: "arrow.clockwise")
                     }
@@ -996,6 +1002,9 @@ struct PlaylistDetailView: View {
             }
             if let s = track.ymURL, let url = URL(string: s) {
                 Button("Открыть в Яндекс Музыке", systemImage: "arrow.up.forward.app") { UIApplication.shared.open(url) }
+            }
+            if let s = track.appleMusicURL, let url = URL(string: s) {
+                Button("Открыть в Apple Music", systemImage: "apple.logo") { UIApplication.shared.open(url) }
             }
             if track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex) {
                 Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
@@ -1408,8 +1417,28 @@ struct ImportLinkSheet: View {
                             .font(.system(size: 34))
                             .foregroundStyle(Theme.accentGradient)
                         Text("Добавить музыку").font(.title2.bold())
-                        Text("Вставь ссылку на плейлист или отдельный трек — мы перенесём его в твою медиатеку.")
+                        Text("Вставь ссылку на плейлист или отдельный трек из VK, Яндекс Музыки или Apple Music — мы добавим его в медиатеку.")
                             .font(.subheadline).foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "apple.logo")
+                                .font(.title3)
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Color(red: 0.38, green: 0.34, blue: 0.42), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Apple Music").font(.headline)
+                                Text("Вход через системное разрешение iOS")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "checkmark.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("Можно импортировать публичные ссылки на треки и плейлисты, а также выбрать плейлисты из личной медиатеки через кнопку «+».")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
@@ -1711,6 +1740,188 @@ struct YandexAccountPlaylistsSheet: View {
             resultMessage = failed == 0
                 ? "Готово! Перенесено плейлистов: \(completed)."
                 : "Перенесено: \(completed). Не удалось: \(failed). Неудачные плейлисты можно повторить отдельно."
+            if failed == 0 { selected.removeAll() }
+        }
+    }
+}
+
+// MARK: - Плейлисты личной медиатеки Apple Music
+
+struct AppleMusicAccountPlaylistsSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var playlists: [AppleMusicLibraryPlaylist] = []
+    @State private var selected = Set<String>()
+    @State private var isLoading = true
+    @State private var isImporting = false
+    @State private var errorMessage: String?
+    @State private var resultMessage: String?
+    @State private var completed = 0
+    @State private var failed = 0
+
+    private var allSelected: Bool {
+        !playlists.isEmpty && selected.count == playlists.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Загружаем медиатеку Apple Music…")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage {
+                    ContentUnavailableView {
+                        Label("Не удалось загрузить", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Повторить") { loadPlaylists() }
+                            .buttonStyle(GradientButtonStyle())
+                    }
+                } else if playlists.isEmpty {
+                    ContentUnavailableView(
+                        "Плейлистов нет",
+                        systemImage: "music.note.list",
+                        description: Text("В медиатеке Apple Music не найдено плейлистов.")
+                    )
+                } else {
+                    VStack(spacing: 0) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Твоя медиатека Apple Music").font(.headline)
+                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(allSelected ? "Снять всё" : "Выбрать все") {
+                                selected = allSelected ? [] : Set(playlists.map(\.id))
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accentA)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+
+                        List {
+                            ForEach(playlists) { playlist in
+                                Button {
+                                    if selected.contains(playlist.id) {
+                                        selected.remove(playlist.id)
+                                    } else {
+                                        selected.insert(playlist.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "music.note.list")
+                                            .font(.title3)
+                                            .foregroundStyle(Theme.accentA)
+                                            .frame(width: 52, height: 52)
+                                            .background(Theme.accentA.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(playlist.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                            Text("Плейлист Apple Music")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 4)
+                                        Image(systemName: selected.contains(playlist.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title2)
+                                            .foregroundStyle(selected.contains(playlist.id) ? Theme.accentA : .secondary)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .listRowBackground(Color.white.opacity(0.045))
+                                .listRowSeparator(.hidden)
+                            }
+                        }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+
+                        VStack(spacing: 9) {
+                            if let resultMessage {
+                                Text(resultMessage)
+                                    .font(.footnote)
+                                    .foregroundStyle(failed == 0 ? .green : .orange)
+                                    .multilineTextAlignment(.center)
+                            }
+                            Button { importSelected() } label: {
+                                if isImporting {
+                                    ProgressView().tint(.white).frame(maxWidth: .infinity)
+                                } else {
+                                    Label("Импортировать · \(selected.count)", systemImage: "arrow.down.to.line")
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                            .buttonStyle(GradientButtonStyle())
+                            .disabled(selected.isEmpty || isImporting)
+                        }
+                        .padding(16)
+                        .background(.ultraThinMaterial)
+                    }
+                }
+            }
+            .background { AppBackground() }
+            .navigationTitle("Плейлисты Apple Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Закрыть") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { loadPlaylists() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(isLoading || isImporting)
+                    .accessibilityLabel("Обновить список")
+                }
+            }
+            .task { if isLoading { loadPlaylists() } }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func loadPlaylists() {
+        isLoading = true
+        errorMessage = nil
+        resultMessage = nil
+        Task {
+            do {
+                playlists = try await AppleMusicClient.shared.fetchLibraryPlaylists()
+                selected = Set(playlists.map(\.id))
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isLoading = false
+        }
+    }
+
+    private func importSelected() {
+        let chosen = playlists.filter { selected.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        isImporting = true
+        completed = 0
+        failed = 0
+        resultMessage = nil
+        Task {
+            for item in chosen {
+                do {
+                    _ = try await library.importAppleMusicLibraryPlaylist(id: item.id)
+                    completed += 1
+                } catch {
+                    failed += 1
+                }
+            }
+            isImporting = false
+            resultMessage = failed == 0
+                ? "Готово! Импортировано плейлистов: \(completed)."
+                : "Импортировано: \(completed). Не удалось: \(failed). Повтори импорт неудачных плейлистов отдельно."
             if failed == 0 { selected.removeAll() }
         }
     }
