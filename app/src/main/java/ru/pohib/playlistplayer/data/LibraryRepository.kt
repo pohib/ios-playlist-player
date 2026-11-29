@@ -45,11 +45,17 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
     }
 
     suspend fun deletePlaylist(playlistId: String) = withContext(Dispatchers.IO) {
-        dao.getTracks(playlistId).filter { it.offlineDownload }.forEach { track ->
-            track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
+        dao.getTracks(playlistId).forEach { track ->
+            removeManagedAudio(track)
+            dao.deleteTrack(track.id)
         }
-        dao.deleteTracks(playlistId)
         dao.deletePlaylist(playlistId)
+    }
+
+    suspend fun deleteTrack(trackId: String) = withContext(Dispatchers.IO) {
+        val track = dao.getTrack(trackId) ?: return@withContext
+        removeManagedAudio(track)
+        dao.deleteTrack(trackId)
     }
 
     suspend fun downloadOffline(track: TrackEntity, onProgress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
