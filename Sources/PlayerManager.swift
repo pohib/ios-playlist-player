@@ -141,6 +141,20 @@ final class PlayerManager: ObservableObject {
         }
     }
 
+    /// Принудительно переключает на предыдущий трек, не перематывая текущий в начало.
+    func previousTrack() {
+        guard !queue.isEmpty else { return }
+        if position > 0 {
+            position -= 1
+            startCurrent()
+        } else if repeatMode == .all {
+            position = queue.count - 1
+            startCurrent()
+        } else {
+            seek(to: 0)
+        }
+    }
+
     func seek(to seconds: Double) {
         active.seek(to: seconds)
         clock.currentTime = seconds
