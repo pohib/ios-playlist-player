@@ -515,7 +515,14 @@ final class LibraryStore: ObservableObject {
     }
 
     func linkFile(trackID: UUID, in id: UUID, url: URL) async -> Bool {
-        guard let file = await importFile(url, into: id) else { return false }
+        let file: ImportedFile
+        do {
+            file = try await importFile(url, into: id)
+            lastLocalImportError = nil
+        } catch {
+            lastLocalImportError = "\(url.lastPathComponent): \(error.localizedDescription)"
+            return false
+        }
         mutate(id) { p in
             guard let i = p.tracks.firstIndex(where: { $0.id == trackID }) else { return }
             p.tracks[i].localFilename = file.filename
