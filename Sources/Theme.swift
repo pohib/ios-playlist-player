@@ -145,18 +145,14 @@ extension View {
 
 
 enum LocalImageCache {
-    private static let cache = NSCache<NSString, UIImage>()
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }
 
     static func cachedImage(at url: URL) -> UIImage? {
         cache.object(forKey: url.path as NSString)
-    }
-
-    static func image(at url: URL) -> UIImage? {
-        let key = url.path as NSString
-        if let hit = cache.object(forKey: key) { return hit }
-        guard let image = UIImage(contentsOfFile: url.path) else { return nil }
-        cache.setObject(image, forKey: key)
-        return image
     }
 
     static func loadImage(at url: URL) async -> UIImage? {
@@ -165,7 +161,8 @@ enum LocalImageCache {
             UIImage(contentsOfFile: url.path)
         }.value
         if let loaded {
-            cache.setObject(loaded, forKey: url.path as NSString)
+            let cost = loaded.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
+            cache.setObject(loaded, forKey: url.path as NSString, cost: cost)
         }
         return loaded
     }
@@ -185,6 +182,7 @@ private struct CachedLocalImage<Placeholder: View>: View {
             }
         }
         .task(id: url) {
+            image = nil
             if let cached = LocalImageCache.cachedImage(at: url) {
                 image = cached
                 return
