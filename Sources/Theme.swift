@@ -252,17 +252,27 @@ struct AnimatedTrackCover: View {
 
             TrackCover(track: track, size: size)
                 .overlay {
-                    LinearGradient(
-                        colors: [
-                            .clear,
-                            Theme.accentA.opacity(isAnimating ? 0.16 : 0.025),
-                            Color.white.opacity(isAnimating ? 0.10 : 0.015),
-                            Theme.accentB.opacity(isAnimating ? 0.17 : 0.025),
-                            .clear
-                        ],
-                        startPoint: UnitPoint(x: phase * 2.4 - 1.2, y: 0),
-                        endPoint: UnitPoint(x: phase * 2.4 + 0.8, y: 1)
-                    )
+                    GeometryReader { geometry in
+                        let bandWidth = size * 0.72
+                        let travelDistance = geometry.size.width + bandWidth
+                        let offsetX = -bandWidth + phase * travelDistance
+
+                        LinearGradient(
+                            colors: [
+                                .clear,
+                                Theme.accentA.opacity(isAnimating ? 0.16 : 0.025),
+                                Color.white.opacity(isAnimating ? 0.10 : 0.015),
+                                Theme.accentB.opacity(isAnimating ? 0.17 : 0.025),
+                                .clear
+                            ],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                        .frame(width: bandWidth, height: geometry.size.height)
+                        .blur(radius: max(7, size * 0.035))
+                        .offset(x: offsetX)
+                    }
+                    .clipped()
                     .blendMode(.screen)
                 }
                 .overlay {
