@@ -89,6 +89,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
                         val buffer = ByteArray(64 * 1024)
                         var received = 0L
                         while (true) {
+                            coroutineContext.ensureActive()
                             val count = input.read(buffer)
                             if (count < 0) break
                             output.write(buffer, 0, count)
@@ -127,6 +128,26 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         if (!track.offlineDownload) return@withContext
         track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
         dao.upsertTracks(listOf(track.copy(localUri = null, localFilename = null, offlineDownload = false)))
+    }
+
+    suspend fun offlineStorageUsageBytes(): Long = withContext(Dispatchers.IO) {
+        val directory = File(context.filesDir, "offline")
+        if (!directory.exists()) 0L
+        else directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
+
+    suspend fun clearOfflineDownloads(): Int = withContext(Dispatchers.IO) {
+        val tracks = dao.getOfflineTracks()
+        tracks.forEach { track ->
+            track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
+        }
+        if (tracks.isNotEmpty()) {
+            dao.upsertTracks(tracks.map {
+                it.copy(localUri = null, localFilename = null, offlineDownload = false)
+            })
+        }
+        File(context.filesDir, "offline").listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+        tracks.size
     }
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
 
