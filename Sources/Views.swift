@@ -62,6 +62,11 @@ struct IDBox: Identifiable {
     let id: UUID
 }
 
+private enum MainLocalImportKind {
+    case audio
+    case folders
+}
+
 /// Отступ снизу под плавающий мини-плеер: последний трек списка прокручивается выше плеера
 struct MiniPlayerInset: ViewModifier {
     @EnvironmentObject var player: PlayerManager
@@ -139,8 +144,8 @@ struct PlaylistsView: View {
     @EnvironmentObject var player: PlayerManager
     @State private var showImport = false
     @State private var showNewLocal = false
-    @State private var showFolderImporter = false
-    @State private var showAudioImporter = false
+    @State private var showLocalImporter = false
+    @State private var localImporterKind: MainLocalImportKind = .audio
     @State private var showEQ = false
     @State private var showSettings = false
     @State private var showYandexPlaylists = false
@@ -197,8 +202,14 @@ struct PlaylistsView: View {
                     if YandexCredentials.token != nil {
                         Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
                     }
-                    Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") { showAudioImporter = true }
-                    Button("Импортировать папки", systemImage: "folder") { showFolderImporter = true }
+                    Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") {
+                        localImporterKind = .audio
+                        showLocalImporter = true
+                    }
+                    Button("Импортировать папки", systemImage: "folder") {
+                        localImporterKind = .folders
+                        showLocalImporter = true
+                    }
                     Button("Новый плейлист", systemImage: "plus.rectangle.on.folder") { newTitle = ""; showNewLocal = true }
                 } label: {
                     Image(systemName: "plus.circle.fill").font(.title3)
@@ -216,37 +227,38 @@ struct PlaylistsView: View {
         .sheet(isPresented: $showSettings) { AppSettingsView() }
         .sheet(isPresented: $showYandexPlaylists) { YandexAccountPlaylistsSheet() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
-        .fileImporter(isPresented: $showAudioImporter, allowedContentTypes: [.audio],
-                      allowsMultipleSelection: true) { result in
+        .fileImporter(
+            isPresented: $showLocalImporter,
+            allowedContentTypes: localImporterKind == .folders ? [.folder] : [.audio],
+            allowsMultipleSelection: true
+        ) { result in
             switch result {
             case .success(let urls):
                 guard !urls.isEmpty else {
-                    notice = Notice(title: "Нет файлов", text: "Не выбрано ни одного аудиофайла.")
+                    notice = Notice(title: "Нет файлов", text: "Ничего не выбрано. Выбери аудиофайлы или папки ещё раз.")
                     return
                 }
                 Task {
-                    let count = await library.importLocalTracks(urls)
-                    let failure = library.lastLocalImportError
-                    notice = Notice(
-                        title: count == urls.count ? "Готово" : (count > 0 ? "Импорт завершён частично" : "Ошибка импорта аудио"),
-                        text: [
-                            "Добавлено треков: \(count) из \(urls.count).",
-                            failure.map { "Не удалось импортировать:\n\($0)" }
-                        ].compactMap { $0 }.joined(separator: "\n\n")
-                    )
+                    switch localImporterKind {
+                    case .audio:
+                        let count = await library.importLocalTracks(urls)
+                        let failure = library.lastLocalImportError
+                        notice = Notice(
+                            title: count == urls.count ? "Готово" : (count > 0 ? "Импорт завершён частично" : "Ошибка импорта аудио"),
+                            text: [
+                                "Добавлено треков: \\(count) из \\(urls.count).",
+                                failure.map { "Не удалось импортировать:\\n\\($0)" }
+                            ].compactMap { $0 }.joined(separator: "\\n\\n")
+                        )
+                    case .folders:
+                        let result = await library.importFolders(urls)
+                        notice = result.tracks == 0
+                            ? Notice(title: "Нет аудио", text: "В выбранных папках не найдено аудиофайлов.")
+                            : Notice(title: "Готово", text: "Создано плейлистов: \\(result.playlists), треков: \\(result.tracks).")
+                    }
                 }
             case .failure(let error):
                 notice = Notice(title: "Ошибка выбора файлов", text: error.localizedDescription)
-            }
-        }
-        .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder],
-                      allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            Task {
-                let r = await library.importFolders(urls)
-                notice = r.tracks == 0
-                    ? Notice(title: "Нет аудио", text: "В выбранных папках не найдено аудиофайлов.")
-                    : Notice(title: "Готово", text: "Создано плейлистов: \(r.playlists), треков: \(r.tracks)")
             }
         }
         .sheet(isPresented: $showImport) {
@@ -380,10 +392,22 @@ struct PlaylistsView: View {
             Button("Добавить трек или плейлист по ссылке") { linkText = ""; showImport = true }
                 .buttonStyle(GradientButtonStyle())
                 .padding(.horizontal, 40)
-            Button("Добавить аудиофайлы") { showAudioImporter = true }
-                .buttonStyle(SoftButtonStyle())
-            Button("Импортировать папки") { showFolderImporter = true }
-                .buttonStyle(SoftButtonStyle())
+            Button {
+                localImporterKind = .audio
+                showLocalImporter = true
+            } label: {
+                Label("Добавить аудиофайлы", systemImage: "music.note.badge.plus")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SoftButtonStyle())
+            Button {
+                localImporterKind = .folders
+                showLocalImporter = true
+            } label: {
+                Label("Импортировать папки", systemImage: "folder.badge.plus")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(SoftButtonStyle())
         }
         .padding(32)
         .frame(maxWidth: .infinity)
