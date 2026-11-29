@@ -176,25 +176,27 @@ final class SpectrumModel: ObservableObject {
     static let barCount = 40
 
     @Published var bars: [Float] = Array(repeating: 0, count: SpectrumModel.barCount)
-    /// «Прилипающие» пики над столбиками
-    @Published var peaks: [Float] = Array(repeating: 0, count: SpectrumModel.barCount)
+    @Published var history: [[Float]] = []
+    private let historyLimit = 72
 
-    /// Вызывать только с главного потока
+    /// Вызывать только с главного потока. Каждый массив — один FFT-кадр:
+    /// X = время, Y = логарифмические частотные полосы.
     func push(_ new: [Float]) {
-        var out = bars
-        var pk = peaks
-        for i in 0..<min(out.count, new.count) {
-            out[i] = max(new[i], out[i] * 0.82)
-            pk[i] = max(out[i], pk[i] - 0.012)
+        guard new.count == Self.barCount else { return }
+        bars = new
+        history.append(new)
+        if history.count > historyLimit {
+            history.removeFirst(history.count - historyLimit)
         }
-        bars = out
-        peaks = pk
+    }
+
+    func reset() {
+        bars = Array(repeating: 0, count: Self.barCount)
+        history.removeAll(keepingCapacity: true)
     }
 
     func decay() {
-        guard bars.contains(where: { $0 > 0 }) || peaks.contains(where: { $0 > 0 }) else { return }
         bars = bars.map { $0 < 0.01 ? 0 : $0 * 0.8 }
-        peaks = peaks.map { $0 < 0.01 ? 0 : $0 - 0.03 }
     }
 }
 
@@ -270,51 +272,51 @@ final class SpectrumAnalyzer {
 
 // MARK: - Виджеты
 
-struct SpectrumBars: View {
+struct SpectrogramView: View {
     @EnvironmentObject var spectrum: SpectrumModel
-    @EnvironmentObject var player: PlayerManager
     var height: CGFloat = 40
-    var barGap: CGFloat = 2
-    var glow: Bool = false
+    var cornerRadius: CGFloat = 7
+
+    private func color(for level: Float) -> Color {
+        let value = min(1, max(0, Double(level)))
+        guard value > 0.025 else { return Color(red: 0.025, green: 0.025, blue: 0.075).opacity(0.55) }
+        let hue = 0.76 - value * 0.62
+        let saturation = 0.88 - value * 0.18
+        let brightness = 0.24 + value * 0.76
+        return Color(hue: hue, saturation: saturation, brightness: brightness)
+            .opacity(0.35 + value * 0.65)
+    }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !player.isPlaying)) { timeline in
-            Canvas { ctx, size in
-                let values = spectrum.bars
-                let n = max(values.count, 1)
-                let gap = min(barGap, size.width / CGFloat(n * 2))
-                let w = max(1, (size.width - gap * CGFloat(n - 1)) / CGFloat(n))
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                let hasSignal = values.contains(where: { $0 > 0.025 })
-                let shading = GraphicsContext.Shading.linearGradient(
-                    Gradient(colors: [Theme.accentA, Theme.accentB, Color.white.opacity(0.9)]),
-                    startPoint: CGPoint(x: 0, y: size.height), endPoint: CGPoint(x: 0, y: 0))
-
-                for i in 0..<n {
-                    let real = i < values.count ? CGFloat(values[i]) : 0
-                    let wave = (sin(time * (2.1 + Double(i % 7) * 0.17) + Double(i) * 0.73)
-                                + cos(time * 1.35 - Double(i) * 0.41)) * 0.5
-                    let envelope = 0.18 + 0.82 * abs(wave)
-                    let fallback = player.isPlaying ? CGFloat(envelope) * (hasSignal ? 0.12 : 0.62) : 0
-                    let amplitude = min(1, max(player.isPlaying ? 0.055 : 0.025,
-                                               real * (hasSignal ? 0.92 : 0.2) + fallback))
-                    let barHeight = max(2, size.height * amplitude)
-                    let rect = CGRect(x: CGFloat(i) * (w + gap),
-                                      y: (size.height - barHeight) / 2,
-                                      width: w, height: barHeight)
-                    if glow {
-                        ctx.drawLayer { layer in
-                            layer.addFilter(.blur(radius: 5))
-                            layer.fill(Path(roundedRect: rect, cornerRadius: w / 2),
-                                       with: .color(Theme.accentA.opacity(0.48)))
-                        }
-                    }
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: w / 2), with: shading)
+        Canvas { context, size in
+            let frames = spectrum.history
+            guard !frames.isEmpty, size.width > 0, size.height > 0 else { return }
+            let columns = min(frames.count, 72)
+            let bins = SpectrumModel.barCount
+            let cellWidth = size.width / CGFloat(columns)
+            let cellHeight = size.height / CGFloat(bins)
+            for column in 0..<columns {
+                let frame = frames[frames.count - columns + column]
+                for bin in 0..<min(frame.count, bins) {
+                    // Low frequencies sit at the bottom, high frequencies at the top.
+                    let row = bins - 1 - bin
+                    let rect = CGRect(
+                        x: CGFloat(column) * cellWidth,
+                        y: CGFloat(row) * cellHeight,
+                        width: max(1, cellWidth + 0.35),
+                        height: max(1, cellHeight + 0.35)
+                    )
+                    context.fill(Path(roundedRect: rect, cornerRadius: min(1.5, cellHeight * 0.22)),
+                                 with: .color(color(for: frame[bin])))
                 }
             }
+            // A fine highlight marks the newest FFT frame.
+            let marker = CGRect(x: max(0, size.width - 1.5), y: 0, width: 1.5, height: size.height)
+            context.fill(Path(marker), with: .color(Color.white.opacity(0.42)))
         }
         .frame(height: height)
-        .accessibilityLabel("Анимированный частотный спектр")
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+        .accessibilityLabel("Спектрограмма: частоты во времени")
     }
 }
 
