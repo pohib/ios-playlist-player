@@ -328,7 +328,7 @@ final class LibraryStore: ObservableObject {
 
     private static func isOfflineTrack(_ track: Track) -> Bool {
         track.localFilename != nil
-            && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex)
+            && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex || track.source == .spotify)
     }
 
     // MARK: - Импорт по ссылке (VK и Яндекс Музыка)
