@@ -2487,7 +2487,7 @@ struct QueueView: View {
                     TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying)
                         .contentShape(Rectangle())
                         .onTapGesture { player.jump(to: index) }
-                        .listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
+                        .listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
