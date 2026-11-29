@@ -18,6 +18,7 @@ jobs:
 
       - name: Build (device, unsigned)
         run: |
+          set -o pipefail
           xcodebuild \
             -project PlaylistPlayer.xcodeproj \
             -scheme PlaylistPlayer \
