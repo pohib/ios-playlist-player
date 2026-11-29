@@ -2,7 +2,6 @@ package ru.pohib.playlistplayer
 
 import android.content.Intent
 import android.net.Uri
-import android.content.Intent
 import android.os.Bundle
 import java.util.UUID
 import java.io.File
@@ -27,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
