@@ -444,7 +444,6 @@ struct PlaylistsView: View {
             ForEach(library.orderedPlaylists) { playlist in
                 NavigationLink(value: playlist.id) {
                     PlaylistCard(playlist: playlist)
-                        .opacity(draggingPlaylistID == playlist.id ? 0.58 : 1)
                 }
                 .buttonStyle(CardPressStyle())
                 .onDrag {
