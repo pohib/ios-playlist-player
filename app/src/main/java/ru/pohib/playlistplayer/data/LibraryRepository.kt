@@ -96,6 +96,70 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         ImportResult(1, mergedRemote.count { it.yandexId !in previousByYandexId }, emptyList())
     }
 
+
+    fun isVkPlaylistLink(url: String): Boolean = VkClient().isPlaylistLink(url)
+    fun isVkTrackLink(url: String): Boolean = VkClient().isTrackLink(url)
+
+    suspend fun importVkLink(url: String): ImportResult = withContext(Dispatchers.IO) {
+        val client = VkClient()
+        when {
+            client.isPlaylistLink(url) -> importVkPlaylist(url)
+            client.isTrackLink(url) -> {
+                val track = client.importTrack(url)
+                if (dao.findTrackByVkAudioId(track.vkAudioId.orEmpty()) != null) {
+                    ImportResult(0, 0, listOf("Этот трек VK уже есть в библиотеке."))
+                } else {
+                    val playlist = dao.findSinglesBucket() ?: PlaylistEntity(
+                        id = UUID.randomUUID().toString(),
+                        title = "Отдельные треки",
+                        isSinglesBucket = true,
+                        sortOrder = Int.MAX_VALUE
+                    ).also { dao.upsertPlaylist(it) }
+                    val current = dao.getTracks(playlist.id)
+                    dao.upsertTracks(listOf(track.copy(
+                        playlistId = playlist.id,
+                        sortOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                    )))
+                    ImportResult(1, 1, emptyList())
+                }
+            }
+            else -> throw IllegalArgumentException("Ссылка должна вести на публичный плейлист или трек VK.")
+        }
+    }
+
+    suspend fun importVkPlaylist(url: String): ImportResult = withContext(Dispatchers.IO) {
+        val imported = VkClient().importPlaylist(url)
+        val existing = dao.findPlaylistBySourceUrl(imported.sourceUrl)
+        val playlistId = existing?.id ?: UUID.randomUUID().toString()
+        val playlist = PlaylistEntity(
+            id = playlistId,
+            title = existing?.title?.takeIf { it.isNotBlank() } ?: imported.title,
+            sourceUrl = imported.sourceUrl,
+            lastSyncedAt = System.currentTimeMillis(),
+            removeMissingOnSync = existing?.removeMissingOnSync ?: false,
+            customCoverPath = existing?.customCoverPath,
+            isSinglesBucket = false,
+            sortOrder = existing?.sortOrder ?: 0
+        )
+        val previous = existing?.let { dao.getTracks(playlistId) }.orEmpty()
+        val previousById = previous.filter { it.vkAudioId != null }.associateBy { it.vkAudioId }
+        var nextOrder = (previous.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val remoteIds = imported.tracks.mapNotNull { it.vkAudioId }.toSet()
+        val merged = imported.tracks.map { remote ->
+            val old = remote.vkAudioId?.let(previousById::get)
+            if (old != null) remote.copy(
+                id = old.id, playlistId = playlistId, sortOrder = old.sortOrder,
+                addedManually = old.addedManually
+            ) else remote.copy(playlistId = playlistId, sortOrder = nextOrder++)
+        }
+        val retained = previous.filter { old ->
+            old.vkAudioId == null || old.addedManually ||
+                (!playlist.removeMissingOnSync && old.vkAudioId !in remoteIds)
+        }
+        dao.replacePlaylist(playlist, (merged + retained).distinctBy { it.id })
+        ImportResult(1, merged.count { it.vkAudioId !in previousById }, emptyList())
+    }
+
     suspend fun toggleFavorite(track: TrackEntity) = withContext(Dispatchers.IO) {
         val favorites = dao.getPlaylist(LibraryIds.FAVORITES) ?: PlaylistEntity(
             id = LibraryIds.FAVORITES,

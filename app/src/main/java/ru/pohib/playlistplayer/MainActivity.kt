@@ -319,8 +319,9 @@ class MainActivity : ComponentActivity() {
                 onPickFolder = { folderPicker.launch(null) },
                 onImportLink = { url ->
                     lifecycleScope.launch {
-                        importMessage = "Импортирую публичный плейлист Яндекс Музыки…"
-                        runCatching { repository.importYandexLink(url) }
+                        val isVk = repository.isVkPlaylistLink(url) || repository.isVkTrackLink(url)
+                        importMessage = if (isVk) "Импортирую данные VK…" else "Импортирую ссылку Яндекс Музыки…"
+                        runCatching { if (isVk) repository.importVkLink(url) else repository.importYandexLink(url) }
                             .onSuccess { result ->
                                 importMessage = "Импортировано треков: ${result.tracks}"
                             }
@@ -648,15 +649,15 @@ private fun ColumnScope.LibraryScreen(
     if (importLinkDialog) {
         AlertDialog(
             onDismissRequest = { importLinkDialog = false },
-            title = { Text("Импорт из Яндекс Музыки") },
+            title = { Text("Импорт музыки по ссылке") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Вставь ссылку на публичный плейлист или отдельный трек Яндекс Музыки.", color = Color.LightGray)
+                    Text("Вставь ссылку на публичный плейлист или трек VK / Яндекс Музыки.", color = Color.LightGray)
                     OutlinedTextField(
                         value = playlistLink,
                         onValueChange = { playlistLink = it },
                         label = { Text("Ссылка на плейлист или трек") },
-                        placeholder = { Text("music.yandex.ru/album/.../track/...") },
+                        placeholder = { Text("vk.ru/audio_playlist… или music.yandex.ru/…") },
                         singleLine = true
                     )
                 }
