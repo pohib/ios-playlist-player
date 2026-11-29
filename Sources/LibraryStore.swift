@@ -595,6 +595,9 @@ final class LibraryStore: ObservableObject {
     // MARK: - Привязка звука к трекам из Яндекса
 
     func linkVKTrack(trackID: UUID, in id: UUID, url: String) async throws {
+        guard playlist(id: id)?.tracks.first(where: { $0.id == trackID })?.source != .appleMusic else {
+            throw AppError(message: "Треки Apple Music нельзя связывать с аудио других источников.")
+        }
         let expanded = await VKURL.expandShort(url)
         let vk = try await VKClient.shared.fetchTrack(url: expanded)
         mutate(id) { p in
@@ -606,6 +609,10 @@ final class LibraryStore: ObservableObject {
     }
 
     func linkFile(trackID: UUID, in id: UUID, url: URL) async -> Bool {
+        guard playlist(id: id)?.tracks.first(where: { $0.id == trackID })?.source != .appleMusic else {
+            lastLocalImportError = "Треки Apple Music нельзя связывать с локальными аудиофайлами."
+            return false
+        }
         let file: ImportedFile
         do {
             file = try await importFile(url, into: id)
@@ -746,7 +753,7 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func autoMatchFromLibrary(id: UUID) -> Int {
         guard let target = playlist(id: id) else { return 0 }
-        let missing = target.tracks.filter { !$0.isPlayable }
+        let missing = target.tracks.filter { !$0.isPlayable && $0.source != .appleMusic }
         guard !missing.isEmpty else { return 0 }
 
         var strict: [String: Track] = [:]
