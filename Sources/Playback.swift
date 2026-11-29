@@ -58,7 +58,6 @@ final class EngineBackend: PlaybackBackend {
     }
 
     func load(url: URL) throws {
-        spectrum.reset()
         generation += 1
         node.stop()
         isPlaying = false
