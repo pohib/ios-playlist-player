@@ -1376,7 +1376,7 @@ struct ImportLinkSheet: View {
         .sheet(isPresented: $showYandexSettings, onDismiss: {
             isYandexConnected = YandexCredentials.token != nil
         }) {
-            YandexSettingsView()
+            AppSettingsView()
         }
         .preferredColorScheme(.dark)
     }
