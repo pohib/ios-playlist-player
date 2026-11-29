@@ -14,6 +14,34 @@ data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<
 class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
 
+    suspend fun importYandexLink(url: String): ImportResult = withContext(Dispatchers.IO) {
+        val client = YandexMusicClient(context)
+        when {
+            client.isPlaylistLink(url) -> importYandexPlaylist(url)
+            client.isTrackLink(url) -> {
+                val track = client.importTrack(url)
+                val existing = dao.findTrackByYandexId(track.yandexId.orEmpty())
+                if (existing != null) {
+                    ImportResult(0, 0, listOf("Этот трек уже есть в библиотеке."))
+                } else {
+                    val playlist = dao.findSinglesBucket() ?: PlaylistEntity(
+                        id = UUID.randomUUID().toString(),
+                        title = "Отдельные треки",
+                        isSinglesBucket = true,
+                        sortOrder = Int.MAX_VALUE
+                    ).also { dao.upsertPlaylist(it) }
+                    val current = dao.getTracks(playlist.id)
+                    dao.upsertTracks(listOf(track.copy(
+                        playlistId = playlist.id,
+                        sortOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                    )))
+                    ImportResult(1, 1, emptyList())
+                }
+            }
+            else -> throw IllegalArgumentException("Ссылка должна вести на публичный плейлист или трек Яндекс Музыки.")
+        }
+    }
+
     suspend fun importYandexAccountPlaylists(): ImportResult = withContext(Dispatchers.IO) {
         val remote = YandexMusicClient(context).fetchAccountPlaylists()
         var playlistCount = 0
