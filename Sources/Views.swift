@@ -500,9 +500,26 @@ struct PlaylistPickerSheet: View {
                     newTitle = ""
                     showNew = true
                 } label: {
-                    Label("Новый плейлист", systemImage: "plus.circle.fill")
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Новый плейлист").font(.subheadline.weight(.semibold))
+                            Text("Создать место для выбранных треков")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                    }
+                    .padding(10)
+                    .glassCard(corner: 18)
                 }
+                .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
 
                 ForEach(library.orderedPlaylists.filter { $0.id != excluding }) { p in
                     Button {
@@ -510,14 +527,23 @@ struct PlaylistPickerSheet: View {
                         dismiss()
                     } label: {
                         HStack(spacing: 12) {
-                            PlaylistCover(playlist: p).frame(width: 48)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.title).foregroundStyle(Color.primary).lineLimit(1)
+                            PlaylistCover(playlist: p).frame(width: 54)
+                                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(p.title).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.primary).lineLimit(1)
                                 Text(p.summary).font(.caption).foregroundStyle(.secondary)
                             }
+                            Spacer(minLength: 4)
+                            Image(systemName: "arrow.right.circle.fill")
+                                .font(.title3).foregroundStyle(Theme.accentA.opacity(0.9))
                         }
+                        .padding(10)
+                        .glassCard(corner: 18)
                     }
+                    .buttonStyle(.plain)
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                 }
             }
             .listStyle(.plain)
@@ -575,7 +601,6 @@ struct PlaylistDetailView: View {
     @State private var linkTrack: Track?
     @State private var pickerMode: PickerMode?
     @State private var confirmDelete = false
-    @State private var confirmRemoveDownloads = false
 
     var body: some View {
         if let playlist = library.playlist(id: playlistID) {
@@ -748,12 +773,6 @@ struct PlaylistDetailView: View {
                 Divider()
                 Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
                     downloads.start(playlistID: playlistID, library: library)
-                }
-                if playlist.downloadedCount > 0 {
-                    Button("Удалить скачанные файлы (\(playlist.downloadedCount))",
-                           systemImage: "trash", role: .destructive) {
-                        confirmRemoveDownloads = true
-                    }
                 }
             }
             if playlist.sourceURL != nil {
