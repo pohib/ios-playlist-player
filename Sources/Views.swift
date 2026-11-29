@@ -1524,7 +1524,7 @@ struct ImportLinkSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                         Text("Нужный формат:")
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        Text("https://vk.ru/audio-192178570_456239073_4c158d1a31d9286725")
+                        Text("https://vk.ru/music/playlist/241688629_5_b8781ccec850436700")
                             .font(.caption.monospaced())
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1544,7 +1544,7 @@ struct ImportLinkSheet: View {
                         if isUnsupportedVKPlaylistLink {
                             Label("Эта ссылка может не сработать без ключа доступа VK.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption.weight(.medium)).foregroundStyle(.orange)
-                            Text("VK скопировал ссылку вида audio_playlist241688629_71 без ключа доступа. Импорт всё равно будет запущен, но VK может не отдать содержимое. Для лучшего результата скопируй ссылку через «Поделиться» → «Поделиться через…» → «Скопировать» — формат audio-OWNER_ID_TRACK_ID_ACCESS_KEY.")
+                            Text("VK скопировал ссылку вида audio_playlist241688629_71 без ключа доступа. Импорт всё равно будет запущен, но VK может не отдать содержимое. Для лучшего результата скопируй ссылку через «Поделиться» → «Поделиться через…» → «Скопировать» — формат music/playlist/OWNER_ID_PLAYLIST_ID_ACCESS_KEY.")
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if isYandexLink && !isYandexConnected {
