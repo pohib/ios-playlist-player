@@ -300,6 +300,21 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onOpenPlaylist = { selectedPlaylistId = it },
+                onSharePlaylist = { title, tracks ->
+                    val shareText = buildString {
+                        appendLine(title)
+                        appendLine()
+                        tracks.sortedBy { it.sortOrder }.forEachIndexed { index, track ->
+                            appendLine("${index + 1}. ${track.artist} — ${track.title}")
+                        }
+                    }.trim()
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, shareText)
+                    }
+                    startActivity(Intent.createChooser(sendIntent, "Поделиться плейлистом"))
+                },
                 onCreatePlaylist = { title ->
                     lifecycleScope.launch {
                         dao.upsertPlaylist(PlaylistEntity(UUID.randomUUID().toString(), title.trim().ifBlank { "Новый плейлист" }))
@@ -821,6 +836,7 @@ private fun PlaylistPlayerApp(
     onYandexDisconnect: () -> Unit,
     onImportYandexAccount: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
+    onSharePlaylist: (String, List<TrackEntity>) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
@@ -899,7 +915,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
                 } else {
                     SettingsScreen(
@@ -1147,6 +1163,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     tracks: List<TrackEntity>,
     favoriteKeys: Set<String>,
     importMessage: String?,
+    onSharePlaylist: (String, List<TrackEntity>) -> Unit,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     onDeleteTrack: (String) -> Unit,
     onDownloadTrack: (TrackEntity) -> Unit,
@@ -1230,6 +1247,9 @@ private fun ColumnScope.PlaylistDetailScreen(
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${tracks.size} треков", color = Color.LightGray)
+                TextButton(onClick = { onSharePlaylist(title, tracks) }) {
+                    Text("Поделиться", color = Pink)
+                }
             }
             if (offlineBatchRunning) {
                 TextButton(onClick = onCancelOfflineDownload) {
