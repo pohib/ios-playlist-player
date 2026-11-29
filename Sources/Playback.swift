@@ -3,9 +3,9 @@ import AVFoundation
 import MediaToolbox
 import AudioToolbox
 
-
-
-
+/// Общий интерфейс двух способов воспроизведения:
+/// EngineBackend — локальный файл через AVAudioEngine (эквалайзер + спектр),
+/// StreamBackend — запасной вариант для HLS через AVPlayer (без эквалайзера).
 protocol PlaybackBackend: AnyObject {
     var onEnded: (() -> Void)? { get set }
     var onFailed: ((String) -> Void)? { get set }
@@ -24,7 +24,7 @@ final class EngineBackend: PlaybackBackend {
     var onFailed: ((String) -> Void)?
     private(set) var isPlaying = false
     private(set) var duration: Double = 0
-    
+    /// Скорость воспроизведения без смены тона
     var rate: Float = 1 { didSet { timePitch.rate = rate } }
 
     private let engine = AVAudioEngine()
@@ -104,7 +104,7 @@ final class EngineBackend: PlaybackBackend {
         lastTime = 0
     }
 
-    
+    // MARK: внутреннее
 
     private func prepareGraph(for format: AVAudioFormat) throws {
         let same = connectedFormat.map {
@@ -147,7 +147,7 @@ final class EngineBackend: PlaybackBackend {
         }
     }
 
-    
+    /// Смена наушников/маршрута останавливает engine — перезапускаем и продолжаем с того же места
     private func recoverFromConfigChange() {
         guard let f = file else { return }
         let wasPlaying = isPlaying
@@ -162,7 +162,7 @@ final class EngineBackend: PlaybackBackend {
     }
 }
 
-
+/// Captures decoded AVPlayer audio and forwards real PCM frames to the shared FFT analyzer.
 private final class StreamSpectrumTapContext {
     private let analyzer = SpectrumAnalyzer(bars: SpectrumModel.barCount)
     private weak var spectrum: SpectrumModel?
@@ -302,7 +302,7 @@ final class StreamBackend: PlaybackBackend {
         player.pause()
         player.replaceCurrentItem(with: nil)
 
-        let asset = AVURLAsset(url: url, options: [: headers])
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
         let item = AVPlayerItem(asset: asset)
         duration = 0
         if let o = endObserver { NotificationCenter.default.removeObserver(o) }
@@ -312,7 +312,7 @@ final class StreamBackend: PlaybackBackend {
         }
         statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let status = item.status
-            let message = item.error?.localizedDescription ?? 
+            let message = item.error?.localizedDescription ?? "ошибка воспроизведения"
             let seconds = item.duration.seconds
             DispatchQueue.main.async {
                 if status == .readyToPlay, seconds.isFinite, seconds > 0 { self?.duration = seconds }
@@ -321,12 +321,12 @@ final class StreamBackend: PlaybackBackend {
         }
 
         if #available(iOS 27.0, *) {
-            
+            // Install the mix tap before the item enters AVPlayer's render pipeline.
             spectrumMix = makeSpectrumMix(track: nil, useMixID: true)
             item.audioMix = spectrumMix
             player.replaceCurrentItem(with: item)
         } else {
-            
+            // On older systems only ordinary asset tracks can be tapped; HLS may expose none.
             tapSetupTask = Task { @MainActor [weak self] in
                 let tracks = try? await asset.loadTracks(withMediaType: .audio)
                 guard !Task.isCancelled, let self else { return }
