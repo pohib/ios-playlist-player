@@ -2383,10 +2383,6 @@ private fun FullPlayerDialog(
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Добавить в избранное", color = AccentColor) },
-                                        onClick = { onToggleFavorite(currentTrack); showTrackMenu = false }
-                                    )
-                                    DropdownMenuItem(
                                         text = { Text("Удалить из плейлиста", color = Color(0xFFFF7777)) },
                                         onClick = {
                                             onDeleteTrack(currentTrack.id)
