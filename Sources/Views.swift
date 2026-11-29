@@ -2788,7 +2788,7 @@ struct MiniPlayer: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                TrackCover(track: player.currentTrack, size: 46)
+                AnimatedTrackCover(track: player.currentTrack, size: 46)
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Color.white.opacity(0.14), lineWidth: 0.8))
                 VStack(alignment: .leading, spacing: 3) {
@@ -2940,7 +2940,7 @@ struct FullPlayerView: View {
                         .stroke(LinearGradient(colors: [
                             Theme.accentA.opacity(0.38), Theme.accentB.opacity(0.34)
                         ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-                TrackCover(track: player.currentTrack, size: 292)
+                AnimatedTrackCover(track: player.currentTrack, size: 292)
                     .shadow(color: Theme.accentA.opacity(0.22), radius: 26, y: 14)
                     .offset(x: coverDragOffset)
                     .scaleEffect(player.isPlaying ? 1 : 0.96)
