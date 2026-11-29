@@ -343,7 +343,7 @@ struct EqualizerView: View {
                     bandSelector
                     fineTune
                     presetsSection
-                    Text("Тяни точки по графику или выбери полосу и подстрой кнопками ±0.5 дБ.")
+                    Text("Тяни точки по графику. Пунктир показывает вклад выбранной полосы: чем выше Q, тем уже её влияние.")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(20)
@@ -566,8 +566,8 @@ struct EqualizerView: View {
         // Подсказка у выбранной точки
         let sp = pts[selected]
         let g = eq.gains[selected]
-        let tip = (g > 0 ? "+" : "") + String(format: "%.1f дБ", g)
-        let tipW: CGFloat = 64, tipH: CGFloat = 22
+        let tip = (g > 0 ? "+" : "") + String(format: "%.1f дБ · Q %.2f", g, eq.qValues[selected])
+        let tipW: CGFloat = 112, tipH: CGFloat = 24
         let tipX = min(max(sp.x - tipW / 2, 4), size.width - tipW - 4)
         let tipY = max(sp.y - 46, 4)
         ctx.fill(Path(roundedRect: CGRect(x: tipX, y: tipY, width: tipW, height: tipH), cornerRadius: 11),
@@ -637,7 +637,7 @@ struct EqualizerView: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Добротность Q")
+                    Text("Добротность Q · ширина полосы")
                     Spacer()
                     Text(String(format: "%.2f", eq.qValues[selected]))
                         .monospacedDigit().foregroundStyle(Theme.accentA)
