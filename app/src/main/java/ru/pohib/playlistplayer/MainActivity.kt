@@ -1046,7 +1046,7 @@ private fun PlaylistPlayerApp(
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
-                                .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B))),
+                                .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(Icons.Default.LibraryMusic, null, tint = Color.White, modifier = Modifier.size(23.dp))
