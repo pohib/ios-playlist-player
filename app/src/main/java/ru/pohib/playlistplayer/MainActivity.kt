@@ -260,7 +260,9 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             repository.downloadOffline(track) { received, total ->
                                 if (total > 0L && received % (1024L * 1024L) < 64L * 1024L) {
-                                    importMessage = "Скачивается ${track.title}: ${(received * 100 / total).toInt()}%"
+                                    runOnUiThread {
+                                        importMessage = "Скачивается ${track.title}: ${(received * 100 / total).toInt()}%"
+                                    }
                                 }
                             }
                         }.onSuccess {
