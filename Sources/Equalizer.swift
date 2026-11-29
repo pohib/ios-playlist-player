@@ -17,6 +17,9 @@ final class EqualizerModel: ObservableObject {
     struct Preset: Identifiable, Codable {
         let name: String
         let gains: [Float]
+        // Optional fields keep presets saved by older app versions readable.
+        let frequencies: [Float]?
+        let qValues: [Float]?
         var id: String { name }
     }
 
@@ -144,13 +147,16 @@ final class EqualizerModel: ObservableObject {
         guard let p = allPresets.first(where: { $0.name == name }) else { return }
         presetName = name
         gains = p.gains
+        frequencies = p.frequencies?.count == 5 ? p.frequencies! : Self.defaultFrequencies
+        qValues = p.qValues?.count == 5 ? p.qValues! : Array(repeating: 1, count: 5)
     }
 
     func saveUserPreset(named raw: String) {
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty, !Self.presets.contains(where: { $0.name == name }) else { return }
-        userPresets.removeAll { $0.name == name }
-        userPresets.append(Preset(name: name, gains: gains))
+        guard !name.isEmpty,
+              !Self.presets.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) else { return }
+        userPresets.removeAll { $0.name.caseInsensitiveCompare(name) == .orderedSame }
+        userPresets.append(Preset(name: name, gains: gains, frequencies: frequencies, qValues: qValues))
         presetName = name
         persistUserPresets()
         save()
