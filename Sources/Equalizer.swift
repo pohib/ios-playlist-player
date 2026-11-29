@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import Accelerate
 
-
+// MARK: - Модель эквалайзера (5 полос)
 
 final class EqualizerModel: ObservableObject {
     static let shared = EqualizerModel()
@@ -21,14 +21,14 @@ final class EqualizerModel: ObservableObject {
     }
 
     static let presets: [Preset] = [
-        Preset(name: , gains: [0, 0, 0, 0, 0]),
-        Preset(name: , gains: [6, 4, 0, -1, -2]),
-        Preset(name: , gains: [-2, -1, 0, 4, 6]),
-        Preset(name: , gains: [-2, 0, 4, 3, -1]),
-        Preset(name: , gains: [5, 3, -2, 3, 5]),
-        Preset(name: , gains: [-1, 3, 4, 2, -1]),
-        Preset(name: , gains: [5, 2, -1, 3, 4]),
-        Preset(name: , gains: [3, 2, -1, 2, 3])
+        Preset(name: "Плоский", gains: [0, 0, 0, 0, 0]),
+        Preset(name: "Бас", gains: [6, 4, 0, -1, -2]),
+        Preset(name: "Высокие", gains: [-2, -1, 0, 4, 6]),
+        Preset(name: "Вокал", gains: [-2, 0, 4, 3, -1]),
+        Preset(name: "Рок", gains: [5, 3, -2, 3, 5]),
+        Preset(name: "Поп", gains: [-1, 3, 4, 2, -1]),
+        Preset(name: "Электроника", gains: [5, 2, -1, 3, 4]),
+        Preset(name: "Классика", gains: [3, 2, -1, 2, 3])
     ]
 
     let unit = AVAudioUnitEQ(numberOfBands: 5)
@@ -41,22 +41,22 @@ final class EqualizerModel: ObservableObject {
 
     init() {
         let d = UserDefaults.standard
-        enabled = d.object(forKey: ) as? Bool ?? true
-        if let saved = d.array(forKey: ) as? [Double], saved.count == 5 {
+        enabled = d.object(forKey: "eq.enabled") as? Bool ?? true
+        if let saved = d.array(forKey: "eq.gains") as? [Double], saved.count == 5 {
             gains = saved.map { Float($0) }
         } else {
             gains = [0, 0, 0, 0, 0]
         }
-        let savedFrequencies = d.array(forKey: ) as? [Double]
+        let savedFrequencies = d.array(forKey: "eq.frequencies") as? [Double]
         frequencies = savedFrequencies?.count == 5
             ? savedFrequencies!.map { min(Self.maxFrequency, max(Self.minFrequency, Float($0))) }
             : Self.defaultFrequencies
-        let savedQ = d.array(forKey: ) as? [Double]
+        let savedQ = d.array(forKey: "eq.q") as? [Double]
         qValues = savedQ?.count == 5
             ? savedQ!.map { min(Self.maxQ, max(Self.minQ, Float($0))) }
             : Array(repeating: 1.0, count: 5)
-        presetName = d.string(forKey: )
-        if let data = d.data(forKey: ),
+        presetName = d.string(forKey: "eq.preset")
+        if let data = d.data(forKey: "eq.user"),
            let decoded = try? JSONDecoder().decode([Preset].self, from: data) {
             userPresets = decoded
         }
@@ -84,17 +84,17 @@ final class EqualizerModel: ObservableObject {
             unit.bands[i].bandwidth = Self.bandwidth(forQ: qValues[i])
             unit.bands[i].gain = gains[i]
         }
-        
+        // Предусиление вниз, чтобы подъём полос не давал клиппинг
         unit.globalGain = -max(0, gains.max() ?? 0) * 0.7
     }
 
     private func save() {
         let d = UserDefaults.standard
-        d.set(enabled, forKey: )
-        d.set(gains.map { Double($0) }, forKey: )
-        d.set(frequencies.map { Double($0) }, forKey: )
-        d.set(qValues.map { Double($0) }, forKey: )
-        d.set(presetName, forKey: )
+        d.set(enabled, forKey: "eq.enabled")
+        d.set(gains.map { Double($0) }, forKey: "eq.gains")
+        d.set(frequencies.map { Double($0) }, forKey: "eq.frequencies")
+        d.set(qValues.map { Double($0) }, forKey: "eq.q")
+        d.set(presetName, forKey: "eq.preset")
     }
 
     func setGain(_ band: Int, value: Float) {
@@ -164,12 +164,12 @@ final class EqualizerModel: ObservableObject {
 
     private func persistUserPresets() {
         if let data = try? JSONEncoder().encode(userPresets) {
-            UserDefaults.standard.set(data, forKey: )
+            UserDefaults.standard.set(data, forKey: "eq.user")
         }
     }
 }
 
-
+// MARK: - Спектр
 
 final class SpectrumModel: ObservableObject {
     static let shared = SpectrumModel()
@@ -180,8 +180,8 @@ final class SpectrumModel: ObservableObject {
     @Published var history: [[Float]] = []
     private let historyLimit = 72
 
-    
-    
+    /// Вызывать только с главного потока. Каждый массив — один FFT-кадр:
+    /// X = время, Y = логарифмические частотные полосы.
     func push(_ new: [Float]) {
         guard new.count == Self.barCount else { return }
         bars = new
@@ -206,8 +206,8 @@ final class SpectrumModel: ObservableObject {
     }
 }
 
-
-
+/// FFT на 2048 отсчётов, логарифмические полосы 30 Гц — 16 кГц, автонормировка по пику.
+/// Используется только из потока аудио-тапа.
 final class SpectrumAnalyzer {
     private static let n = 2048
     private let log2n: vDSP_Length = 11
@@ -267,7 +267,7 @@ final class SpectrumAnalyzer {
             var peak: Float = 0
             for i in i0...i1 { peak = max(peak, mags[i]) }
             let center = sqrtf(f0 * f1)
-            
+            // наклон +3 дБ/окт, чтобы высокие частоты не выглядели пустыми
             dbs[b] = 10 * log10f(max(peak, 1e-12)) + 3 * log2f(center / 1000)
         }
         let frameMax = dbs.max() ?? -120
@@ -276,7 +276,7 @@ final class SpectrumAnalyzer {
     }
 }
 
-
+// MARK: - Виджеты
 
 struct SpectrogramView: View {
     @EnvironmentObject var spectrum: SpectrumModel
@@ -319,7 +319,7 @@ struct SpectrogramView: View {
                 let frames = spectrum.history
 
                 if !frames.isEmpty {
-                    
+                    // Real mode: columns are successive FFT frames (time), rows are frequency bins.
                     let columns = min(frames.count, 72)
                     let cellWidth = size.width / CGFloat(columns)
                     for column in 0..<columns {
@@ -337,8 +337,8 @@ struct SpectrogramView: View {
                     let marker = CGRect(x: max(0, size.width - 1.5), y: 0, width: 1.5, height: size.height)
                     context.fill(Path(marker), with: .color(Color.white.opacity(0.42)))
                 } else {
-                    
-                    
+                    // Fallback mode for AVPlayer/HLS and other sources without PCM tap data.
+                    // This is intentionally synthetic and is never presented as measured audio.
                     let columns = 48
                     let cellWidth = size.width / CGFloat(columns)
                     let phase = timeline.date.timeIntervalSinceReferenceDate
@@ -362,8 +362,8 @@ struct SpectrogramView: View {
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .accessibilityLabel(spectrum.history.isEmpty
-            ? 
-            : )
+            ? "Анимированная визуализация, не измерение аудиосигнала"
+            : "Спектрограмма: частоты во времени")
     }
 }
 
@@ -376,9 +376,9 @@ struct EqualizerView: View {
     @State private var dragging = false
     @State private var lastStep = 0
     @State private var showSave = false
-    @State private var presetName = 
+    @State private var presetName = ""
 
-    
+    // Геометрия графика
     private let insetX: CGFloat = 18
     private let top: CGFloat = 34
     private let bottom: CGFloat = 32
@@ -386,8 +386,8 @@ struct EqualizerView: View {
     private let fHigh: Double = 20000
 
     private func frequencyLabel(_ frequency: Float) -> String {
-        if frequency >= 1000 { return String(format: , frequency / 1000).replacingOccurrences(of: , with: ) }
-        return Int(frequency.rounded())
+        if frequency >= 1000 { return String(format: "%.1fk", frequency / 1000).replacingOccurrences(of: ".0k", with: "k") }
+        return "\(Int(frequency.rounded()))"
     }
 
     private func frequency(forX xPos: CGFloat, width: CGFloat) -> Float {
@@ -418,7 +418,7 @@ struct EqualizerView: View {
                     bandSelector
                     fineTune
                     presetsSection
-                    Text()
+                    Text("Тяни точки по графику. Пунктир показывает вклад выбранной полосы: чем выше Q, тем уже её влияние.")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(20)
@@ -426,34 +426,34 @@ struct EqualizerView: View {
         }
         .preferredColorScheme(.dark)
         .presentationDragIndicator(.visible)
-        .alert(, isPresented: $showSave) {
-            TextField(, text: $presetName)
-            Button() { eq.saveUserPreset(named: presetName) }
-            Button(, role: .cancel) {}
+        .alert("Свой пресет", isPresented: $showSave) {
+            TextField("Название", text: $presetName)
+            Button("Сохранить") { eq.saveUserPreset(named: presetName) }
+            Button("Отмена", role: .cancel) {}
         } message: {
-            Text()
+            Text("Текущие настройки будут сохранены в список пресетов")
         }
     }
 
-    
+    // MARK: Шапка
 
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text().font(.title2.bold())
-                Text(eq.presetName ?? )
+                Text("Эквалайзер").font(.title2.bold())
+                Text(eq.presetName ?? "Свои настройки")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Theme.accentA)
             }
             Spacer()
-            Toggle(, isOn: $eq.enabled).labelsHidden().tint(Theme.accentA)
+            Toggle("", isOn: $eq.enabled).labelsHidden().tint(Theme.accentA)
             Button { dismiss() } label: {
-                Image(systemName: ).font(.title2).foregroundStyle(.secondary)
+                Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
             }
         }
     }
 
-    
+    // MARK: График
 
     private func x(for frequency: Double, width: CGFloat) -> CGFloat {
         let t = (log10(frequency) - log10(fLow)) / (log10(fHigh) - log10(fLow))
@@ -469,7 +469,7 @@ struct EqualizerView: View {
         let t = (yPos - top) / (height - top - bottom)
         var g = Float(0.5 - t) * 2 * EqualizerModel.maxGain
         g = (g * 2).rounded() / 2
-        return abs(g) < 0.5 ? 0 : g           
+        return abs(g) < 0.5 ? 0 : g           // «примагничивание» к нулю
     }
 
     private var graphCard: some View {
@@ -513,7 +513,7 @@ struct EqualizerView: View {
         let plotHeight = size.height - top - bottom
         let accent = Gradient(colors: [Theme.accentA, Theme.accentB])
 
-        
+        // Горизонтальная сетка по дБ
         for g in [-12, -6, 0, 6, 12] {
             let yy = y(for: Float(g), height: size.height)
             var line = Path()
@@ -521,11 +521,11 @@ struct EqualizerView: View {
             line.addLine(to: CGPoint(x: size.width - insetX, y: yy))
             ctx.stroke(line, with: .color(Color.white.opacity(g == 0 ? 0.28 : 0.07)),
                        style: StrokeStyle(lineWidth: 1, dash: g == 0 ? [] : [3, 4]))
-            ctx.draw(Text(g > 0 ? g : g).font(.system(size: 9)).foregroundColor(.secondary),
+            ctx.draw(Text(g > 0 ? "+\(g)" : "\(g)").font(.system(size: 9)).foregroundColor(.secondary),
                      at: CGPoint(x: 5, y: yy), anchor: .leading)
         }
 
-        
+        // Вертикальные направляющие полос
         for i in 0..<5 {
             let xx = x(for: Double(eq.frequencies[i]), width: size.width)
             var line = Path()
@@ -535,7 +535,7 @@ struct EqualizerView: View {
                        style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
         }
 
-        
+        // Спектр: градиентные столбики + пики
         let n = max(spectrum.bars.count, 1)
         let gap: CGFloat = 2
         let span = size.width - insetX * 2
@@ -555,8 +555,8 @@ struct EqualizerView: View {
             }
         }
 
-        
-        
+        // Частотная характеристика: ширина каждой полосы зависит от Q.
+        // Низкий Q даёт широкую полосу, высокий — узкий и выраженный пик.
         func response(_ frequency: Double, only band: Int? = nil) -> Float {
             let logF = log2(frequency)
             var total: Float = 0
@@ -600,7 +600,7 @@ struct EqualizerView: View {
         ctx.fill(fill, with: .linearGradient(Gradient(colors: [Theme.accentA.opacity(0.30), Theme.accentB.opacity(0.02)]),
                                              startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: plotBottom)))
 
-        
+        // Подсветка вклада выбранной полосы помогает сразу увидеть влияние Q.
         ctx.stroke(selectedCurve, with: .color(Theme.accentB.opacity(0.9)),
                    style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 4]))
         ctx.drawLayer { layer in
@@ -611,13 +611,13 @@ struct EqualizerView: View {
                                                 endPoint: CGPoint(x: size.width, y: 0)),
                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
 
-        
+        // Частотные маркеры остаются привязаны к центрам полос, а не к вершинам общей кривой.
         let pts: [CGPoint] = (0..<5).map { i in
             CGPoint(x: x(for: Double(eq.frequencies[i]), width: size.width),
                     y: y(for: response(Double(eq.frequencies[i])), height: size.height))
         }
 
-        
+        // Точки, подписи частот
         for i in 0..<5 {
             let p = pts[i]
             let isSel = selected == i
@@ -638,10 +638,10 @@ struct EqualizerView: View {
                      at: CGPoint(x: p.x, y: size.height - 12))
         }
 
-        
+        // Подсказка у выбранной точки
         let sp = pts[selected]
         let g = eq.gains[selected]
-        let tip = (g > 0 ?  : ) + String(format: , g, eq.qValues[selected])
+        let tip = (g > 0 ? "+" : "") + String(format: "%.1f дБ · Q %.2f", g, eq.qValues[selected])
         let tipW: CGFloat = 112, tipH: CGFloat = 24
         let tipX = min(max(sp.x - tipW / 2, 4), size.width - tipW - 4)
         let tipY = max(sp.y - 46, 4)
@@ -651,7 +651,7 @@ struct EqualizerView: View {
                  at: CGPoint(x: tipX + tipW / 2, y: tipY + tipH / 2))
     }
 
-    
+    // MARK: Выбор полосы и точная подстройка
 
     private var bandSelector: some View {
         HStack(spacing: 8) {
@@ -663,7 +663,7 @@ struct EqualizerView: View {
                 } label: {
                     VStack(spacing: 2) {
                         Text(frequencyLabel(eq.frequencies[i])).font(.subheadline.weight(.bold))
-                        Text((g > 0 ?  : ) + String(format: , g))
+                        Text((g > 0 ? "+" : "") + String(format: "%.1f", g))
                             .font(.caption2).foregroundStyle(selected == i ? Color.white : Color.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -681,21 +681,21 @@ struct EqualizerView: View {
     private var fineTune: some View {
         VStack(spacing: 14) {
             HStack(spacing: 16) {
-                roundButton() { eq.nudge(selected, by: -0.5); Theme.haptic(.rigid) }
+                roundButton("minus") { eq.nudge(selected, by: -0.5); Theme.haptic(.rigid) }
                 VStack(spacing: 2) {
-                    Text().font(.caption).foregroundStyle(.secondary)
+                    Text("Усиление").font(.caption).foregroundStyle(.secondary)
                     let g = eq.gains[selected]
-                    Text((g > 0 ?  : ) + String(format: , g))
+                    Text((g > 0 ? "+" : "") + String(format: "%.1f дБ", g))
                         .font(.title2.bold().monospacedDigit())
                 }
                 .frame(maxWidth: .infinity)
-                roundButton() { eq.nudge(selected, by: 0.5); Theme.haptic(.rigid) }
+                roundButton("plus") { eq.nudge(selected, by: 0.5); Theme.haptic(.rigid) }
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text()
+                    Text("Частота")
                     Spacer()
-                    Text(frequencyLabel(eq.frequencies[selected]) + )
+                    Text(frequencyLabel(eq.frequencies[selected]) + " Гц")
                         .monospacedDigit().foregroundStyle(Theme.accentA)
                 }
                 Slider(value: Binding(
@@ -704,17 +704,17 @@ struct EqualizerView: View {
                 ), in: 0...1).tint(Theme.accentA)
                 let range = eq.frequencyRange(for: selected)
                 HStack {
-                    Text(frequencyLabel(range.lowerBound) + )
+                    Text(frequencyLabel(range.lowerBound) + " Гц")
                     Spacer()
-                    Text(frequencyLabel(range.upperBound) + )
+                    Text(frequencyLabel(range.upperBound) + " Гц")
                 }
                 .font(.caption2).foregroundStyle(.tertiary)
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text()
+                    Text("Добротность Q · ширина полосы")
                     Spacer()
-                    Text(String(format: , eq.qValues[selected]))
+                    Text(String(format: "%.2f", eq.qValues[selected]))
                         .monospacedDigit().foregroundStyle(Theme.accentA)
                 }
                 Slider(value: Binding(
@@ -722,7 +722,7 @@ struct EqualizerView: View {
                     set: { eq.setQ(selected, value: Float($0)) }
                 ), in: Double(EqualizerModel.minQ)...Double(EqualizerModel.maxQ))
                     .tint(Theme.accentB)
-                HStack { Text(); Spacer(); Text() }
+                HStack { Text("Широкая"); Spacer(); Text("Узкая") }
                     .font(.caption2).foregroundStyle(.tertiary)
             }
         }
@@ -739,15 +739,15 @@ struct EqualizerView: View {
         }
     }
 
-    
+    // MARK: Пресеты
 
     private var presetsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text().font(.headline)
+                Text("Пресеты").font(.headline)
                 Spacer()
-                Button { eq.apply(preset: ); Theme.haptic() } label: {
-                    Label(, systemImage: )
+                Button { eq.apply(preset: "Плоский"); Theme.haptic() } label: {
+                    Label("Сброс", systemImage: "arrow.counterclockwise")
                 }
                 .font(.subheadline).foregroundStyle(Theme.accentA)
             }
@@ -765,14 +765,14 @@ struct EqualizerView: View {
                         }
                         .contextMenu {
                             if eq.isUserPreset(preset.name) {
-                                Button(, systemImage: , role: .destructive) {
+                                Button("Удалить пресет", systemImage: "trash", role: .destructive) {
                                     eq.deleteUserPreset(preset.name)
                                 }
                             }
                         }
                     }
-                    Button { presetName = ; showSave = true } label: {
-                        Label(, systemImage: )
+                    Button { presetName = ""; showSave = true } label: {
+                        Label("Сохранить", systemImage: "plus")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.white)
                             .padding(.vertical, 9).padding(.horizontal, 14)
@@ -781,7 +781,7 @@ struct EqualizerView: View {
                 }
             }
             if !player.fxAvailable {
-                Text()
+                Text("Для текущего трека эквалайзер и спектр недоступны (поток HLS).")
                     .font(.caption).foregroundStyle(.orange)
             }
         }
