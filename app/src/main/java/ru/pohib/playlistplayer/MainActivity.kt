@@ -199,7 +199,13 @@ class MainActivity : ComponentActivity() {
                 onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
                 onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } },
                 onSeek = { value -> controller?.seekTo(value) },
-                onSelectQueueItem = { index -> controller?.seekTo(index, 0L); controller?.play() }
+                onSelectQueueItem = { index -> controller?.seekTo(index, 0L); controller?.play() },
+                onRemoveQueueItem = { index ->
+                    controller?.removeMediaItem(index)
+                    queueTracks = queueTracks.filterIndexed { itemIndex, _ -> itemIndex != index }
+                    if (index < queueIndex) queueIndex = (queueIndex - 1).coerceAtLeast(0)
+                    else if (index == queueIndex) queueIndex = index.coerceAtMost((queueTracks.size - 1).coerceAtLeast(0))
+                }
             )
         }
     }
@@ -322,7 +328,8 @@ private fun PlaylistPlayerApp(
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
     onSeek: (Long) -> Unit,
-    onSelectQueueItem: (Int) -> Unit
+    onSelectQueueItem: (Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit
 ) {
     var showFullPlayer by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
@@ -376,6 +383,7 @@ private fun PlaylistPlayerApp(
                 queueTracks = queueTracks,
                 queueIndex = queueIndex,
                 onSelectQueueItem = onSelectQueueItem,
+                onRemoveQueueItem = onRemoveQueueItem,
                 onDismiss = { showFullPlayer = false },
                 onToggle = onTogglePlayback,
                 onPrevious = onPrevious,
@@ -629,6 +637,7 @@ private fun FullPlayerDialog(
     queueTracks: List<TrackEntity>,
     queueIndex: Int,
     onSelectQueueItem: (Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit,
     onDismiss: () -> Unit,
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
@@ -707,7 +716,8 @@ private fun FullPlayerDialog(
                 onSelect = { index ->
                     onSelectQueueItem(index)
                     showQueue = false
-                }
+                },
+                onRemove = onRemoveQueueItem
             )
         }
     }
@@ -718,7 +728,8 @@ private fun QueueDialog(
     tracks: List<TrackEntity>,
     currentIndex: Int,
     onDismiss: () -> Unit,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    onRemove: (Int) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
@@ -745,6 +756,9 @@ private fun QueueDialog(
                                 Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             }
                             if (index == currentIndex) Text("Играет", color = Pink, style = MaterialTheme.typography.labelSmall)
+                            IconButton(onClick = { onRemove(index) }) {
+                                Icon(Icons.Default.DeleteOutline, "Убрать из очереди", tint = Color.LightGray)
+                            }
                         }
                     }
                 }
