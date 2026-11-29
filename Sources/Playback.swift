@@ -167,33 +167,46 @@ private final class StreamSpectrumTapContext {
     private let analyzer = SpectrumAnalyzer(bars: SpectrumModel.barCount)
     private weak var spectrum: SpectrumModel?
     private var format: AVAudioFormat?
+    private var pcmBuffer: AVAudioPCMBuffer?
+    private var bufferCapacities: [UInt32] = []
 
     init(spectrum: SpectrumModel) {
         self.spectrum = spectrum
     }
 
     func prepare(_ description: UnsafePointer<AudioStreamBasicDescription>) {
-        format = AVAudioFormat(streamDescription: description)
+        guard let format = AVAudioFormat(streamDescription: description),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else {
+            self.format = nil
+            pcmBuffer = nil
+            bufferCapacities = []
+            return
+        }
+
+        self.format = format
+        pcmBuffer = buffer
+        bufferCapacities = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+            .map(\.mDataByteSize)
     }
 
     func unprepare() {
         format = nil
+        pcmBuffer = nil
+        bufferCapacities = []
     }
 
     func consume(_ sourceList: UnsafeMutablePointer<AudioBufferList>, frameCount: CMItemCount) {
-        guard frameCount > 0,
-              let format,
-              let pcm = AVAudioPCMBuffer(pcmFormat: format,
-                                         frameCapacity: AVAudioFrameCount(min(frameCount, 8192))) else { return }
+        guard frameCount > 0, let pcm = pcmBuffer else { return }
 
         let source = UnsafeMutableAudioBufferListPointer(sourceList)
         let destination = UnsafeMutableAudioBufferListPointer(pcm.mutableAudioBufferList)
-        guard source.count == destination.count else { return }
+        guard source.count == destination.count,
+              source.count == bufferCapacities.count else { return }
 
         for index in 0..<source.count {
             guard let sourceData = source[index].mData,
                   let destinationData = destination[index].mData else { return }
-            let byteCount = min(Int(source[index].mDataByteSize), Int(destination[index].mDataByteSize))
+            let byteCount = min(Int(source[index].mDataByteSize), Int(bufferCapacities[index]))
             guard byteCount > 0 else { continue }
             memcpy(destinationData, sourceData, byteCount)
             destination[index].mDataByteSize = UInt32(byteCount)
