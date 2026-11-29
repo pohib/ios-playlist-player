@@ -1,11 +1,50 @@
 import SwiftUI
 import UIKit
 
+enum AccentTheme: String, CaseIterable, Identifiable {
+    case systemDefault = "default"
+    case pink
+    case violet
+    case blue
+    case mint
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .systemDefault: "По умолчанию"
+        case .pink: "Розовый"
+        case .violet: "Фиолетовый"
+        case .blue: "Синий"
+        case .mint: "Мятный"
+        }
+    }
+
+    var colors: (Color, Color) {
+        switch self {
+        case .systemDefault:
+            (Color(red: 1.00, green: 0.30, blue: 0.56), Color(red: 0.47, green: 0.38, blue: 1.00))
+        case .pink:
+            (Color(red: 1.00, green: 0.24, blue: 0.55), Color(red: 0.76, green: 0.25, blue: 0.86))
+        case .violet:
+            (Color(red: 0.62, green: 0.36, blue: 1.00), Color(red: 0.35, green: 0.31, blue: 0.92))
+        case .blue:
+            (Color(red: 0.22, green: 0.58, blue: 1.00), Color(red: 0.22, green: 0.82, blue: 0.92))
+        case .mint:
+            (Color(red: 0.20, green: 0.82, blue: 0.66), Color(red: 0.24, green: 0.66, blue: 0.94))
+        }
+    }
+
+    static var selected: AccentTheme {
+        AccentTheme(rawValue: UserDefaults.standard.string(forKey: "app.accentTheme") ?? "") ?? .systemDefault
+    }
+}
+
 enum Theme {
     static let bgTop = Color(red: 0.04, green: 0.04, blue: 0.09)
     static let bgBottom = Color(red: 0.13, green: 0.07, blue: 0.24)
-    static let accentA = Color(red: 1.00, green: 0.30, blue: 0.56)
-    static let accentB = Color(red: 0.47, green: 0.38, blue: 1.00)
+    static var accentA: Color { AccentTheme.selected.colors.0 }
+    static var accentB: Color { AccentTheme.selected.colors.1 }
 
     static var accentGradient: LinearGradient {
         LinearGradient(colors: [accentA, accentB], startPoint: .topLeading, endPoint: .bottomTrailing)
