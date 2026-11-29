@@ -7,6 +7,8 @@ enum TrackSource: String, Codable {
     case yandex
     /// Метаданные каталога Apple Music; аудиопоток не извлекается.
     case appleMusic
+    /// Метаданные плейлистов из пользовательского Spotify data export; аудио не извлекается.
+    case spotify
 }
 
 struct Track: Identifiable, Codable {
@@ -35,6 +37,9 @@ struct Track: Identifiable, Codable {
     /// ID и ссылка Apple Music для перехода к оригиналу.
     var appleMusicID: String?
     var appleMusicURL: String?
+    /// Идентификатор и ссылка на исходный трек Spotify.
+    var spotifyID: String?
+    var spotifyURL: String?
 
     /// "owner_id" — по нему плейлист сверяется с VK при обновлении
     var vkKey: String? {
@@ -47,6 +52,7 @@ struct Track: Identifiable, Codable {
     var identityKey: String? {
         if let ym = ymId { return "ym:\(ym)" }
         if let apple = appleMusicID { return "apple:\(apple)" }
+        if let spotify = spotifyID { return "spotify:\(spotify)" }
         if let vk = vkKey { return "vk:\(vk)" }
         return nil
     }
@@ -59,6 +65,7 @@ struct Track: Identifiable, Codable {
         if let vk = vkKey { return "vk:\(vk)" }
         if let ym = ymId { return "ym:\(ym)" }
         if let apple = appleMusicID { return "apple:\(apple)" }
+        if let spotify = spotifyID { return "spotify:\(spotify)" }
         return "meta:\(artist.lowercased())|\(title.lowercased())|\(duration)"
     }
 }
