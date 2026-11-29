@@ -1875,8 +1875,8 @@ struct TrackRow: View {
                 Text(track.title).lineLimit(1)
                     .font(.subheadline.weight(isCurrent ? .bold : .semibold))
                     .foregroundStyle(isCurrent ? Color.white : Color.primary)
-                    .shadow(color: .black.opacity(isCurrent ? 0.35 : 0), radius: 2, y: 1)
-                Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .shadow(color: .black.opacity(isCurrent ? 0.55 : 0), radius: 3, y: 1)
+                Text(track.artist).font(.caption).foregroundStyle(isCurrent ? Color.white.opacity(0.78) : .secondary).lineLimit(1)
                 if !track.isPlayable {
                     Label("Нужен звук", systemImage: "link.badge.plus")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
@@ -1892,13 +1892,6 @@ struct TrackRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(1)
 
-            if isCurrent {
-                SpectrogramView(height: 34, cornerRadius: 5)
-                    .frame(width: 54)
-                    .opacity(isPlaying ? 1 : 0.42)
-                    .accessibilityHidden(true)
-            }
-
             HStack(spacing: 6) {
                 if offlineAvailable {
                     Image(systemName: "arrow.down.circle.fill")
@@ -1908,10 +1901,10 @@ struct TrackRow: View {
                 }
                 Text(formatTime(Double(track.duration)))
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isCurrent ? Color.white.opacity(0.86) : .secondary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.075), in: Capsule())
+                    .background(Color.white.opacity(isCurrent ? 0.12 : 0.075), in: Capsule())
             }
             .fixedSize()
         }
@@ -1919,19 +1912,74 @@ struct TrackRow: View {
         .padding(.vertical, 8)
         .background {
             if isCurrent {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(LinearGradient(colors: [
-                        Theme.accentA.opacity(0.20),
-                        Theme.accentB.opacity(0.13),
-                        Color.white.opacity(0.035)
-                    ], startPoint: .leading, endPoint: .trailing))
-                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Theme.accentA.opacity(0.20), lineWidth: 0.7))
+                ZStack {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color(red: 0.035, green: 0.025, blue: 0.085))
+                    SpectrumAnalyzerBackground(isActive: isPlaying)
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .opacity(isPlaying ? 0.88 : 0.48)
+                    LinearGradient(colors: [
+                        Color.black.opacity(0.68),
+                        Color.black.opacity(0.34),
+                        Color.black.opacity(0.12)
+                    ], startPoint: .leading, endPoint: .trailing)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Theme.accentA.opacity(0.30), lineWidth: 0.8)
+                }
             }
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .opacity(track.isPlayable ? 1 : 0.78)
         .animation(.easeInOut(duration: 0.22), value: isCurrent)
+    }
+}
+
+/// Полноширинный EQ-анализатор: реальные FFT-полосы, а при отсутствии PCM — декоративная анимация.
+private struct SpectrumAnalyzerBackground: View {
+    @EnvironmentObject private var spectrum: SpectrumModel
+    let isActive: Bool
+
+    private func fallbackLevel(index: Int, phase: Double) -> CGFloat {
+        let x = Double(index)
+        let envelope = 0.20 + 0.80 * abs(sin(x * 0.19 + phase * 0.82))
+        let ripple = 0.25 + 0.75 * abs(sin(x * 0.43 - phase * 1.35))
+        let lowBias = 0.38 + 0.62 * exp(-pow((x - 8.0) / 13.0, 2.0))
+        return CGFloat(min(0.96, max(0.06, envelope * ripple * lowBias)))
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive && spectrum.bars.allSatisfy { $0 < 0.015 })) { timeline in
+            Canvas { context, size in
+                guard size.width > 0, size.height > 0 else { return }
+                let count = SpectrumModel.barCount
+                let gap: CGFloat = 2.0
+                let barWidth = max(1, (size.width - CGFloat(count - 1) * gap) / CGFloat(count))
+                let phase = timeline.date.timeIntervalSinceReferenceDate
+                let hasSignal = spectrum.bars.contains { $0 > 0.015 }
+
+                for index in 0..<count {
+                    let measured = CGFloat(spectrum.bars[index])
+                    let level = hasSignal ? max(0.045, measured) : fallbackLevel(index: index, phase: phase)
+                    let barHeight = max(3, size.height * min(0.96, level * 1.08))
+                    let x = CGFloat(index) * (barWidth + gap)
+                    let rect = CGRect(x: x, y: size.height - barHeight, width: barWidth, height: barHeight)
+                    let path = Path(roundedRect: rect, cornerRadius: min(barWidth * 0.48, 3.5))
+                    let gradient = Gradient(colors: [
+                        Color(red: 0.22, green: 0.86, blue: 1.0).opacity(0.28),
+                        Color(red: 0.42, green: 0.42, blue: 1.0).opacity(0.78),
+                        Color(red: 0.88, green: 0.36, blue: 1.0).opacity(0.94)
+                    ])
+                    context.fill(path, with: .linearGradient(
+                        gradient,
+                        startPoint: CGPoint(x: x, y: size.height),
+                        endPoint: CGPoint(x: x, y: size.height - barHeight)
+                    ))
+                    context.addFilter(.blur(radius: 3))
+                    context.fill(path, with: .color(Color(red: 0.48, green: 0.36, blue: 1.0).opacity(0.12)))
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
