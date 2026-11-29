@@ -173,7 +173,9 @@ class YandexMusicClient(private val context: Context? = null) {
         http.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("Не удалось получить аудиопоток Яндекс Музыки (HTTP ${response.code}).")
             val parser = Xml.newPullParser()
-            parser.setInput(response.body?.charStream(), "UTF-8")
+            val stream = response.body?.byteStream()
+                ?: throw IllegalStateException("Яндекс вернул пустой ответ аудиопотока.")
+            parser.setInput(stream, "UTF-8")
             var host: String? = null
             var path: String? = null
             var ts: String? = null
