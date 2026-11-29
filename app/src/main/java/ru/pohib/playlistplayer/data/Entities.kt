@@ -5,7 +5,7 @@ import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 
-enum class TrackSource { VK, LOCAL, YANDEX }
+enum class TrackSource { VK, LOCAL, YANDEX, APPLE_MUSIC }
 
 object LibraryIds {
     const val FAVORITES = "00000000-0000-0000-0000-00000000FA70"
@@ -45,11 +45,14 @@ data class TrackEntity(
     val addedManually: Boolean = false,
     val yandexId: String? = null,
     val yandexUrl: String? = null,
+    val appleMusicId: String? = null,
+    val appleMusicUrl: String? = null,
     val sortOrder: Int = 0
 ) {
     val isPlayable: Boolean get() = localUri != null || localFilename != null ||
         vkAudioId != null || (source == TrackSource.YANDEX && yandexId != null)
     val favoriteKey: String get() = vkAudioId?.let { "vk:$it" }
         ?: yandexId?.let { "ym:$it" }
+        ?: appleMusicId?.let { "apple:$it" }
         ?: "meta:${artist.lowercase()}|${title.lowercase()}|${durationMs}"
 }
