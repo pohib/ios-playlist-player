@@ -13,9 +13,9 @@ struct FolderGroup {
 }
 
 enum FolderScanner {
-    static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "alac"]
+    static let audioExtensions: Set<String> = [, , , , , , , , ]
 
-    /// Каждая папка с аудио (включая вложенные) становится отдельной группой = плейлистом
+    
     static func scan(_ root: URL) -> [FolderGroup] {
         let fm = FileManager.default
         guard let en = fm.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey],
@@ -47,12 +47,12 @@ struct SearchHit: Identifiable {
 
 @MainActor
 final class LibraryStore: ObservableObject {
-    static let favoritesID = UUID(uuidString: "00000000-0000-0000-0000-00000000FA70")!
+    static let favoritesID = UUID(uuidString: )!
 
     @Published private(set) var playlists: [Playlist] = []
     @Published private(set) var busy: BusyState?
     @Published private(set) var lastLocalImportError: String?
-    private let fileURL = AudioPaths.baseDirectory.appendingPathComponent("library.json")
+    private let fileURL = AudioPaths.baseDirectory.appendingPathComponent()
 
     init() {
         try? FileManager.default.createDirectory(at: AudioPaths.legacyDirectory, withIntermediateDirectories: true)
@@ -62,7 +62,7 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    /// «Избранное» всегда первым, остальные в порядке хранения
+    
     var orderedPlaylists: [Playlist] {
         playlists.filter { $0.id == Self.favoritesID } + playlists.filter { $0.id != Self.favoritesID }
     }
@@ -91,12 +91,12 @@ final class LibraryStore: ObservableObject {
         if let url = AudioPaths.coverURL(for: track) { try? fm.removeItem(at: url) }
     }
 
-    // MARK: - Плейлисты
+    
 
     @discardableResult
     func createLocalPlaylist(title: String) -> UUID {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let p = Playlist(title: name.isEmpty ? "Новый плейлист" : name)
+        let p = Playlist(title: name.isEmpty ?  : name)
         playlists.insert(p, at: 0)
         save()
         return p.id
@@ -105,12 +105,12 @@ final class LibraryStore: ObservableObject {
     func deletePlaylist(id: UUID) {
         guard let p = playlist(id: id) else { return }
         p.tracks.forEach { Self.removeFiles(of: $0) }
-        try? FileManager.default.removeItem(at: AudioPaths.directory(for: id))   // весь каталог плейлиста
+        try? FileManager.default.removeItem(at: AudioPaths.directory(for: id))   
         playlists.removeAll { $0.id == id }
         save()
     }
 
-    /// Название меняется только локально: обновление из источника его не трогает
+    
     func renamePlaylist(id: UUID, title: String) {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
@@ -128,7 +128,7 @@ final class LibraryStore: ObservableObject {
         }
         guard let jpeg = resized.jpegData(compressionQuality: 0.85) else { return false }
         let dir = AudioPaths.ensureDirectory(for: id)
-        let name = "cover-\(UUID().uuidString).jpg"   // новое имя при каждой смене: кэш картинок не залипает
+        let name = UUID().uuidString   
         guard (try? jpeg.write(to: dir.appendingPathComponent(name))) != nil else { return false }
         mutate(id) { pl in
             if let old = pl.customCoverFilename { try? FileManager.default.removeItem(at: dir.appendingPathComponent(old)) }
@@ -145,7 +145,7 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    // MARK: - Редактирование треков
+    
 
     func deleteTracks(at offsets: IndexSet, in id: UUID) {
         mutate(id) { p in
@@ -189,11 +189,11 @@ final class LibraryStore: ObservableObject {
         mutate(id) { p in
             guard let i = p.tracks.firstIndex(where: { $0.id == trackID }) else { return }
             p.tracks[i].title = t
-            p.tracks[i].artist = a.isEmpty ? "Неизвестный исполнитель" : a
+            p.tracks[i].artist = a.isEmpty ?  : a
         }
     }
 
-    /// Копирует (или переносит) треки в другой плейлист вместе с файлами. Возвращает число добавленных.
+    
     @discardableResult
     func transferTracks(ids: Set<UUID>, from sourceID: UUID, to destID: UUID, move: Bool) -> Int {
         guard sourceID != destID, let src = playlist(id: sourceID), let dest = playlist(id: destID) else { return 0 }
@@ -202,7 +202,7 @@ final class LibraryStore: ObservableObject {
         var removeIDs = Set<UUID>()
         for t in src.tracks where ids.contains(t.id) {
             if let k = t.identityKey, destKeys.contains(k) {
-                if move { Self.removeFiles(of: t); removeIDs.insert(t.id) }   // уже есть в целевом
+                if move { Self.removeFiles(of: t); removeIDs.insert(t.id) }   
                 continue
             }
             added.append(clone(t, into: destID, move: move))
@@ -216,11 +216,11 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func duplicatePlaylist(id: UUID) -> UUID? {
         guard let src = playlist(id: id) else { return nil }
-        var copy = Playlist(title: "\(src.title) (копия)")   // независимая копия: без источника и обновлений
+        var copy = Playlist(title: src.title)   
         copy.tracks = src.tracks.map { clone($0, into: copy.id, move: false) }
         if src.customCoverFilename != nil, let from = AudioPaths.customCoverURL(for: src) {
             let dir = AudioPaths.ensureDirectory(for: copy.id)
-            let newName = "cover-\(UUID().uuidString).jpg"
+            let newName = UUID().uuidString
             if (try? FileManager.default.copyItem(at: from, to: dir.appendingPathComponent(newName))) != nil {
                 copy.customCoverFilename = newName
             }
@@ -230,7 +230,7 @@ final class LibraryStore: ObservableObject {
         return copy.id
     }
 
-    /// Копия трека с новым id; файлы копируются/переносятся в каталог целевого плейлиста
+    
     private func clone(_ t: Track, into dest: UUID, move: Bool) -> Track {
         var c = t
         c.id = UUID()
@@ -239,7 +239,7 @@ final class LibraryStore: ObservableObject {
             guard let from, fm.fileExists(atPath: from.path) else { return nil }
             let dir = AudioPaths.ensureDirectory(for: dest)
             let ext = from.pathExtension
-            let name = ext.isEmpty ? UUID().uuidString : "\(UUID().uuidString).\(ext)"
+            let name = ext.isEmpty ? UUID().uuidString : UUID().uuidStringext
             do {
                 if move { try fm.moveItem(at: from, to: dir.appendingPathComponent(name)) }
                 else { try fm.copyItem(at: from, to: dir.appendingPathComponent(name)) }
@@ -252,7 +252,7 @@ final class LibraryStore: ObservableObject {
         return c
     }
 
-    // MARK: - Избранное
+    
 
     func isFavorite(_ track: Track) -> Bool {
         playlist(id: Self.favoritesID)?.tracks.contains { $0.favoriteKey == track.favoriteKey } ?? false
@@ -260,7 +260,7 @@ final class LibraryStore: ObservableObject {
 
     func toggleFavorite(_ track: Track) {
         if playlist(id: Self.favoritesID) == nil {
-            var fav = Playlist(title: "Избранное")
+            var fav = Playlist(title: )
             fav.id = Self.favoritesID
             playlists.insert(fav, at: 0)
         }
@@ -275,7 +275,7 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    // MARK: - Офлайн-загрузки
+    
 
     func markDownloaded(trackID: UUID, in id: UUID, filename: String) {
         mutate(id) { p in
@@ -286,7 +286,7 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    /// Удаляет офлайн-копию одного трека, сохраняя сам трек в плейлисте.
+    
     @discardableResult
     func removeDownload(trackID: UUID, in id: UUID) -> Bool {
         var removed = false
@@ -306,7 +306,7 @@ final class LibraryStore: ObservableObject {
         return removed
     }
 
-    /// Удаляет все офлайн-копии плейлиста, оставляя названия и метаданные треков.
+    
     @discardableResult
     func removeDownloads(in id: UUID) -> Int {
         var removed = 0
@@ -331,14 +331,14 @@ final class LibraryStore: ObservableObject {
             && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex || track.source == .spotify)
     }
 
-    // MARK: - Импорт по ссылке (VK и Яндекс Музыка)
+    
 
     struct SyncResult {
         var added: Int
         var removed: Int
     }
 
-    /// Принимает ссылку на плейлист или трек VK / Яндекс Музыки (в том числе vk.cc)
+    
     @discardableResult
     func importLink(_ link: String) async throws -> UUID {
         if AppleMusicURL.isPlaylist(link) { return try await importAppleMusicPlaylist(url: link) }
@@ -360,22 +360,22 @@ final class LibraryStore: ObservableObject {
             _ = try await addTrackByLink(expanded, to: id)
             return id
         }
-        throw AppError(message: "Не похоже на ссылку на плейлист или трек VK, Яндекс Музыки или Apple Music.")
+        throw AppError(message: )
     }
 
     private func singlesPlaylistID() -> UUID {
         if let p = playlists.first(where: { $0.isSinglesBucket == true }) { return p.id }
-        let id = createLocalPlaylist(title: "Отдельные треки")
+        let id = createLocalPlaylist(title: )
         mutate(id) { $0.isSinglesBucket = true }
         return id
     }
 
-    /// Импортирует отдельные локальные аудиофайлы в общий плейлист одиночных треков.
+    
     func importLocalTracks(_ urls: [URL]) async -> Int {
         await addLocalFiles(urls, to: singlesPlaylistID())
     }
 
-    /// Добавляет отдельный трек (VK или Яндекс) в плейлист. false — такой трек уже есть.
+    
     func addTrackByLink(_ link: String, to id: UUID) async throws -> Bool {
         let track: Track
         if AppleMusicURL.isSong(link) {
@@ -388,7 +388,7 @@ final class LibraryStore: ObservableObject {
                 track = try await VKClient.shared.fetchTrack(url: expanded)
             }
         }
-        guard let p = playlist(id: id) else { throw AppError(message: "Плейлист не найден.") }
+        guard let p = playlist(id: id) else { throw AppError(message: ) }
         if let key = track.identityKey, p.tracks.contains(where: { $0.identityKey == key }) { return false }
         mutate(id) { $0.tracks.insert(track, at: 0) }
         return true
@@ -397,10 +397,10 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func importVKPlaylist(url: String) async throws -> UUID {
         guard let ref = VKURL.parsePlaylist(url) else {
-            throw AppError(message: "Не похоже на ссылку на плейлист VK.")
+            throw AppError(message: )
         }
         let canonical = VKURL.canonicalPlaylist(ref)
-        // тот же плейлист по любой форме ссылки — обновляем, а не дублируем
+        
         if let existing = playlists.first(where: {
             guard let s = $0.sourceURL, let r = VKURL.parsePlaylist(s) else { return false }
             return r.owner == ref.owner && r.id == ref.id
@@ -431,7 +431,7 @@ final class LibraryStore: ObservableObject {
         return playlist.id
     }
 
-    /// Импортирует плейлист из подключённого аккаунта Spotify.
+    
     @discardableResult
     func importSpotifyPlaylist(_ remote: SpotifyAccountPlaylist) async throws -> UUID {
         let tracks = try await SpotifyClient.shared.fetchPlaylist(remote)
@@ -441,7 +441,7 @@ final class LibraryStore: ObservableObject {
                     if let id = track.spotifyID { result[id] = track }
                 }
                 playlist.tracks = tracks.map { incoming in
-                    guard let previous = old[incoming.spotifyID ?? ""] else { return incoming }
+                    guard let previous = old[incoming.spotifyID ?? ] else { return incoming }
                     var merged = incoming
                     merged.localFilename = previous.localFilename
                     merged.folder = previous.folder
@@ -450,32 +450,32 @@ final class LibraryStore: ObservableObject {
                     return merged
                 }
                 playlist.title = remote.title
-                playlist.sourceURL = "https://open.spotify.com/playlist/\(remote.id)"
+                playlist.sourceURL = remote.id
                 playlist.lastSyncedAt = Date()
             }
             return existing.id
         }
         let playlist = Playlist(title: remote.title,
-                                sourceURL: "https://open.spotify.com/playlist/\(remote.id)",
+                                sourceURL: remote.id,
                                 tracks: tracks, lastSyncedAt: Date(), spotifyID: remote.id)
         playlists.insert(playlist, at: 0)
         save()
         return playlist.id
     }
 
-    /// Импортирует сохранённые пользователем треки Spotify отдельным плейлистом.
+    
     @discardableResult
     func importSpotifySavedTracks() async throws -> UUID {
-        let id = "spotify-saved-tracks"
+        let id = 
         let tracks = try await SpotifyClient.shared.fetchSavedTracks()
-        guard !tracks.isEmpty else { throw AppError(message: "В сохранённых треках Spotify ничего не найдено.") }
+        guard !tracks.isEmpty else { throw AppError(message: ) }
         if let existing = playlists.first(where: { $0.spotifyID == id }) {
             mutate(existing.id) { playlist in
                 let old = playlist.tracks.reduce(into: [String: Track]()) { result, track in
                     if let id = track.spotifyID { result[id] = track }
                 }
                 playlist.tracks = tracks.map { incoming in
-                    guard let previous = old[incoming.spotifyID ?? ""] else { return incoming }
+                    guard let previous = old[incoming.spotifyID ?? ] else { return incoming }
                     var merged = incoming
                     merged.localFilename = previous.localFilename
                     merged.folder = previous.folder
@@ -487,8 +487,8 @@ final class LibraryStore: ObservableObject {
             }
             return existing.id
         }
-        let playlist = Playlist(title: "Медиатека Spotify",
-                                sourceURL: "https://open.spotify.com/collection/tracks",
+        let playlist = Playlist(title: ,
+                                sourceURL: ,
                                 tracks: tracks, lastSyncedAt: Date(), spotifyID: id)
         playlists.insert(playlist, at: 0)
         save()
@@ -496,7 +496,7 @@ final class LibraryStore: ObservableObject {
     }
 
 
-    private static let appleMusicLibrarySongsID = "library-songs"
+    private static let appleMusicLibrarySongsID = 
 
     private func existingAppleMusicPlaylist(id: String, url: String?) -> Playlist? {
         if let exact = playlists.first(where: { $0.appleMusicID == id }) { return exact }
@@ -556,10 +556,10 @@ final class LibraryStore: ObservableObject {
         }
         let tracks = try await AppleMusicClient.shared.fetchLibrarySongs()
         guard !tracks.isEmpty else {
-            throw AppError(message: "В медиатеке Apple Music не найдено песен для импорта.")
+            throw AppError(message: )
         }
         let playlist = Playlist(
-            title: "Медиатека Apple Music",
+            title: ,
             tracks: tracks,
             lastSyncedAt: Date(),
             appleMusicID: Self.appleMusicLibrarySongsID
@@ -573,16 +573,16 @@ final class LibraryStore: ObservableObject {
         mutate(id) { $0.removeMissingOnSync = value }
     }
 
-    /// Сверка с источником (VK или Яндекс).
-    /// Новые треки встают рядом с соседями по порядку источника; ваша ручная сортировка сохраняется.
-    /// matchSourceOrder — дополнительно привести порядок к исходному.
+    
+    
+    
     func syncPlaylist(id: UUID, matchSourceOrder: Bool = false) async throws -> SyncResult {
         guard let p = playlist(id: id) else {
-            throw AppError(message: "Плейлист не найден.")
+            throw AppError(message: )
         }
         let remote: [Track]
         if let spotifyID = p.spotifyID {
-            if spotifyID == "spotify-saved-tracks" {
+            if spotifyID ==  {
                 remote = try await SpotifyClient.shared.fetchSavedTracks()
             } else {
                 let source = SpotifyAccountPlaylist(id: spotifyID, title: p.title,
@@ -600,13 +600,13 @@ final class LibraryStore: ObservableObject {
         } else if let url = p.sourceURL {
             remote = try await VKClient.shared.fetchPlaylist(url: url).tracks
         } else {
-            throw AppError(message: "У этого плейлиста нет источника для обновления.")
+            throw AppError(message: )
         }
         var result = SyncResult(added: 0, removed: 0)
         mutate(id) { pl in
             let remoteKeys = Set(remote.compactMap { $0.identityKey })
 
-            // 1. Удаление пропавших из источника (если включено)
+            
             if pl.removeMissingOnSync == true {
                 let gone = pl.tracks.filter { t in
                     guard let k = t.identityKey, t.addedManually != true else { return false }
@@ -618,10 +618,10 @@ final class LibraryStore: ObservableObject {
                 result.removed = gone.count
             }
 
-            // 2. Вставка новых: после ближайшего предыдущего трека источника, который уже есть в плейлисте
+            
             let localKeys = Set(pl.tracks.compactMap { $0.identityKey })
-            var pending: [String: [Track]] = [:]   // ключ известного трека -> новые треки после него
-            var leading: [Track] = []              // новые треки в самом начале источника
+            var pending: [String: [Track]] = [:]   
+            var leading: [Track] = []              
             var lastKnown: String?
             for r in remote {
                 guard let key = r.identityKey else { continue }
@@ -641,13 +641,13 @@ final class LibraryStore: ObservableObject {
                     merged.append(t)
                     if let k = t.identityKey, let after = pending[k] {
                         merged.append(contentsOf: after)
-                        pending[k] = nil   // при дублях ключа вставляем один раз
+                        pending[k] = nil   
                     }
                 }
                 pl.tracks = merged
             }
 
-            // 3. По запросу — полностью повторить порядок источника
+            
             if matchSourceOrder {
                 var order: [String: Int] = [:]
                 for (i, r) in remote.enumerated() { if let k = r.identityKey, order[k] == nil { order[k] = i } }
@@ -665,11 +665,11 @@ final class LibraryStore: ObservableObject {
         return result
     }
 
-    // MARK: - Привязка звука к трекам из Яндекса
+    
 
     func linkVKTrack(trackID: UUID, in id: UUID, url: String) async throws {
         guard playlist(id: id)?.tracks.first(where: { $0.id == trackID })?.source != .appleMusic else {
-            throw AppError(message: "Треки Apple Music нельзя связывать с аудио других источников.")
+            throw AppError(message: )
         }
         let expanded = await VKURL.expandShort(url)
         let vk = try await VKClient.shared.fetchTrack(url: expanded)
@@ -683,7 +683,7 @@ final class LibraryStore: ObservableObject {
 
     func linkFile(trackID: UUID, in id: UUID, url: URL) async -> Bool {
         guard playlist(id: id)?.tracks.first(where: { $0.id == trackID })?.source != .appleMusic else {
-            lastLocalImportError = "Треки Apple Music нельзя связывать с локальными аудиофайлами."
+            lastLocalImportError = 
             return false
         }
         let file: ImportedFile
@@ -691,7 +691,7 @@ final class LibraryStore: ObservableObject {
             file = try await importFile(url, into: id)
             lastLocalImportError = nil
         } catch {
-            lastLocalImportError = "\(url.lastPathComponent): \(error.localizedDescription)"
+            lastLocalImportError = url.lastPathComponenterror.localizedDescription
             return false
         }
         mutate(id) { p in
@@ -704,7 +704,7 @@ final class LibraryStore: ObservableObject {
         return true
     }
 
-    // MARK: - Локальные файлы и папки
+    
 
     private struct ImportedFile {
         let filename: String
@@ -719,13 +719,13 @@ final class LibraryStore: ObservableObject {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-        let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
-        let filename = "\(UUID().uuidString).\(ext)"
+        let ext = url.pathExtension.isEmpty ?  : url.pathExtension
+        let filename = UUID().uuidStringext
         let dest = dir.appendingPathComponent(filename)
 
-        // Координация и копирование выполняются синхронно, пока security-scoped
-        // доступ к URL гарантированно активен. Task.detached здесь терял контекст
-        // доступа к документу у некоторых File Provider.
+        
+        
+        
         do {
             let coordinator = NSFileCoordinator(filePresenter: nil)
             var coordinationError: NSError?
@@ -753,7 +753,7 @@ final class LibraryStore: ObservableObject {
         var coverName: String?
         if let item = AVMetadataItem.metadataItems(from: meta, filteredByIdentifier: .commonIdentifierArtwork).first,
            let data = try? await item.load(.dataValue), UIImage(data: data) != nil {
-            let name = "\(UUID().uuidString).cover"
+            let name = UUID().uuidString
             if (try? data.write(to: dir.appendingPathComponent(name))) != nil { coverName = name }
         }
         return ImportedFile(filename: filename, title: title, artist: artist,
@@ -764,36 +764,36 @@ final class LibraryStore: ObservableObject {
         var added: [Track] = []
         var failures: [String] = []
         for (i, url) in urls.enumerated() {
-            busy = BusyState(title: "Импорт файлов: \(i + 1) из \(urls.count)",
+            busy = BusyState(title: i + 1urls.count,
                              fraction: Double(i) / Double(max(urls.count, 1)))
             do {
                 let f = try await importFile(url, into: id)
                 added.append(Track(
                     source: .local,
-                    artist: f.artist ?? "Неизвестный исполнитель",
+                    artist: f.artist ?? ,
                     title: f.title ?? url.deletingPathExtension().lastPathComponent,
                     duration: Int(f.seconds),
                     localFilename: f.filename,
                     folder: id.uuidString,
                     coverFilename: f.cover))
             } catch {
-                failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
+                failures.append(url.lastPathComponenterror.localizedDescription)
             }
         }
         busy = nil
-        lastLocalImportError = failures.isEmpty ? nil : failures.prefix(3).joined(separator: "\n")
+        lastLocalImportError = failures.isEmpty ? nil : failures.prefix(3).joined(separator: )
         if !added.isEmpty { mutate(id) { $0.tracks.insert(contentsOf: added, at: 0) } }
         return added.count
     }
 
-    /// Каждая выбранная папка (и вложенные папки с аудио) становится плейлистом со своим каталогом
+    
     func importFolders(_ roots: [URL]) async -> (playlists: Int, tracks: Int) {
         var playlistCount = 0
         var trackCount = 0
         for root in roots {
             let scoped = root.startAccessingSecurityScopedResource()
             defer { if scoped { root.stopAccessingSecurityScopedResource() } }
-            busy = BusyState(title: "Сканирую «\(root.lastPathComponent)»…", fraction: nil)
+            busy = BusyState(title: root.lastPathComponent, fraction: nil)
             let groups = await Task.detached { FolderScanner.scan(root) }.value
             for group in groups {
                 let id = createLocalPlaylist(title: group.name)
@@ -819,10 +819,10 @@ final class LibraryStore: ObservableObject {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    // MARK: - Подбор звука для треков без звука (например, из Яндекс Музыки)
+    
 
-    /// Ищет такие же треки (исполнитель + название) в других плейлистах и берёт у них звук:
-    /// ссылку VK и/или файл на устройстве. Возвращает число подобранных.
+    
+    
     @discardableResult
     func autoMatchFromLibrary(id: UUID) -> Int {
         guard let target = playlist(id: id) else { return 0 }
@@ -859,7 +859,7 @@ final class LibraryStore: ObservableObject {
         }
         guard !found.isEmpty else { return 0 }
 
-        // Файлы копируем заранее: так мутация плейлиста остаётся чистой
+        
         var prepared: [(UUID, Track)] = []
         for (trackID, c) in found {
             prepared.append((trackID, c.localFilename != nil ? clone(c, into: id, move: false) : c))
@@ -880,7 +880,7 @@ final class LibraryStore: ObservableObject {
         return prepared.count
     }
 
-    /// Сопоставляет треки без звука с твоими аудиофайлами из выбранных папок (по тегам или имени файла)
+    
     func matchFolder(_ roots: [URL], to id: UUID) async -> (matched: Int, total: Int) {
         guard let target = playlist(id: id) else { return (0, 0) }
         let missing = target.tracks.filter { !$0.isPlayable && $0.source != .appleMusic }
@@ -892,7 +892,7 @@ final class LibraryStore: ObservableObject {
 
         var files: [URL] = []
         for root in roots {
-            busy = BusyState(title: "Сканирую «\(root.lastPathComponent)»…", fraction: nil)
+            busy = BusyState(title: root.lastPathComponent, fraction: nil)
             let groups = await Task.detached { FolderScanner.scan(root) }.value
             files += groups.flatMap { $0.files }
         }
@@ -902,7 +902,7 @@ final class LibraryStore: ObservableObject {
         var relaxed: [String: [FileInfo]] = [:]
         var byTitle: [String: [FileInfo]] = [:]
         for (i, url) in files.enumerated() {
-            busy = BusyState(title: "Читаю теги: \(i + 1) из \(files.count)",
+            busy = BusyState(title: i + 1files.count,
                              fraction: Double(i) / Double(max(files.count, 1)))
             let asset = AVURLAsset(url: url)
             let meta = (try? await asset.load(.commonMetadata)) ?? []
@@ -915,7 +915,7 @@ final class LibraryStore: ObservableObject {
                 if artist == nil, !guess.artist.isEmpty { artist = guess.artist }
             }
             let info = FileInfo(url: url, seconds: seconds.isFinite ? seconds : 0)
-            let a = artist ?? "", tt = title ?? ""
+            let a = artist ?? , tt = title ?? 
             strict[TrackMatcher.strictKey(artist: a, title: tt), default: []].append(info)
             relaxed[TrackMatcher.relaxedKey(artist: a, title: tt), default: []].append(info)
             byTitle[TrackMatcher.relaxedTitle(tt), default: []].append(info)
@@ -923,7 +923,7 @@ final class LibraryStore: ObservableObject {
 
         var matched = 0
         for (i, m) in missing.enumerated() {
-            busy = BusyState(title: "Сопоставляю: \(i + 1) из \(missing.count)",
+            busy = BusyState(title: i + 1missing.count,
                              fraction: Double(i) / Double(max(missing.count, 1)))
             var pick = strict[TrackMatcher.strictKey(artist: m.artist, title: m.title)]?
                 .first { TrackMatcher.close(m.duration, $0.seconds, tolerance: 6) }
@@ -933,7 +933,7 @@ final class LibraryStore: ObservableObject {
             }
             if pick == nil, let list = byTitle[TrackMatcher.relaxedTitle(m.title)], list.count == 1,
                TrackMatcher.close(m.duration, list[0].seconds, tolerance: 3), m.duration > 0 {
-                pick = list[0]   // совпало только название, но длительность та же и вариант один
+                pick = list[0]   
             }
             if let pick, await linkFile(trackID: m.id, in: id, url: pick.url) { matched += 1 }
         }
@@ -941,7 +941,7 @@ final class LibraryStore: ObservableObject {
         return (matched, missing.count)
     }
 
-    // MARK: - Поиск
+    
 
     func search(_ query: String, limit: Int = 120) -> [SearchHit] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
