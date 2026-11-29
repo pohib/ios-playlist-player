@@ -1087,7 +1087,7 @@ struct ImportLinkSheet: View {
                         .stroke(Theme.accentA.opacity(0.18), lineWidth: 1))
 
                     HStack(spacing: 10) {
-                        Image(systemName: "vk.logo")
+                        Image(systemName: "person.2.fill")
                             .font(.title3)
                             .foregroundStyle(.white)
                             .frame(width: 40, height: 40)
@@ -1110,7 +1110,6 @@ struct ImportLinkSheet: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
-                            .onChange(of: link) { _, _ in }
                         if isYandexLink && !isYandexConnected {
                             Label("Для этой ссылки нужен вход в Яндекс", systemImage: "info.circle")
                                 .font(.caption).foregroundStyle(.orange)
