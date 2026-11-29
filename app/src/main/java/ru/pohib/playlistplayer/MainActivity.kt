@@ -1881,7 +1881,10 @@ private fun ColumnScope.PlaylistDetailScreen(
                                 TextButton(onClick = { onReorderTrack(track, 1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↓", color = Color.LightGray) }
                             }
                         }
-                        if (!selectionMode && track.source in setOf(ru.pohib.playlistplayer.data.TrackSource.VK, ru.pohib.playlistplayer.data.TrackSource.YANDEX)) {
+                        if (!selectionMode &&
+                            track.source in setOf(TrackSource.VK, TrackSource.YANDEX) &&
+                            (track.offlineDownload || track.localUri.isNullOrBlank())
+                        ) {
                             IconButton(
                                 onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track) }
                             ) {
