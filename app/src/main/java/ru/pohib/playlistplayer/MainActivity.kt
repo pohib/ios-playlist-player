@@ -30,6 +30,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +51,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -984,6 +988,8 @@ private fun PlaylistPlayerApp(
     val favoriteList by favoriteTracks.collectAsState(initial = emptyList())
     val favoriteKeys = remember(favoriteList) { favoriteList.map { it.favoriteKey }.toSet() }
     var showMainMenu by remember { mutableStateOf(false) }
+    var showAddMenu by remember { mutableStateOf(false) }
+    var editingPlaylists by remember { mutableStateOf(false) }
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = AccentColor,
@@ -1056,6 +1062,26 @@ private fun PlaylistPlayerApp(
                             Text("VK · Яндекс Музыка · Apple Music", color = Color(0xFFC9C6DA), style = MaterialTheme.typography.bodySmall)
                         }
                     }
+                    if (selected == 0 && selectedPlaylistId == null) {
+                        IconButton(onClick = { editingPlaylists = !editingPlaylists }) {
+                            Icon(Icons.Default.Edit, if (editingPlaylists) "Готово" else "Редактировать плейлисты",
+                                tint = if (editingPlaylists) AccentColor else Color.White)
+                        }
+                        Box {
+                            IconButton(onClick = { showAddMenu = true }) { Icon(Icons.Default.Add, "Добавить", tint = AccentColor) }
+                            DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
+                                DropdownMenuItem(text = { Text("Создать плейлист") }, onClick = {
+                                    onCreatePlaylist("Новый плейлист"); showAddMenu = false
+                                })
+                                DropdownMenuItem(text = { Text("Добавить аудиофайлы") }, onClick = {
+                                    onPickAudio(); showAddMenu = false
+                                })
+                                DropdownMenuItem(text = { Text("Импортировать папку") }, onClick = {
+                                    onPickFolder(); showAddMenu = false
+                                })
+                            }
+                        }
+                    }
                     Box {
                         IconButton(onClick = { showMainMenu = true }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.White) }
                         DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
@@ -1078,7 +1104,7 @@ private fun PlaylistPlayerApp(
                 }
                 if (selected == 0) {
                     if (selectedPlaylistId == null) {
-                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist)
+                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists)
                     } else {
                         PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
@@ -1171,7 +1197,8 @@ private fun ColumnScope.LibraryScreen(
     onRenamePlaylist: (String, String) -> Unit,
     onPinPlaylist: (String, Boolean) -> Unit,
     onMovePlaylist: (String, Int) -> Unit,
-    onDeletePlaylist: (String) -> Unit
+    onDeletePlaylist: (String) -> Unit,
+    editingPlaylists: Boolean
 ) {
     var createDialog by remember { mutableStateOf(false) }
     var newPlaylistTitle by remember { mutableStateOf("") }
@@ -1299,25 +1326,60 @@ private fun ColumnScope.LibraryScreen(
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             items(playlists, key = { it.id }) { playlist ->
+                var dragDistance by remember(playlist.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                val dragModifier = if (editingPlaylists) Modifier.pointerInput(playlist.id, editingPlaylists) {
+                    detectDragGesturesAfterLongPress(
+                        onDragStart = { dragDistance = 0f },
+                        onDragEnd = { dragDistance = 0f },
+                        onDragCancel = { dragDistance = 0f },
+                        onDrag = { change, amount ->
+                            change.consume()
+                            dragDistance += amount.y
+                            if (dragDistance >= 72f) {
+                                onMovePlaylist(playlist.id, 1)
+                                dragDistance = 0f
+                            } else if (dragDistance <= -72f) {
+                                onMovePlaylist(playlist.id, -1)
+                                dragDistance = 0f
+                            }
+                        }
+                    )
+                } else Modifier
                 Card(
                     modifier = Modifier.fillMaxWidth()
+                        .then(dragModifier)
                         .clip(RoundedCornerShape(18.dp))
                         .background(Brush.linearGradient(listOf(Color(0xEE302B50), Color(0xDD1B1A32), AccentColor.copy(alpha = 0.10f))))
-                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                        .clickable { onOpenPlaylist(playlist.id) },
+                        .border(1.dp, if (editingPlaylists) AccentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                        .clickable(enabled = !editingPlaylists) { onOpenPlaylist(playlist.id) },
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.LibraryMusic, null, tint = AccentColor)
                         Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-                        if (playlist.isPinned) Text("📌", modifier = Modifier.padding(end = 4.dp))
-                        IconButton(onClick = {
-                            actionPlaylist = playlist
-                            renameTitle = playlist.title
-                            renameDialog = false
-                            deleteDialog = false
-                        }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray) }
+                        if (editingPlaylists) {
+                            if (playlist.id != LibraryIds.FAVORITES) {
+                                TextButton(onClick = { onPinPlaylist(playlist.id, !playlist.isPinned) }) {
+                                    Text(if (playlist.isPinned) "📌" else "Закрепить", color = if (playlist.isPinned) AccentColor else Color.LightGray)
+                                }
+                                IconButton(onClick = {
+                                    actionPlaylist = playlist
+                                    deleteDialog = true
+                                }) { Icon(Icons.Default.DeleteOutline, "Удалить", tint = Color(0xFFFF8297)) }
+                            } else {
+                                Text("Избранное", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text("☰", color = AccentColor, modifier = Modifier.padding(start = 4.dp))
+                        } else {
+                            if (playlist.isPinned) Text("📌", modifier = Modifier.padding(end = 4.dp))
+                            IconButton(onClick = {
+                                actionPlaylist = playlist
+                                renameTitle = playlist.title
+                                renameDialog = false
+                                deleteDialog = false
+                            }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray) }
+                        }
                     }
                 }
             }
