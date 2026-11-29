@@ -1419,7 +1419,7 @@ private fun ColumnScope.LibraryScreen(
         IosSearchField(
             value = searchQuery,
             onValueChange = { searchQuery = it },
-            placeholder = "Поиск плейлистов",
+            placeholder = "Треки и плейлисты",
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
         )
     }
