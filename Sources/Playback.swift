@@ -207,53 +207,64 @@ private final class StreamSpectrumTapContext {
     }
 }
 
-private enum StreamSpectrumTap {
-    private static func context(for tap: MTAudioProcessingTap) -> StreamSpectrumTapContext {
-        Unmanaged<StreamSpectrumTapContext>
-            .fromOpaque(MTAudioProcessingTapGetStorage(tap))
-            .takeUnretainedValue()
-    }
+private func streamTapContext(for tap: MTAudioProcessingTap) -> StreamSpectrumTapContext {
+    Unmanaged<StreamSpectrumTapContext>
+        .fromOpaque(MTAudioProcessingTapGetStorage(tap))
+        .takeUnretainedValue()
+}
 
+private let streamTapInitCallback: MTAudioProcessingTapInitCallback = { _, clientInfo, storageOut in
+    storageOut.pointee = clientInfo
+}
+
+private let streamTapFinalizeCallback: MTAudioProcessingTapFinalizeCallback = { tap in
+    Unmanaged<StreamSpectrumTapContext>
+        .fromOpaque(MTAudioProcessingTapGetStorage(tap))
+        .release()
+}
+
+private let streamTapPrepareCallback: MTAudioProcessingTapPrepareCallback = { tap, _, processingFormat in
+    streamTapContext(for: tap).prepare(processingFormat)
+}
+
+private let streamTapUnprepareCallback: MTAudioProcessingTapUnprepareCallback = { tap in
+    streamTapContext(for: tap).unprepare()
+}
+
+private let streamTapProcessCallback: MTAudioProcessingTapProcessCallback = {
+    tap, requestedFrames, _, bufferList, framesOut, flagsOut in
+    let status = MTAudioProcessingTapGetSourceAudio(
+        tap, requestedFrames, bufferList, flagsOut, nil, framesOut
+    )
+    guard status == noErr else { return }
+    streamTapContext(for: tap).consume(bufferList, frameCount: framesOut.pointee)
+}
+
+private enum StreamSpectrumTap {
     static func make(spectrum: SpectrumModel) -> MTAudioProcessingTap? {
         let retainedContext = Unmanaged.passRetained(StreamSpectrumTapContext(spectrum: spectrum))
         var callbacks = MTAudioProcessingTapCallbacks(
             version: kMTAudioProcessingTapCallbacksVersion_0,
             clientInfo: retainedContext.toOpaque(),
-            init: { _, clientInfo, storageOut in
-                storageOut.pointee = clientInfo
-            },
-            finalize: { tap in
-                Unmanaged<StreamSpectrumTapContext>
-                    .fromOpaque(MTAudioProcessingTapGetStorage(tap))
-                    .release()
-            },
-            prepare: { tap, _, processingFormat in
-                context(for: tap).prepare(processingFormat)
-            },
-            unprepare: { tap in
-                context(for: tap).unprepare()
-            },
-            process: { tap, requestedFrames, _, bufferList, framesOut, flagsOut in
-                let status = MTAudioProcessingTapGetSourceAudio(
-                    tap, requestedFrames, bufferList, flagsOut, nil, framesOut
-                )
-                guard status == noErr else { return }
-                context(for: tap).consume(bufferList, frameCount: framesOut.pointee)
-            }
+            init: streamTapInitCallback,
+            finalize: streamTapFinalizeCallback,
+            prepare: streamTapPrepareCallback,
+            unprepare: streamTapUnprepareCallback,
+            process: streamTapProcessCallback
         )
 
-        var unmanagedTap: MTAudioProcessingTap?
+        var tap: MTAudioProcessingTap?
         let status = MTAudioProcessingTapCreate(
             kCFAllocatorDefault,
             &callbacks,
             kMTAudioProcessingTapCreationFlag_PostEffects,
-            &unmanagedTap
+            &tap
         )
-        guard status == noErr, let unmanagedTap else {
+        guard status == noErr, let tap else {
             retainedContext.release()
             return nil
         }
-        return unmanagedTap
+        return tap
     }
 }
 
