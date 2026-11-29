@@ -11,7 +11,7 @@ enum Theme {
         LinearGradient(colors: [accentA, accentB], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    
+    /// Стабильный градиент по строке: заглушки обложек выглядят по-разному, но всегда одинаково для одного трека
     static func gradient(for seed: String) -> LinearGradient {
         var h: UInt64 = 1469598103934665603
         for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
@@ -93,7 +93,7 @@ struct SoftButtonStyle: ButtonStyle {
     }
 }
 
-
+/// Мягкое «вдавливание» карточек плейлистов при нажатии
 struct CardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -103,7 +103,7 @@ struct CardPressStyle: ButtonStyle {
 }
 
 extension View {
-    
+    /// Матовая «стеклянная» панель с тонкой рамкой
     func glassCard(corner: CGFloat = 22) -> some View {
         background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -111,7 +111,7 @@ extension View {
     }
 }
 
-
+// MARK: - Обложки
 
 enum LocalImageCache {
     private static let cache = NSCache<NSString, UIImage>()
@@ -166,7 +166,7 @@ struct TrackCover: View {
     }
 }
 
-
+/// Квадратная обложка плейлиста: мозаика 2×2 из обложек треков
 struct PlaylistCover: View {
     let playlist: Playlist
 
@@ -207,7 +207,7 @@ struct PlaylistCover: View {
 }
 
 
-
+/// Поле ввода в общей стеклянной стилистике приложения.
 struct GlassTextFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
