@@ -445,13 +445,6 @@ struct PlaylistsView: View {
                 NavigationLink(value: playlist.id) {
                     PlaylistCard(playlist: playlist)
                         .opacity(draggingPlaylistID == playlist.id ? 0.58 : 1)
-                        .overlay {
-                            if draggingPlaylistID == playlist.id {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .stroke(Theme.accentGradient, lineWidth: 2)
-                                    .shadow(color: Theme.accentA.opacity(0.35), radius: 10)
-                            }
-                        }
                 }
                 .buttonStyle(CardPressStyle())
                 .onDrag {
@@ -2742,9 +2735,15 @@ struct TrackRow: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            TrackCover(track: track, size: 48)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+            Group {
+                if isCurrent && isPlaying {
+                    AnimatedTrackCover(track: track, size: 48)
+                } else {
+                    TrackCover(track: track, size: 48)
+                }
+            }
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
             VStack(alignment: .leading, spacing: 4) {
                 if isCurrent && isPlaying {
                     AnimatedTrackGradientText(
