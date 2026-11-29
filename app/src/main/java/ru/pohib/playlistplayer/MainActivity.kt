@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OpenInFull
@@ -362,7 +363,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack = { track, title, artist -> lifecycleScope.launch { dao.upsertTracks(listOf(track.copy(title = title.trim(), artist = artist.trim()))) } })
                     }
                 } else {
                     SettingsPlaceholder()
@@ -543,8 +544,28 @@ private fun ColumnScope.PlaylistDetailScreen(
     importMessage: String?,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     onDeleteTrack: (String) -> Unit,
-    onToggleFavorite: (TrackEntity) -> Unit
+    onToggleFavorite: (TrackEntity) -> Unit,
+    onEditTrack: (TrackEntity, String, String) -> Unit
 ) {
+    var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    var editedTitle by remember { mutableStateOf("") }
+    var editedArtist by remember { mutableStateOf("") }
+    editingTrack?.let { track ->
+        AlertDialog(
+            onDismissRequest = { editingTrack = null },
+            title = { Text("Изменить информацию о треке") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = editedTitle, onValueChange = { editedTitle = it }, label = { Text("Название") }, singleLine = true)
+                    OutlinedTextField(value = editedArtist, onValueChange = { editedArtist = it }, label = { Text("Исполнитель") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onEditTrack(track, editedTitle, editedArtist); editingTrack = null }, enabled = editedTitle.isNotBlank() && editedArtist.isNotBlank()) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { editingTrack = null }) { Text("Отмена") } }
+        )
+    }
     Column(Modifier.weight(1f)) {
         Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("${tracks.size} треков", color = Color.LightGray, modifier = Modifier.padding(bottom = 10.dp))
@@ -565,6 +586,9 @@ private fun ColumnScope.PlaylistDetailScreen(
                         IconButton(onClick = { onToggleFavorite(track) }) {
                             Icon(if (track.favoriteKey in favoriteKeys) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 null, tint = if (track.favoriteKey in favoriteKeys) Pink else Color.LightGray)
+                        }
+                        IconButton(onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist }) {
+                            Icon(Icons.Default.Edit, "Изменить", tint = Color.LightGray)
                         }
                         IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }) {
                             Icon(Icons.Default.PlayArrow, null, tint = Pink)
