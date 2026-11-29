@@ -1,11 +1,11 @@
 import Foundation
 
-
+// MARK: - Разбор ссылок
 
 enum VKURL {
     typealias Ref = (owner: String, id: String, key: String?)
 
-    
+    /// Достаёт ссылку из произвольного текста («Послушай: vk.ru/...»), добавляет https://, если схемы нет
     private static func normalize(_ raw: String) -> String {
         let parts = raw.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         var text = parts.first(where: { $0.lowercased().contains("vk.") })
@@ -34,27 +34,27 @@ enum VKURL {
                 return String(decoded[rr])
             }
             guard let owner = group(1), let id = group(2) else { continue }
-            
+            // ключ доступа бывает в пути или в параметре ?access_hash= / ?key=
             let queryKey = comps.queryItems?.first { ["access_hash", "access_key", "key"].contains($0.name) }?.value
             return (owner, id, group(3) ?? queryKey)
         }
         return nil
     }
 
-    
-    
+    /// VK share links may use music/playlist/OWNER_ID_PLAYLIST_ID_ACCESS_KEY.
+    /// Keep support for older playlist and audio-entity URL forms as well.
     static func parsePlaylist(_ raw: String) -> Ref? {
-        match(["music/playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
-               "audio(-\d+)_(\d+)_([A-Fa-f0-9]{16,})"#,
-               "playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
-               "audio_playlist(-?\d+)_(\d+)(?:[/_]([A-Za-z0-9]+))?"#], in: raw)
+        match([#"music/playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
+               #"audio(-\d+)_(\d+)_([A-Fa-f0-9]{16,})"#,
+               #"playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
+               #"audio_playlist(-?\d+)_(\d+)(?:[/_]([A-Za-z0-9]+))?"#], in: raw)
     }
 
-    
-    
+    /// Обычная «Скопировать ссылку» возвращает audio_playlistOWNER_ID_PLAYLIST_ID без ключа.
+    /// Такой URL нельзя надёжно импортировать анонимно — просим пользователя создать ссылку через «Поделиться через…».
     static func isUnsupportedPlaylistLink(_ raw: String) -> Bool {
-        
-        
+        // Evaluated while typing/pasting: keep this path lightweight and avoid
+        // URLComponents/NSRegularExpression work on every SwiftUI update.
         let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard value.count <= 4096,
               let schemeRange = value.range(of: "://") else { return false }
@@ -80,16 +80,16 @@ enum VKURL {
     }
 
     static func parseTrack(_ raw: String) -> Ref? {
-        match(["track/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
-               "audio(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#], in: raw)
+        match([#"track/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
+               #"audio(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#], in: raw)
     }
 
-    
+    /// Единая форма ссылки — по ней находятся дубликаты и идёт обновление
     static func canonicalPlaylist(_ r: Ref) -> String {
         "https://vk.ru/audio_playlist\(r.owner)_\(r.id)" + (r.key.map { "/\($0)" } ?? "")
     }
 
-    
+    /// Короткие ссылки vk.cc раскрываются по редиректу
     static func expandShort(_ raw: String) async -> String {
         guard let url = URL(string: normalize(raw)), let host = url.host?.lowercased(),
               host == "vk.cc" || host == "vk.link" else { return raw }
@@ -100,7 +100,7 @@ enum VKURL {
     }
 }
 
-
+// MARK: - Клиент анонимного API VK (тот же механизм, что в веб-проекте)
 
 final class VKClient {
     static let shared = VKClient()
@@ -126,7 +126,7 @@ final class VKClient {
         session = URLSession(configuration: config)
     }
 
-    
+    // MARK: Низкий уровень
 
     private static func encode(_ form: [String: String]) -> String {
         var allowed = CharacterSet.alphanumerics
@@ -154,19 +154,19 @@ final class VKClient {
     private func ensureToken() async throws -> String {
         if let t = token, Date().timeIntervalSince1970 < tokenExpiresAt - 60 { return t }
         do {
-            
+            // 1. Чистая анонимная веб-сессия (cookies сохраняются в session)
             var boot = URLRequest(url: URL(string: "https://vk.ru/")!)
             boot.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
             boot.setValue("text/html", forHTTPHeaderField: "Accept")
             _ = try? await session.data(for: boot)
 
-            
+            // 2. Контекст модалок аудио
             var modals = URLComponents(string: "https://vk.ru/al_index.php")!
             modals.queryItems = [URLQueryItem(name: "act", value: "modals")]
             _ = try? await send(modals.url!, form: ["act": "modals", "al": "1", "module": "audio"],
                                 extraHeaders: ["Referer": referer, "X-Requested-With": "XMLHttpRequest"])
 
-            
+            // 3. Анонимный токен
             var form = [
                 "client_secret": webClientParameter,
                 "client_id": clientID,
@@ -221,7 +221,7 @@ final class VKClient {
         return obj
     }
 
-    
+    // MARK: Публичные методы
 
     func fetchPlaylist(url: String) async throws -> (title: String, tracks: [Track]) {
         guard let p = VKURL.parsePlaylist(url) else {
@@ -229,8 +229,8 @@ final class VKClient {
         }
         referer = url.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        
-        
+        // Сначала запрашиваем сам плейлист: getPlaylistById может вернуть его аудио
+        // даже для публичной ссылки без access_key.
         var titleData = ["owner_id": p.owner, "playlist_id": p.id, "extended": "1"]
         if let k = p.key { titleData["access_key"] = k }
         let titlePayload = try? await call("audio.getPlaylistById", titleData)
@@ -244,8 +244,8 @@ final class VKClient {
         var tracks: [Track] = []
         let directItems = Self.items(titlePayload ?? [:])
         if !directItems.isEmpty {
-            
-            
+            // В некоторых ответах VK аудио уже содержат access_key — сохраняем его
+            // в vkAudioId, чтобы последующее воспроизведение не потеряло доступ.
             tracks = directItems.compactMap { item in
                 guard let owner = Self.int(item["owner_id"]),
                       let id = Self.int(item["id"]) else { return nil }
@@ -257,8 +257,8 @@ final class VKClient {
             }
         }
 
-        
-        
+        // Если VK не включил композиции в getPlaylistById, используем отдельный
+        // источник идентификаторов. Этот путь также поддерживает ссылки с ключом.
         if tracks.isEmpty {
             let entity = "\(p.owner)_\(p.id)" + (resolvedAccessKey.map { "_\($0)" } ?? "")
             let idsPayload = try await call("audio.getIdsBySource", [
@@ -295,7 +295,7 @@ final class VKClient {
                 throw AppError(message: "VK не вернул метаданные аудиозаписей.")
             }
 
-            
+            // getById может вернуть записи не в порядке запроса — восстанавливаем порядок VK.
             var position: [String: Int] = [:]
             for (index, id) in audioIds.enumerated() {
                 let key = id.split(separator: "_").prefix(2).joined(separator: "_")
@@ -331,9 +331,9 @@ final class VKClient {
         return track
     }
 
-    
+    /// Свежая ссылка на аудиопоток (ссылки VK быстро протухают — запрашивать перед каждым воспроизведением).
     func streamInfo(audioId: String) async throws -> (url: URL, format: String) {
-        guard audioId.range(of: "^-?\d+_\d+(?:_[A-Za-z0-9]+)?$"#, options: .regularExpression) != nil else {
+        guard audioId.range(of: #"^-?\d+_\d+(?:_[A-Za-z0-9]+)?$"#, options: .regularExpression) != nil else {
             throw AppError(message: "Некорректный идентификатор аудиозаписи VK.")
         }
         let payload = try await call("audio.getById", ["audios": audioId])
@@ -355,7 +355,7 @@ final class VKClient {
         throw AppError(message: "VK не предоставил аудиопоток для этой композиции.")
     }
 
-    
+    // MARK: Разбор ответов
 
     private static func int(_ v: Any?) -> Int? {
         if let i = v as? Int { return i }
@@ -399,7 +399,7 @@ final class VKClient {
             if let arr = value as? [Any] { arr.forEach { collect($0, image: image) }; return }
             guard let dict = value as? [String: Any] else { return }
             for key in coverKeys {
-                
+                // "url"/"src" вне контекста картинки — это может быть ссылка на аудио
                 if !image && (key == "url" || key == "src") { continue }
                 if let v = dict[key] { collect(v, image: true) }
             }
