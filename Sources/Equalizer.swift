@@ -2,7 +2,7 @@ import AVFoundation
 import SwiftUI
 import Accelerate
 
-// MARK: - Модель эквалайзера (5 полос)
+
 
 final class EqualizerModel: ObservableObject {
     static let shared = EqualizerModel()
@@ -84,7 +84,7 @@ final class EqualizerModel: ObservableObject {
             unit.bands[i].bandwidth = Self.bandwidth(forQ: qValues[i])
             unit.bands[i].gain = gains[i]
         }
-        // Предусиление вниз, чтобы подъём полос не давал клиппинг
+        
         unit.globalGain = -max(0, gains.max() ?? 0) * 0.7
     }
 
@@ -169,7 +169,7 @@ final class EqualizerModel: ObservableObject {
     }
 }
 
-// MARK: - Спектр
+
 
 final class SpectrumModel: ObservableObject {
     static let shared = SpectrumModel()
@@ -180,8 +180,8 @@ final class SpectrumModel: ObservableObject {
     @Published var history: [[Float]] = []
     private let historyLimit = 72
 
-    /// Вызывать только с главного потока. Каждый массив — один FFT-кадр:
-    /// X = время, Y = логарифмические частотные полосы.
+    
+    
     func push(_ new: [Float]) {
         guard new.count == Self.barCount else { return }
         bars = new
@@ -206,8 +206,8 @@ final class SpectrumModel: ObservableObject {
     }
 }
 
-/// FFT на 2048 отсчётов, логарифмические полосы 30 Гц — 16 кГц, автонормировка по пику.
-/// Используется только из потока аудио-тапа.
+
+
 final class SpectrumAnalyzer {
     private static let n = 2048
     private let log2n: vDSP_Length = 11
@@ -267,7 +267,7 @@ final class SpectrumAnalyzer {
             var peak: Float = 0
             for i in i0...i1 { peak = max(peak, mags[i]) }
             let center = sqrtf(f0 * f1)
-            // наклон +3 дБ/окт, чтобы высокие частоты не выглядели пустыми
+            
             dbs[b] = 10 * log10f(max(peak, 1e-12)) + 3 * log2f(center / 1000)
         }
         let frameMax = dbs.max() ?? -120
@@ -276,7 +276,7 @@ final class SpectrumAnalyzer {
     }
 }
 
-// MARK: - Виджеты
+
 
 struct SpectrogramView: View {
     @EnvironmentObject var spectrum: SpectrumModel
@@ -319,7 +319,7 @@ struct SpectrogramView: View {
                 let frames = spectrum.history
 
                 if !frames.isEmpty {
-                    // Real mode: columns are successive FFT frames (time), rows are frequency bins.
+                    
                     let columns = min(frames.count, 72)
                     let cellWidth = size.width / CGFloat(columns)
                     for column in 0..<columns {
@@ -337,8 +337,8 @@ struct SpectrogramView: View {
                     let marker = CGRect(x: max(0, size.width - 1.5), y: 0, width: 1.5, height: size.height)
                     context.fill(Path(marker), with: .color(Color.white.opacity(0.42)))
                 } else {
-                    // Fallback mode for AVPlayer/HLS and other sources without PCM tap data.
-                    // This is intentionally synthetic and is never presented as measured audio.
+                    
+                    
                     let columns = 48
                     let cellWidth = size.width / CGFloat(columns)
                     let phase = timeline.date.timeIntervalSinceReferenceDate
@@ -378,7 +378,7 @@ struct EqualizerView: View {
     @State private var showSave = false
     @State private var presetName = ""
 
-    // Геометрия графика
+    
     private let insetX: CGFloat = 18
     private let top: CGFloat = 34
     private let bottom: CGFloat = 32
@@ -435,7 +435,7 @@ struct EqualizerView: View {
         }
     }
 
-    // MARK: Шапка
+    
 
     private var header: some View {
         HStack(spacing: 12) {
@@ -453,7 +453,7 @@ struct EqualizerView: View {
         }
     }
 
-    // MARK: График
+    
 
     private func x(for frequency: Double, width: CGFloat) -> CGFloat {
         let t = (log10(frequency) - log10(fLow)) / (log10(fHigh) - log10(fLow))
@@ -469,7 +469,7 @@ struct EqualizerView: View {
         let t = (yPos - top) / (height - top - bottom)
         var g = Float(0.5 - t) * 2 * EqualizerModel.maxGain
         g = (g * 2).rounded() / 2
-        return abs(g) < 0.5 ? 0 : g           // «примагничивание» к нулю
+        return abs(g) < 0.5 ? 0 : g           
     }
 
     private var graphCard: some View {
@@ -513,7 +513,7 @@ struct EqualizerView: View {
         let plotHeight = size.height - top - bottom
         let accent = Gradient(colors: [Theme.accentA, Theme.accentB])
 
-        // Горизонтальная сетка по дБ
+        
         for g in [-12, -6, 0, 6, 12] {
             let yy = y(for: Float(g), height: size.height)
             var line = Path()
@@ -525,7 +525,7 @@ struct EqualizerView: View {
                      at: CGPoint(x: 5, y: yy), anchor: .leading)
         }
 
-        // Вертикальные направляющие полос
+        
         for i in 0..<5 {
             let xx = x(for: Double(eq.frequencies[i]), width: size.width)
             var line = Path()
@@ -535,7 +535,7 @@ struct EqualizerView: View {
                        style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
         }
 
-        // Спектр: градиентные столбики + пики
+        
         let n = max(spectrum.bars.count, 1)
         let gap: CGFloat = 2
         let span = size.width - insetX * 2
@@ -555,8 +555,8 @@ struct EqualizerView: View {
             }
         }
 
-        // Частотная характеристика: ширина каждой полосы зависит от Q.
-        // Низкий Q даёт широкую полосу, высокий — узкий и выраженный пик.
+        
+        
         func response(_ frequency: Double, only band: Int? = nil) -> Float {
             let logF = log2(frequency)
             var total: Float = 0
@@ -600,7 +600,7 @@ struct EqualizerView: View {
         ctx.fill(fill, with: .linearGradient(Gradient(colors: [Theme.accentA.opacity(0.30), Theme.accentB.opacity(0.02)]),
                                              startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: plotBottom)))
 
-        // Подсветка вклада выбранной полосы помогает сразу увидеть влияние Q.
+        
         ctx.stroke(selectedCurve, with: .color(Theme.accentB.opacity(0.9)),
                    style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 4]))
         ctx.drawLayer { layer in
@@ -611,13 +611,13 @@ struct EqualizerView: View {
                                                 endPoint: CGPoint(x: size.width, y: 0)),
                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
 
-        // Частотные маркеры остаются привязаны к центрам полос, а не к вершинам общей кривой.
+        
         let pts: [CGPoint] = (0..<5).map { i in
             CGPoint(x: x(for: Double(eq.frequencies[i]), width: size.width),
                     y: y(for: response(Double(eq.frequencies[i])), height: size.height))
         }
 
-        // Точки, подписи частот
+        
         for i in 0..<5 {
             let p = pts[i]
             let isSel = selected == i
@@ -638,7 +638,7 @@ struct EqualizerView: View {
                      at: CGPoint(x: p.x, y: size.height - 12))
         }
 
-        // Подсказка у выбранной точки
+        
         let sp = pts[selected]
         let g = eq.gains[selected]
         let tip = (g > 0 ? "+" : "") + String(format: "%.1f дБ · Q %.2f", g, eq.qValues[selected])
@@ -651,7 +651,7 @@ struct EqualizerView: View {
                  at: CGPoint(x: tipX + tipW / 2, y: tipY + tipH / 2))
     }
 
-    // MARK: Выбор полосы и точная подстройка
+    
 
     private var bandSelector: some View {
         HStack(spacing: 8) {
@@ -739,7 +739,7 @@ struct EqualizerView: View {
         }
     }
 
-    // MARK: Пресеты
+    
 
     private var presetsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
