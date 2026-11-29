@@ -10,7 +10,7 @@ The reference README and Swift sources describe these capabilities. Each item mu
 - [ ] Public VK playlist import, VK track links, playlist refresh/order reconciliation, optional removal of missing tracks.
 - [ ] Yandex public playlist import, account playlist import, OAuth Device Flow, track links and account state.
 - [x] Local audio import using Storage Access Framework; folder-tree import preserving folder-to-playlist structure and metadata/artwork.
-- [x] Basic playlist management: create, rename and delete; track delete and favorite toggles. [ ] Track metadata editing, sorting, drag reorder, duplicate, multi-select, copy/move, search.
+- [x] Playlist management: create, rename, delete; track delete/favorites; metadata editing; search and sorting; persistent manual reorder; multi-select, duplicate, copy and move.
 - [ ] Media playback for local/VK/Yandex sources, background playback, notification and lock-screen controls, audio focus, headset controls. Local-file playback and Media3 session connection are implemented; service sources and device-level validation remain.
 - [x] Queue listing, direct selection, item removal, previous/next, shuffle, repeat-all, seek, play-next and manual queue reorder. [ ] Volume and 0.75×–2× speed.
 - [x] Mini-player and full-screen player with live progress/seek. [ ] Sleep timer including end-of-track mode.
