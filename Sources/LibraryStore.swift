@@ -485,17 +485,13 @@ final class LibraryStore: ObservableObject {
 
     @discardableResult
     func importAppleMusicLibrarySongs() async throws -> UUID {
+        if let existing = playlists.first(where: { $0.appleMusicID == Self.appleMusicLibrarySongsID }) {
+            _ = try await syncPlaylist(id: existing.id)
+            return existing.id
+        }
         let tracks = try await AppleMusicClient.shared.fetchLibrarySongs()
         guard !tracks.isEmpty else {
             throw AppError(message: "В медиатеке Apple Music не найдено песен для импорта.")
-        }
-        if let existing = playlists.first(where: { $0.appleMusicID == Self.appleMusicLibrarySongsID }) {
-            mutate(existing.id) {
-                $0.title = "Медиатека Apple Music"
-                $0.tracks = tracks
-                $0.lastSyncedAt = Date()
-            }
-            return existing.id
         }
         let playlist = Playlist(
             title: "Медиатека Apple Music",
