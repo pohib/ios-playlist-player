@@ -3312,12 +3312,13 @@ struct FullPlayerView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
+                    Image(systemName: "speedometer")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.white)
                         .frame(width: 44, height: 40)
                         .background(Color.white.opacity(0.12), in: Capsule())
                 }
+                .accessibilityLabel("Скорость воспроизведения")
             }
 
             if let remaining = clock.sleepRemaining {
