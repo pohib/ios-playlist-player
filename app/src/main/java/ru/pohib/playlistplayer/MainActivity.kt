@@ -1714,15 +1714,15 @@ private fun SettingsScreen(
 private fun OperationStatus(message: String?, modifier: Modifier = Modifier) {
     if (message.isNullOrBlank()) return
     val normalized = message.lowercase()
-    val isWarning = listOf("предупреждение", "часть треков пропущена", "ошибок:").any(normalized::contains)
+    val isWarning = listOf("предупреждение", "часть треков пропущена", "ошибок:").any { normalized.contains(it) }
     val isError = !isWarning && listOf(
         "не удалось", "ошибка", "отклон", "не предоставил", "не найден",
         "недоступ", "не разрешил", "превышает", "отсутствует коррект"
-    ).any(normalized::contains)
+    ).any { normalized.contains(it) }
     val isRunning = listOf(
         "импортирую", "загружаю", "подготовка", "скачивается", "обновляю",
         "ожидание подтверждения", "запрашиваю код", "плеер ещё подключается"
-    ).any(normalized::contains)
+    ).any { normalized.contains(it) }
     val tint = when {
         isError -> Color(0xFFFF7F91)
         isWarning -> Color(0xFFFFC078)
