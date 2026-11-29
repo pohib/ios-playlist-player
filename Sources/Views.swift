@@ -2237,7 +2237,10 @@ struct FullPlayerView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Следующий трек")
                 }
-                .padding(.horizontal, 14)
+                // FullPlayerView has 20 pt horizontal padding. Cancel it here so
+                // the controls span the screen instead of the centered cover width.
+                .padding(.horizontal, -20)
+                .padding(.horizontal, 4)
                 .shadow(color: .black.opacity(0.16), radius: 7)
             }
             .contentShape(Rectangle())
