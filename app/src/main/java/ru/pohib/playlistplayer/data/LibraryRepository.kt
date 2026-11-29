@@ -1,0 +1,129 @@
+package ru.pohib.playlistplayer.data
+
+import android.content.Context
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+
+data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<String>)
+
+class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
+    private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
+
+    suspend fun importAudio(uris: List<Uri>): ImportResult = withContext(Dispatchers.IO) {
+        val playlist = dao.findSinglesBucket() ?: PlaylistEntity(
+            id = UUID.randomUUID().toString(),
+            title = "Отдельные треки",
+            isSinglesBucket = true,
+            sortOrder = 0
+        ).also { dao.upsertPlaylist(it) }
+
+        val imported = mutableListOf<TrackEntity>()
+        val failures = mutableListOf<String>()
+        uris.forEachIndexed { index, uri ->
+            runCatching { copyTrack(uri, playlist.id, index) }
+                .onSuccess { imported += it }
+                .onFailure { failures += "${displayName(uri)}: ${it.localizedMessage ?: "ошибка чтения"}" }
+        }
+        dao.upsertTracks(imported)
+        ImportResult(if (imported.isEmpty()) 0 else 1, imported.size, failures.take(5))
+    }
+
+    suspend fun importFolder(treeUri: Uri): ImportResult = withContext(Dispatchers.IO) {
+        val root = DocumentFile.fromTreeUri(context, treeUri)
+            ?: return@withContext ImportResult(0, 0, listOf("Не удалось открыть выбранную папку"))
+        val groups = linkedMapOf<String, MutableList<Uri>>()
+        collectAudio(root, root.name ?: "Музыка", groups)
+        val failures = mutableListOf<String>()
+        var playlistCount = 0
+        var trackCount = 0
+        groups.forEach { (folderName, uris) ->
+            val playlist = PlaylistEntity(
+                id = UUID.randomUUID().toString(),
+                title = folderName,
+                sortOrder = Int.MAX_VALUE - groups.size + playlistCount
+            )
+            dao.upsertPlaylist(playlist)
+            val tracks = uris.mapIndexedNotNull { index, uri ->
+                runCatching { copyTrack(uri, playlist.id, index) }
+                    .onSuccess { trackCount++ }
+                    .onFailure { failures += "${displayName(uri)}: ${it.localizedMessage ?: "ошибка чтения"}" }
+                    .getOrNull()
+            }
+            dao.upsertTracks(tracks)
+            if (tracks.isNotEmpty()) playlistCount++ else dao.deletePlaylist(playlist.id)
+        }
+        ImportResult(playlistCount, trackCount, failures.take(5))
+    }
+
+    private fun collectAudio(
+        directory: DocumentFile,
+        rootName: String,
+        groups: MutableMap<String, MutableList<Uri>>
+    ) {
+        directory.listFiles().forEach { child ->
+            if (child.isDirectory) {
+                collectAudio(child, child.name ?: rootName, groups)
+            } else if (child.isFile && child.name?.substringAfterLast('.', "")?.lowercase() in audioExtensions) {
+                groups.getOrPut(directory.name ?: rootName) { mutableListOf() }.add(child.uri)
+            }
+        }
+    }
+
+    private fun copyTrack(uri: Uri, playlistId: String, order: Int): TrackEntity {
+        val folder = File(context.filesDir, "audio/$playlistId").apply { mkdirs() }
+        val id = UUID.randomUUID().toString()
+        val name = "$id.${displayName(uri).substringAfterLast('.', "audio")}"
+        val destination = File(folder, name)
+        context.contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "Не удалось открыть файл" }.use { source ->
+                destination.outputStream().use(source::copyTo)
+            }
+        }
+
+        val retriever = MediaMetadataRetriever()
+        val title: String
+        val artist: String
+        val duration: Long
+        var coverPath: String? = null
+        try {
+            retriever.setDataSource(context, Uri.fromFile(destination))
+            title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                ?: displayName(uri).substringBeforeLast('.')
+            artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                ?: "Неизвестный исполнитель"
+            duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            retriever.embeddedPicture?.let { bytes ->
+                val cover = File(folder, "$id.cover")
+                cover.writeBytes(bytes)
+                coverPath = cover.absolutePath
+            }
+        } finally {
+            retriever.release()
+        }
+        return TrackEntity(
+            id = id,
+            playlistId = playlistId,
+            source = TrackSource.LOCAL,
+            artist = artist,
+            title = title,
+            durationMs = duration,
+            localUri = Uri.fromFile(destination).toString(),
+            localFilename = name,
+            coverPath = coverPath,
+            sortOrder = order
+        )
+    }
+
+    private fun displayName(uri: Uri): String {
+        val projection = arrayOf(android.provider.OpenableColumns.DISPLAY_NAME)
+        context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) return cursor.getString(0) ?: "audio"
+        }
+        return uri.lastPathSegment ?: "audio"
+    }
+}
