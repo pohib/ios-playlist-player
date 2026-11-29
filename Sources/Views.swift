@@ -1597,7 +1597,9 @@ struct AppSettingsView: View {
     @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
     @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
     @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
-    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
+    @AppStorage("app.spectrum.mini.enabled") private var miniSpectrumEnabled = false
+    @AppStorage("app.spectrum.playlist.enabled") private var playlistSpectrumEnabled = false
+    @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
     @State private var showSleepTimer = false
     @State private var isSigningIn = false
     @State private var status: String?
@@ -1699,11 +1701,7 @@ struct AppSettingsView: View {
                     Toggle(isOn: $coverAnimationEnabled) {
                         Label("Анимация обложки", systemImage: "waveform")
                     }
-                    Toggle(isOn: $spectrumEnabled) {
-                        Label("Фон-спектр", systemImage: "slider.horizontal.3")
-                    }
-                    Text("Отключение убирает анимированный спектр из списка треков и плееров, снижая нагрузку на устройство.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                    
                     Toggle(isOn: $keepScreenAwake) {
                         Label("Не выключать экран при воспроизведении", systemImage: "sun.max")
                     }
@@ -1711,11 +1709,28 @@ struct AppSettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
+                    Toggle(isOn: $miniSpectrumEnabled) {
+                        Label("Спектр в мини-плеере", systemImage: "waveform")
+                    }
+                    Toggle(isOn: $playlistSpectrumEnabled) {
+                        Label("Спектр в списке треков", systemImage: "music.note.list")
+                    }
+                    Toggle(isOn: $fullSpectrumEnabled) {
+                        Label("Спектр в полном плеере", systemImage: "slider.horizontal.3")
+                    }
+                    Text("Выбирай, где показывать анимированный спектр. Чтобы отключить его везде, выключи все три пункта. По умолчанию он включён только в полном плеере.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: {
+                    Text("Спектр-анализатор")
+                }
+                Section {
                     Button("Сбросить настройки приложения", role: .destructive) {
                         hapticsEnabled = true
                         keepScreenAwake = false
                         coverAnimationEnabled = true
-                        spectrumEnabled = true
+                        miniSpectrumEnabled = false
+                        playlistSpectrumEnabled = false
+                        fullSpectrumEnabled = true
                         player.playbackRate = 1
                     }
                 }
@@ -1854,7 +1869,7 @@ struct TrackRow: View {
     let track: Track
     let isCurrent: Bool
     let isPlaying: Bool
-    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
+    @AppStorage("app.spectrum.playlist.enabled") private var spectrumEnabled = false
 
     private var offlineAvailable: Bool {
         track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex)
@@ -2014,7 +2029,7 @@ private struct SpectrumAnalyzerBackground: View {
 struct MiniPlayer: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var clock: PlaybackClock
-    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
+    @AppStorage("app.spectrum.mini.enabled") private var spectrumEnabled = false
     let onTap: () -> Void
 
     var body: some View {
@@ -2104,7 +2119,7 @@ struct MiniPlayer: View {
 
 struct FullPlayerView: View {
     @EnvironmentObject var player: PlayerManager
-    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
+    @AppStorage("app.spectrum.full.enabled") private var spectrumEnabled = true
     @EnvironmentObject var clock: PlaybackClock
     @EnvironmentObject var library: LibraryStore
     @State private var scrubbing = false
