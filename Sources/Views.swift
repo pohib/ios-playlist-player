@@ -23,7 +23,7 @@ struct Notice: Identifiable {
     }
 }
 
-
+/// Ненавязчивое подтверждение действий в стилистике приложения.
 struct NoticeToast: View {
     let notice: Notice
     let onDismiss: () -> Void
@@ -99,7 +99,7 @@ private enum MainLocalImportKind {
     case folders
 }
 
-
+/// Отступ снизу под плавающий мини-плеер: последний трек списка прокручивается выше плеера
 struct MiniPlayerInset: ViewModifier {
     @EnvironmentObject var player: PlayerManager
 
@@ -114,7 +114,7 @@ extension View {
     func miniPlayerInset() -> some View { modifier(MiniPlayerInset()) }
 }
 
-
+// MARK: - Корень
 
 struct RootView: View {
     @EnvironmentObject var player: PlayerManager
@@ -169,7 +169,7 @@ struct BusyCard: View {
     }
 }
 
-
+// MARK: - Список плейлистов
 
 struct PlaylistsView: View {
     @EnvironmentObject var library: LibraryStore
@@ -572,7 +572,7 @@ struct PlaylistCard: View {
     }
 }
 
-
+// MARK: - Название и обложка плейлиста
 
 struct PlaylistEditSheet: View {
     let playlistID: UUID
@@ -645,7 +645,7 @@ struct PlaylistEditSheet: View {
     }
 }
 
-
+// MARK: - Выбор плейлиста (перенос и копирование)
 
 struct PlaylistPickerSheet: View {
     let excluding: UUID
@@ -733,7 +733,7 @@ struct PlaylistPickerSheet: View {
     }
 }
 
-
+// MARK: - Плейлист
 
 private enum ImporterKind {
     case files, matchFolder
@@ -918,7 +918,7 @@ struct PlaylistDetailView: View {
         }
     }
 
-    
+    // MARK: действия с плейлистом
 
     private func editToolsMenu(_ playlist: Playlist) -> some View {
         Menu {
@@ -979,7 +979,7 @@ struct PlaylistDetailView: View {
             .joined(separator: "\n")
     }
 
-    
+    // MARK: строки
 
     @ViewBuilder
     private func row(_ track: Track, playlist: Playlist) -> some View {
@@ -1068,7 +1068,7 @@ struct PlaylistDetailView: View {
         }
     }
 
-    
+    // MARK: шапка и панель редактирования
 
     private func header(_ playlist: Playlist) -> some View {
         let missing = playlist.tracks.count - playlist.playable.count
@@ -1227,7 +1227,7 @@ struct PlaylistDetailView: View {
         .accessibilityLabel(label)
     }
 
-    
+    // MARK: действия
 
     private func openImporter(_ kind: ImporterKind) {
         importerKind = kind
@@ -1278,7 +1278,7 @@ struct PlaylistDetailView: View {
     }
 }
 
-
+// MARK: - Правка трека и привязка звука
 
 struct TrackEditSheet: View {
     let playlistID: UUID
@@ -1410,7 +1410,7 @@ struct TrackLinkSheet: View {
 
 
 
-
+// MARK: - Дружелюбный импорт по ссылке
 
 struct ImportLinkSheet: View {
     let onImport: (String) -> Void
@@ -1594,7 +1594,7 @@ struct ImportLinkSheet: View {
     }
 }
 
-
+// MARK: - Выбор плейлистов из аккаунта Яндекс
 
 struct YandexAccountPlaylistsSheet: View {
     @EnvironmentObject private var library: LibraryStore
@@ -1839,7 +1839,7 @@ struct YandexAccountPlaylistsSheet: View {
     }
 }
 
-
+// MARK: - Плейлисты личной медиатеки Apple Music
 
 struct AppleMusicAccountPlaylistsSheet: View {
     @EnvironmentObject private var library: LibraryStore
@@ -2015,7 +2015,7 @@ struct AppleMusicAccountPlaylistsSheet: View {
     }
 }
 
-
+// MARK: - Доступ к Яндекс Музыке
 
 struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
@@ -2221,7 +2221,7 @@ struct AppSettingsView: View {
     }
 }
 
-
+// MARK: - Загрузки
 
 struct DownloadPanel: View {
     let playlist: Playlist
@@ -2437,7 +2437,7 @@ private struct AnimatedTrackGradientText: View {
     }
 }
 
-
+// MARK: - Строка трека
 
 struct TrackRow: View {
     let track: Track
@@ -2568,7 +2568,7 @@ struct TrackRow: View {
     }
 }
 
-
+/// Полноширинный EQ-анализатор: реальные FFT-полосы, а при отсутствии PCM — декоративная анимация.
 private struct SpectrumAnalyzerBackground: View {
     let isActive: Bool
 
@@ -2588,7 +2588,7 @@ private struct SpectrumAnalyzerBackground: View {
                 let gap: CGFloat = 2.0
                 let barWidth = max(1, (size.width - CGFloat(count - 1) * gap) / CGFloat(count))
                 let phase = timeline.date.timeIntervalSinceReferenceDate
-                
+                // Read the shared model only on scheduled canvas redraws, not on every FFT publish.
                 let spectrum = SpectrumModel.shared
                 let bars = spectrum.bars
                 let hasRealFrames = !spectrum.history.isEmpty
@@ -2618,7 +2618,7 @@ private struct SpectrumAnalyzerBackground: View {
     }
 }
 
-
+// MARK: - Плееры
 
 struct MiniPlayer: View {
     @EnvironmentObject var player: PlayerManager
@@ -2818,8 +2818,8 @@ struct FullPlayerView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Следующий трек")
                 }
-                
-                
+                // FullPlayerView has 20 pt horizontal padding. Cancel it here so
+                // the controls span the screen instead of the centered cover width.
                 .padding(.horizontal, -20)
                 .padding(.horizontal, 4)
                 .shadow(color: .black.opacity(0.16), radius: 7)
@@ -3002,7 +3002,7 @@ struct FullPlayerView: View {
     }
 }
 
-
+// MARK: - Таймер сна
 
 struct SleepTimerSheet: View {
     @EnvironmentObject var player: PlayerManager
@@ -3056,7 +3056,7 @@ struct SleepTimerSheet: View {
     }
 }
 
-
+// MARK: - Очередь
 
 struct QueueView: View {
     @EnvironmentObject var player: PlayerManager
@@ -3112,7 +3112,7 @@ struct QueueView: View {
     }
 }
 
-
+// MARK: - Мастер привязки звука: трек за треком
 
 struct LinkWizardSheet: View {
     let playlistID: UUID
