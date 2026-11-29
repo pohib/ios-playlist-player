@@ -545,14 +545,14 @@ struct PlaylistDetailView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if isEditing {
+                    editToolsMenu(playlist)
                     Button("Готово") { isEditing = false; selection = [] }.fontWeight(.semibold)
                 } else {
-                    if isBusy {
-                        ProgressView()
-                    } else if playlist.sourceURL != nil {
-                        Button { sync() } label: { Image(systemName: "arrow.triangle.2.circlepath") }
+                    if isBusy { ProgressView() }
+                    Button { isEditing = true; selection = []; filter = "" } label: {
+                        Image(systemName: "pencil")
                     }
-                    menu(playlist)
+                    .accessibilityLabel("Редактировать плейлист")
                 }
             }
         }
@@ -610,11 +610,10 @@ struct PlaylistDetailView: View {
         }
     }
 
-    // MARK: меню
+    // MARK: инструменты режима редактирования
 
-    private func menu(_ playlist: Playlist) -> some View {
+    private func editToolsMenu(_ playlist: Playlist) -> some View {
         Menu {
-            Button("Изменить список", systemImage: "checklist") { isEditing = true }
             Button("Название и обложка", systemImage: "photo") { showEditSheet = true }
             Menu("Сортировка", systemImage: "arrow.up.arrow.down") {
                 Button("По названию") { library.sortTracks(in: playlistID, by: .title) }
@@ -623,24 +622,31 @@ struct PlaylistDetailView: View {
                 Button("В обратном порядке") { library.sortTracks(in: playlistID, by: .reverse) }
             }
             Divider()
-            if !playlist.downloadableTracks.isEmpty {
-                Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
-                    downloads.start(playlistID: playlistID, library: library)
-                }
-                if playlist.downloadedCount > 0 {
-                    Button("Удалить загрузки", systemImage: "trash", role: .destructive) {
-                        library.removeDownloads(in: playlistID)
-                    }
-                }
-            }
             Button("Добавить трек по ссылке", systemImage: "link") {
                 trackLink = ""
                 showTrackAlert = true
             }
             Button("Добавить локальные файлы", systemImage: "doc.badge.plus") { openImporter(.files) }
+            Button("Сопоставить треки с папкой", systemImage: "folder.badge.questionmark") { openImporter(.matchFolder) }
+            Button("Подобрать звук из библиотеки", systemImage: "wand.and.stars") { autoMatch() }
+            if !playlist.downloadableTracks.isEmpty {
+                Divider()
+                Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
+                    downloads.start(playlistID: playlistID, library: library)
+                }
+                if playlist.downloadedCount > 0 {
+                    Button("Удалить офлайн-загрузки", systemImage: "trash", role: .destructive") {
+                        library.removeDownloads(in: playlistID)
+                    }
+                }
+            }
             if playlist.sourceURL != nil {
+                Divider()
+                Button("Обновить из источника", systemImage: "arrow.triangle.2.circlepath") { sync() }
+                    .disabled(isBusy)
                 Button("Привести порядок к исходному", systemImage: "list.number") { sync(matchOrder: true) }
-                Toggle("Удалять пропавшие в источнике при обновлении", isOn: Binding(
+                    .disabled(isBusy)
+                Toggle("Удалять пропавшие при обновлении", isOn: Binding(
                     get: { playlist.removeMissingOnSync ?? false },
                     set: { library.setRemoveMissing($0, id: playlistID) }))
             }
@@ -655,6 +661,7 @@ struct PlaylistDetailView: View {
         } label: {
             Image(systemName: "ellipsis.circle")
         }
+        .accessibilityLabel("Инструменты редактирования")
     }
 
     private func exportText(_ p: Playlist) -> String {
@@ -735,27 +742,35 @@ struct PlaylistDetailView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            HStack(spacing: 12) {
-                Button {
-                    player.shuffle = false
-                    player.play(playlist.playable, startAt: 0)
-                } label: {
-                    Label("Играть", systemImage: "play.fill")
-                }
-                .buttonStyle(GradientButtonStyle())
+            if isEditing {
+                Label("Режим редактирования", systemImage: "pencil")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.accentA)
+                Text("Выбирай треки нажатием, перетаскивай их за маркер слева. Действия со списком находятся в меню ⋯.")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            } else {
+                HStack(spacing: 12) {
+                    Button {
+                        player.shuffle = false
+                        player.play(playlist.playable, startAt: 0)
+                    } label: {
+                        Label("Играть", systemImage: "play.fill")
+                    }
+                    .buttonStyle(GradientButtonStyle())
 
-                Button {
-                    let list = playlist.playable
-                    player.shuffle = true
-                    player.play(list, startAt: Int.random(in: 0..<max(list.count, 1)))
-                } label: {
-                    Image(systemName: "shuffle")
+                    Button {
+                        let list = playlist.playable
+                        player.shuffle = true
+                        player.play(list, startAt: Int.random(in: 0..<max(list.count, 1)))
+                    } label: {
+                        Image(systemName: "shuffle")
+                    }
+                    .buttonStyle(SoftButtonStyle())
                 }
-                .buttonStyle(SoftButtonStyle())
+                .disabled(playlist.playable.isEmpty)
             }
-            .disabled(playlist.playable.isEmpty)
 
-            if missing > 0 {
+            if missing > 0 && !isEditing {
                 VStack(spacing: 10) {
                     Label("Без звука: \(missing)", systemImage: "speaker.slash")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
@@ -767,13 +782,13 @@ struct PlaylistDetailView: View {
                     }
                     Button { showWizard = true } label: { Label("Привязать по ссылкам VK", systemImage: "link") }
                         .buttonStyle(SoftButtonStyle())
-                    Text("Для прямого воспроизведения и офлайн-загрузки треков Яндекс Музыки подключи OAuth-токен в настройках приложения. Альтернатива — привязать звук VK или локальный файл.")
+                    Text("Для полного доступа войди через Яндекс ID в настройках приложения. Альтернатива — привязать звук VK или локальный файл.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(14)
                 .glassCard(corner: 18)
             }
-            DownloadPanel(playlist: playlist)
+            if !isEditing { DownloadPanel(playlist: playlist) }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -786,6 +801,11 @@ struct PlaylistDetailView: View {
             }
             Text("\(selection.count) выбрано").font(.footnote).foregroundStyle(.secondary)
             Spacer()
+            if selection.count == 1, let id = selection.first,
+               let track = playlist.tracks.first(where: { $0.id == id }) {
+                Button { editTrack = track } label: { Image(systemName: "pencil.line") }
+                    .accessibilityLabel("Изменить выбранный трек")
+            }
             Button { pickerMode = .move } label: { Image(systemName: "folder") }
                 .disabled(selection.isEmpty)
             Button { pickerMode = .copy } label: { Image(systemName: "doc.on.doc") }
