@@ -246,7 +246,7 @@ struct AnimatedTrackCover: View {
                 .frame(width: size, height: size)
         }
         .frame(width: size, height: size)
-        .accessibilityLabel("Обложка\\(isAnimating ? ", анимация включена" : "")")
+        .accessibilityLabel("Обложка\(isAnimating ? ", анимация включена" : "")")
     }
 }
 
