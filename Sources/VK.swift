@@ -41,10 +41,11 @@ enum VKURL {
         return nil
     }
 
-    /// Поделиться через… в приложении VK создаёт ссылку audio-OWNER_ID_AUDIO_ID_ACCESS_KEY.
-    /// Для импорта плейлиста этот формат проверяем раньше обычной ссылки на отдельный трек.
+    /// VK share links may use music/playlist/OWNER_ID_PLAYLIST_ID_ACCESS_KEY.
+    /// Keep support for older playlist and audio-entity URL forms as well.
     static func parsePlaylist(_ raw: String) -> Ref? {
-        match([#"audio(-\d+)_(\d+)_([A-Fa-f0-9]{16,})"#,
+        match([#"music/playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
+               #"audio(-\d+)_(\d+)_([A-Fa-f0-9]{16,})"#,
                #"playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
                #"audio_playlist(-?\d+)_(\d+)(?:[/_]([A-Za-z0-9]+))?"#], in: raw)
     }
