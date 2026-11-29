@@ -68,7 +68,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         directory.listFiles().forEach { child ->
             if (child.isDirectory) {
                 collectAudio(child, child.name ?: rootName, groups)
-            } else if (child.isFile && child.name?.substringAfterLast('.', "")?.lowercase() in audioExtensions) {
+            } else if (child.isFile && child.name?.substringAfterLast('.', "")?.lowercase()?.let { it in audioExtensions } == true) {
                 groups.getOrPut(directory.name ?: rootName) { mutableListOf() }.add(child.uri)
             }
         }
@@ -81,7 +81,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val destination = File(folder, name)
         context.contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Не удалось открыть файл" }.use { source ->
-                destination.outputStream().use(source::copyTo)
+                destination.outputStream().use { output -> source.copyTo(output) }
             }
         }
 
