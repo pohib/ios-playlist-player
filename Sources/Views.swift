@@ -2038,7 +2038,7 @@ struct FullPlayerView: View {
                         let vertical = value.translation.height
                         guard abs(horizontal) > 65, abs(horizontal) > abs(vertical) * 1.25 else { return }
                         Theme.haptic(.soft)
-                        if horizontal < 0 { player.next() } else { player.previous() }
+                        if horizontal < 0 { player.next() } else { player.previousTrack() }
                     }
             )
             .accessibilityHint("Проведи влево или вправо, чтобы переключить трек")
