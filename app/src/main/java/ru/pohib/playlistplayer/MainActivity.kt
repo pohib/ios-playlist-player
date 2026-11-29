@@ -1069,7 +1069,13 @@ private fun PlaylistPlayerApp(
                                 tint = if (editingPlaylists) AccentColor else Color.White)
                         }
                         Box {
-                            IconButton(onClick = { showAddMenu = true }) { Icon(Icons.Default.Add, "Добавить", tint = AccentColor) }
+                            IconButton(
+                                onClick = { showAddMenu = true },
+                                modifier = Modifier.size(42.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.72f), Violet)))
+                            ) {
+                                Icon(Icons.Default.Add, "Импортировать и добавить музыку", tint = Color.White, modifier = Modifier.size(24.dp))
+                            }
                             DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
                                 DropdownMenuItem(text = { Text("Создать плейлист") }, onClick = {
                                     onCreatePlaylist("Новый плейлист"); showAddMenu = false
