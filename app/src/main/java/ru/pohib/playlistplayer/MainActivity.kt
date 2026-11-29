@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -80,6 +81,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import ru.pohib.playlistplayer.data.AppDatabase
 import ru.pohib.playlistplayer.data.LibraryRepository
+import ru.pohib.playlistplayer.data.LibraryIds
 import ru.pohib.playlistplayer.data.PlaylistEntity
 import ru.pohib.playlistplayer.data.TrackEntity
 import ru.pohib.playlistplayer.playback.PlaybackService
@@ -136,6 +138,7 @@ class MainActivity : ComponentActivity() {
             PlaylistPlayerApp(
                 playlists = dao.observePlaylists(),
                 tracks = dao.observeTracks(selectedPlaylistId.orEmpty()),
+                favoriteTracks = dao.observeTracks(LibraryIds.FAVORITES),
                 selectedPlaylistId = selectedPlaylistId,
                 importMessage = importMessage,
                 nowPlaying = nowPlaying,
@@ -162,6 +165,7 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
+                onToggleFavorite = { track -> lifecycleScope.launch { repository.toggleFavorite(track) } },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
@@ -253,6 +257,7 @@ class MainActivity : ComponentActivity() {
 private fun PlaylistPlayerApp(
     playlists: Flow<List<PlaylistEntity>>,
     tracks: Flow<List<TrackEntity>>,
+    favoriteTracks: Flow<List<TrackEntity>>,
     selectedPlaylistId: String?,
     importMessage: String?,
     nowPlaying: String,
@@ -278,6 +283,8 @@ private fun PlaylistPlayerApp(
     var selected by remember { mutableIntStateOf(0) }
     val library by playlists.collectAsState(initial = emptyList())
     val trackList by tracks.collectAsState(initial = emptyList())
+    val favoriteList by favoriteTracks.collectAsState(initial = emptyList())
+    val favoriteKeys = remember(favoriteList) { favoriteList.map { it.favoriteKey }.toSet() }
     MaterialTheme {
         Scaffold(
             containerColor = Night,
@@ -303,7 +310,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, importMessage, onPlayTrack, onDeleteTrack)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite)
                     }
                 } else {
                     SettingsPlaceholder()
@@ -440,11 +447,11 @@ private fun ColumnScope.LibraryScreen(
                         TextButton(onClick = {
                             renameTitle = playlist.title
                             renameDialog = true
-                        }) { Text("Переименовать") }
+                        }, enabled = playlist.id != LibraryIds.FAVORITES) { Text("Переименовать") }
                     },
                     dismissButton = {
                         Row {
-                            TextButton(onClick = { deleteDialog = true }) { Text("Удалить", color = Pink) }
+                            TextButton(onClick = { deleteDialog = true }, enabled = playlist.id != LibraryIds.FAVORITES) { Text("Удалить", color = Pink) }
                             TextButton(onClick = { actionPlaylist = null }) { Text("Закрыть") }
                         }
                     }
@@ -458,9 +465,11 @@ private fun ColumnScope.LibraryScreen(
 private fun ColumnScope.PlaylistDetailScreen(
     title: String,
     tracks: List<TrackEntity>,
+    favoriteKeys: Set<String>,
     importMessage: String?,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
-    onDeleteTrack: (String) -> Unit
+    onDeleteTrack: (String) -> Unit,
+    onToggleFavorite: (TrackEntity) -> Unit
 ) {
     Column(Modifier.weight(1f)) {
         Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -478,6 +487,10 @@ private fun ColumnScope.PlaylistDetailScreen(
                         Column(Modifier.weight(1f)) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        }
+                        IconButton(onClick = { onToggleFavorite(track) }) {
+                            Icon(if (track.favoriteKey in favoriteKeys) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                null, tint = if (track.favoriteKey in favoriteKeys) Pink else Color.LightGray)
                         }
                         IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }) {
                             Icon(Icons.Default.PlayArrow, null, tint = Pink)
