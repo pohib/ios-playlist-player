@@ -237,7 +237,10 @@ struct PlaylistsView: View {
                         Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
                     }
                     Button("Плейлисты Apple Music", systemImage: "apple.logo") { showAppleMusicPlaylists = true }
-                    if SpotifyCredentials.isConnected { Button("Плейлисты аккаунта Spotify", systemImage: "music.note.list") { showSpotifyPlaylists = true } }
+                    Button("Плейлисты аккаунта Spotify", systemImage: "music.note.list") {
+                        showSpotifyPlaylists = true
+                    }
+                    .disabled(!SpotifyCredentials.isConnected)
                     Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") {
                         localImporterKind = .audio
                         showLocalImporter = true
