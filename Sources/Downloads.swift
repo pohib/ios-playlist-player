@@ -4,30 +4,30 @@ import AVFoundation
 enum FileDownloader {
     static func download(_ url: URL, to dest: URL) async throws {
         var req = URLRequest(url: url)
-        req.setValue(VKClient.userAgent, forHTTPHeaderField: "User-Agent")
-        req.setValue("https://vk.ru/", forHTTPHeaderField: "Referer")
+        req.setValue(VKClient.userAgent, forHTTPHeaderField: )
+        req.setValue(, forHTTPHeaderField: )
         let (tmp, response) = try await URLSession.shared.download(for: req)
         let fm = FileManager.default
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             try? fm.removeItem(at: tmp)
-            throw AppError(message: "Не удалось скачать трек (ошибка HTTP).")
+            throw AppError(message: )
         }
         try fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? fm.removeItem(at: dest)
         try fm.moveItem(at: tmp, to: dest)
     }
 
-    /// Сохраняет прямой аудиофайл или экспортирует доступный HLS-поток в локальный M4A.
-    /// Экспорт выполняется самим AVFoundation; защищённые/недоступные потоки не обходятся.
+    
+    
     static func downloadAudio(_ url: URL, to dest: URL) async throws {
-        if url.absoluteString.lowercased().contains(".m3u8") {
+        if url.absoluteString.lowercased().contains() {
             try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? FileManager.default.removeItem(at: dest)
             let asset = AVURLAsset(url: url, options: [
-                "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": "Yandex-Music-API"]
+                : [: ]
             ])
             guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
-                throw AppError(message: "iOS не может экспортировать этот поток для офлайн.")
+                throw AppError(message: )
             }
             exporter.outputURL = dest
             exporter.outputFileType = .m4a
@@ -37,9 +37,9 @@ enum FileDownloader {
                     switch exporter.status {
                     case .completed: continuation.resume()
                     case .failed, .cancelled:
-                        continuation.resume(throwing: exporter.error ?? AppError(message: "Не удалось сохранить аудиопоток."))
+                        continuation.resume(throwing: exporter.error ?? AppError(message: ))
                     default:
-                        continuation.resume(throwing: AppError(message: "Экспорт аудио завершился без результата."))
+                        continuation.resume(throwing: AppError(message: ))
                     }
                 }
             }
@@ -48,25 +48,25 @@ enum FileDownloader {
         }
         guard isReadableAudio(dest) else {
             try? FileManager.default.removeItem(at: dest)
-            throw AppError(message: "Источник не отдал совместимый аудиофайл: офлайн недоступно.")
+            throw AppError(message: )
         }
     }
 
-    /// Проверка, что файл действительно можно открыть как аудио.
+    
     static func isReadableAudio(_ url: URL) -> Bool {
         (try? AVAudioFile(forReading: url)) != nil
     }
 }
 
-/// Временный кэш: трек VK скачивается целиком в mp3 и играет через engine (нужно для эквалайзера и спектра).
+
 actor StreamCache {
     static let shared = StreamCache()
     private var inflight: [String: Task<URL, Error>] = [:]
     private let maxFiles = 30
 
     static func fileURL(for audioId: String) -> URL {
-        let key = audioId.split(separator: "_").prefix(2).joined(separator: "_")
-        return AudioPaths.cacheDirectory.appendingPathComponent("\(key).mp3")
+        let key = audioId.split(separator: ).prefix(2).joined(separator: )
+        return AudioPaths.cacheDirectory.appendingPathComponent(key)
     }
 
     func fetch(audioId: String, from url: URL) async throws -> URL {
@@ -79,7 +79,7 @@ actor StreamCache {
             try await FileDownloader.download(url, to: dest)
             guard FileDownloader.isReadableAudio(dest) else {
                 try? FileManager.default.removeItem(at: dest)
-                throw AppError(message: "Этот поток нельзя сохранить как файл.")
+                throw AppError(message: )
             }
             return dest
         }
@@ -104,14 +104,14 @@ actor StreamCache {
     }
 }
 
-/// Скачивание плейлиста для офлайн: Playlists/<uuid>/<uuid трека>.mp3
+
 @MainActor
 final class DownloadManager: ObservableObject {
     struct Job {
         var done = 0
         var failed = 0
         var total = 0
-        var current = ""
+        var current = 
     }
 
     @Published private(set) var jobs: [UUID: Job] = [:]
@@ -136,17 +136,17 @@ final class DownloadManager: ObservableObject {
                     let audioURL: URL
                     if let audioId = track.vkAudioId {
                         let info = try await VKClient.shared.streamInfo(audioId: audioId)
-                        guard info.format == "mp3" else {
-                            throw AppError(message: "VK отдаёт этот трек только потоком HLS: офлайн недоступно.")
+                        guard info.format ==  else {
+                            throw AppError(message: )
                         }
                         audioURL = info.url
                     } else if track.source == .yandex {
                         audioURL = try await YandexClient.shared.audioURL(for: track)
                     } else {
-                        throw AppError(message: "Для трека нет доступного источника аудио.")
+                        throw AppError(message: )
                     }
-                    let isHLS = audioURL.absoluteString.lowercased().contains(".m3u8")
-                    let name = "\(track.id.uuidString).\(isHLS && track.source == .yandex && track.vkAudioId == nil ? "m4a" : "mp3")"
+                    let isHLS = audioURL.absoluteString.lowercased().contains()
+                    let name = track.id.uuidStringisHLS && track.source == .yandex && track.vkAudioId == nil ?  : 
                     let dest = AudioPaths.ensureDirectory(for: id).appendingPathComponent(name)
                     try await FileDownloader.downloadAudio(audioURL, to: dest)
                     library?.markDownloaded(trackID: track.id, in: id, filename: name)
@@ -170,9 +170,9 @@ final class DownloadManager: ObservableObject {
         jobs[id] = nil
         tasks[id] = nil
         guard let job else { return }
-        var text = "Скачано \(job.done) из \(job.total)"
-        if job.failed > 0 { text += " · не удалось: \(job.failed)" }
-        if let lastError, job.failed > 0 { text += "\n\(lastError)" }
+        var text = job.donejob.total
+        if job.failed > 0 { text += job.failed }
+        if let lastError, job.failed > 0 { text += lastError }
         results[id] = text
     }
 }
