@@ -802,7 +802,7 @@ final class LibraryStore: ObservableObject {
     /// Сопоставляет треки без звука с твоими аудиофайлами из выбранных папок (по тегам или имени файла)
     func matchFolder(_ roots: [URL], to id: UUID) async -> (matched: Int, total: Int) {
         guard let target = playlist(id: id) else { return (0, 0) }
-        let missing = target.tracks.filter { !$0.isPlayable }
+        let missing = target.tracks.filter { !$0.isPlayable && $0.source != .appleMusic }
         guard !missing.isEmpty else { return (0, 0) }
 
         var scoped: [URL] = []
