@@ -98,6 +98,20 @@ final class AppleMusicClient {
         }
     }
 
+    func fetchLibrarySongs() async throws -> [Track] {
+        try await requestAuthorization()
+        var request = MusicLibraryRequest<MusicKit.Song>()
+        request.limit = 100
+        var page = try await request.response().items
+        var songs = Array(page)
+        while page.hasNextBatch {
+            guard let next = try await page.nextBatch() else { break }
+            page = next
+            songs.append(contentsOf: page)
+        }
+        return songs.map(makeTrack)
+    }
+
     func fetchPlaylist(url rawURL: String) async throws -> AppleMusicImportedPlaylist {
         guard case .playlist(let id) = AppleMusicURL.parse(rawURL) else {
             throw AppError(message: "Не удалось распознать ссылку на плейлист Apple Music.")
