@@ -654,7 +654,6 @@ struct PlaylistDetailView: View {
                 row(track, playlist: playlist)
             }
             .onMove(perform: moveAction)
-            .onDelete(perform: deleteAction)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
@@ -886,6 +885,16 @@ struct PlaylistDetailView: View {
                 .fill(isCurrent ? Theme.accentA.opacity(0.16) : Color.white.opacity(0.045))
                 .padding(.vertical, 2).padding(.horizontal, 6))
         .listRowSeparator(.hidden)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if !isEditing {
+                Button(role: .destructive) {
+                    library.deleteTracks(ids: [track.id], in: playlistID)
+                    notice = Notice(title: "Готово", text: "«\\(track.title)» удалён из плейлиста.")
+                } label: {
+                    Label("Удалить", systemImage: "trash")
+                }
+            }
+        }
     }
 
     private func tap(_ track: Track, _ playlist: Playlist) {
@@ -1574,6 +1583,9 @@ struct YandexAccountPlaylistsSheet: View {
 
 struct YandexSettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var player: PlayerManager
+    @State private var showEQ = false
+    @State private var showSleepTimer = false
     @State private var isSigningIn = false
     @State private var status: String?
     @State private var userCode: String?
@@ -1644,7 +1656,24 @@ struct YandexSettingsView: View {
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Section {
+                Section("Воспроизведение") {
+                    Picker("Скорость по умолчанию", selection: $player.playbackRate) {
+                        ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
+                            Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
+                        }
+                    }
+                    Button {
+                        showEQ = true
+                    } label: {
+                        Label("Эквалайзер", systemImage: "slider.vertical.3")
+                    }
+                    Button {
+                        showSleepTimer = true
+                    } label: {
+                        Label("Таймер сна", systemImage: "moon.zzz")
+                    }
+                }
+                Section("О Яндекс Музыке") {
                     Text("Полное воспроизведение и офлайн-загрузка зависят от возможностей аккаунта и доступности треков в Яндекс Музыке.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -1658,6 +1687,8 @@ struct YandexSettingsView: View {
                 }
             }
         }
+        .sheet(isPresented: $showEQ) { EqualizerView() }
+        .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
         .preferredColorScheme(.dark)
     }
 }
@@ -1907,6 +1938,7 @@ struct FullPlayerView: View {
     @State private var scrubValue = 0.0
     @State private var showQueue = false
     @State private var showEQ = false
+    @State private var showSleepTimer = false
 
     private func rateLabel(_ r: Float) -> String {
         r == 1 ? "Обычная (1×)" : String(format: "%g×", r)
@@ -2044,20 +2076,12 @@ struct FullPlayerView: View {
                     .buttonStyle(SoftButtonStyle())
                 Button { showQueue = true } label: { Label("Очередь", systemImage: "list.bullet") }
                     .buttonStyle(SoftButtonStyle())
+                Button { showSleepTimer = true } label: { Label("Таймер", systemImage: "moon.zzz") }
+                    .buttonStyle(SoftButtonStyle())
                 Menu {
                     Picker("Скорость", selection: $player.playbackRate) {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
                             Text(rateLabel(r)).tag(r)
-                        }
-                    }
-                    Menu("Таймер сна", systemImage: "moon.zzz") {
-                        Button("15 минут") { player.setSleepTimer(minutes: 15) }
-                        Button("30 минут") { player.setSleepTimer(minutes: 30) }
-                        Button("45 минут") { player.setSleepTimer(minutes: 45) }
-                        Button("60 минут") { player.setSleepTimer(minutes: 60) }
-                        Button("После этого трека") { player.sleepAfterCurrentTrack() }
-                        if clock.sleepRemaining != nil || player.sleepAfterTrack {
-                            Button("Выключить таймер", role: .destructive) { player.setSleepTimer(minutes: nil) }
                         }
                     }
                 } label: {
@@ -2098,6 +2122,61 @@ struct FullPlayerView: View {
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showEQ) { EqualizerView() }
+        .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
+    }
+}
+
+// MARK: - Таймер сна
+
+struct SleepTimerSheet: View {
+    @EnvironmentObject var player: PlayerManager
+    @EnvironmentObject var clock: PlaybackClock
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Остановить воспроизведение") {
+                    ForEach([15, 30, 45, 60], id: \.self) { minutes in
+                        Button {
+                            player.setSleepTimer(minutes: minutes)
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text("\\(minutes) минут")
+                                Spacer()
+                                if clock.sleepRemaining != nil && abs((clock.sleepRemaining ?? 0) - Double(minutes * 60)) < 2 {
+                                    Image(systemName: "checkmark").foregroundStyle(Theme.accentA)
+                                }
+                            }
+                        }
+                    }
+                    Button("После этого трека") {
+                        player.sleepAfterCurrentTrack()
+                        dismiss()
+                    }
+                }
+                if clock.sleepRemaining != nil || player.sleepAfterTrack {
+                    Section {
+                        Button("Выключить таймер", role: .destructive) {
+                            player.setSleepTimer(minutes: nil)
+                            dismiss()
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background { AppBackground() }
+            .navigationTitle("Таймер сна")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -2106,6 +2185,7 @@ struct FullPlayerView: View {
 struct QueueView: View {
     @EnvironmentObject var player: PlayerManager
     @Environment(\.dismiss) private var dismiss
+    @State private var isEditing = false
 
     var body: some View {
         NavigationStack {
@@ -2117,17 +2197,28 @@ struct QueueView: View {
                         .onTapGesture { player.jump(to: index) }
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            if !isEditing {
+                                Button(role: .destructive) {
+                                    player.removeFromQueue(at: IndexSet(integer: index))
+                                } label: {
+                                    Label("Удалить", systemImage: "trash")
+                                }
+                            }
+                        }
                 }
                 .onMove { player.moveInQueue(from: $0, to: $1) }
-                .onDelete { player.removeFromQueue(at: $0) }
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
+            .environment(\.editMode, .constant(isEditing ? .active : .inactive))
             .background { AppBackground() }
             .navigationTitle("Очередь")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(isEditing ? "Готово" : "Изменить") { isEditing.toggle() }
+                }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
                         Button("Очистить очередь", systemImage: "trash", role: .destructive) {
