@@ -51,6 +51,15 @@ interface PlaylistDao {
     @Query("SELECT * FROM tracks WHERE appleMusicId = :appleMusicId LIMIT 1")
     suspend fun findTrackByAppleMusicId(appleMusicId: String): TrackEntity?
 
+    @Query("SELECT COUNT(*) FROM tracks WHERE localUri = :uri AND id != :trackId")
+    suspend fun countTracksUsingLocalUri(uri: String, trackId: String): Int
+
+    @Query("SELECT COUNT(*) FROM tracks WHERE localFilename = :filename AND id != :trackId")
+    suspend fun countTracksUsingLocalFilename(filename: String, trackId: String): Int
+
+    @Query("SELECT COUNT(*) FROM tracks WHERE coverPath = :path AND id != :trackId")
+    suspend fun countTracksUsingCoverPath(path: String, trackId: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlaylist(playlist: PlaylistEntity)
 
