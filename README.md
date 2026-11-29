@@ -80,6 +80,12 @@
 
 Для установки с бесплатным Apple ID потребуется периодически переподписывать приложение. Подробности и чек-лист ручного тестирования — в [TESTING.md](TESTING.md).
 
+## Android-версия
+
+Нативный Android-порт развивается отдельно в ветке [android-port](https://github.com/pohib/ios-playlist-player/tree/android-port). Он создаётся на Kotlin/Jetpack Compose с Room, Media3 и Storage Access Framework. Перенос выполняется поэтапно; список функций и фактический статус паритета ведётся в [ANDROID_PORT.md](ANDROID_PORT.md). До завершения этого списка Android-версию нельзя считать функционально эквивалентной iOS.
+
+Сборка Android выполняется GitHub Actions workflow **Build Android**. После успешной сборки APK доступен в артефактах workflow.
+
 ## Подключение Яндекс Музыки
 
 1. Открой вкладку **Настройки** в приложении.
