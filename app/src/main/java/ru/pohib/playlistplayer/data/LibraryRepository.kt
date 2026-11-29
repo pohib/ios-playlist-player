@@ -4,8 +4,11 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import java.io.File
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -14,6 +17,40 @@ import java.util.UUID
 data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<String>)
 
 class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
+
+    data class OfflineBatchResult(val downloaded: Int, val failures: List<String>)
+
+    suspend fun downloadPlaylistOffline(
+        playlistId: String,
+        onProgress: (Int, Int, String) -> Unit = { _, _, _ -> }
+    ): OfflineBatchResult = withContext(Dispatchers.IO) {
+        val pending = dao.getTracks(playlistId).filter {
+            it.source != TrackSource.LOCAL && !it.offlineDownload
+        }
+        var downloaded = 0
+        val failures = mutableListOf<String>()
+        pending.forEachIndexed { index, track ->
+            coroutineContext.ensureActive()
+            try {
+                downloadOffline(track)
+                downloaded++
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                failures += "${track.title}: ${error.message ?: "ошибка загрузки"}"
+            }
+            onProgress(index + 1, pending.size, track.title)
+        }
+        OfflineBatchResult(downloaded, failures)
+    }
+
+    suspend fun deletePlaylist(playlistId: String) = withContext(Dispatchers.IO) {
+        dao.getTracks(playlistId).filter { it.offlineDownload }.forEach { track ->
+            track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
+        }
+        dao.deleteTracks(playlistId)
+        dao.deletePlaylist(playlistId)
+    }
 
     suspend fun downloadOffline(track: TrackEntity, onProgress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
         require(track.source != TrackSource.LOCAL) { "Локальный трек уже доступен офлайн." }
