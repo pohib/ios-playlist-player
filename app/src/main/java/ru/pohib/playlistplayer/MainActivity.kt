@@ -57,6 +57,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -285,6 +286,11 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
+                onToggleRemoveMissing = { id, enabled ->
+                    lifecycleScope.launch {
+                        dao.getPlaylist(id)?.let { dao.upsertPlaylist(it.copy(removeMissingOnSync = enabled)) }
+                    }
+                },
                 onPlayTrack = { list, index -> playQueue(list, index) },
                 onTogglePlayback = { togglePlayback() },
                 onPrevious = { controller?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) } },
@@ -437,6 +443,7 @@ private fun PlaylistPlayerApp(
     onPickFolder: () -> Unit,
     onImportLink: (String) -> Unit,
     onRefreshPlaylist: (String) -> Unit,
+    onToggleRemoveMissing: (String, Boolean) -> Unit,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
@@ -480,7 +487,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
                 } else {
                     SettingsPlaceholder()
@@ -705,7 +712,9 @@ private fun ColumnScope.PlaylistDetailScreen(
     onReorderTrack: (TrackEntity, Int) -> Unit,
     onPlayNext: (TrackEntity) -> Unit,
     onRefreshPlaylist: (String) -> Unit,
-    sourceUrl: String?
+    sourceUrl: String?,
+    removeMissingOnSync: Boolean,
+    onToggleRemoveMissing: (String, Boolean) -> Unit
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -778,6 +787,16 @@ private fun ColumnScope.PlaylistDetailScreen(
                 TextButton(onClick = { onRefreshPlaylist(currentPlaylistId.orEmpty()) }) {
                     Text("Обновить", color = Pink)
                 }
+            }
+        }
+        if (!sourceUrl.isNullOrBlank()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Удалять пропавшие из источника треки", color = Color.LightGray,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = removeMissingOnSync,
+                    onCheckedChange = { onToggleRemoveMissing(currentPlaylistId.orEmpty(), it) }
+                )
             }
         }
         Spacer(Modifier.height(10.dp))
