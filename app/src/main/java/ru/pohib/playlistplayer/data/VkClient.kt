@@ -45,6 +45,14 @@ class VkClient {
     fun isPlaylistLink(raw: String) = parseReference(raw, playlist = true) != null
     fun isTrackLink(raw: String) = parseReference(raw, playlist = false) != null
 
+    /** Detects VK's ordinary playlist-copy URL, which omits the public access key. */
+    fun isPlaylistLinkWithoutAccessKey(raw: String): Boolean {
+        val candidate = Regex("(?i)(https?://)?(?:www\\.)?(?:vk\\.com|vk\\.ru)/[^\\s]+")
+            .find(raw.trim())?.value ?: return false
+        return Regex("audio_playlist-?\\d+_\\d+(?:[/_]|$)", RegexOption.IGNORE_CASE)
+            .containsMatchIn(candidate)
+    }
+
     fun importPlaylist(raw: String): VkPlaylistImport {
         val ref = parseReference(raw, playlist = true)
             ?: throw IllegalArgumentException("Вставь ссылку на публичный плейлист VK.")
@@ -260,6 +268,9 @@ class VkClient {
         if (host !in setOf("vk.com", "www.vk.com", "vk.ru", "www.vk.ru")) return null
         val pathAndQuery = uri.rawPath + (uri.rawQuery?.let { "?$it" } ?: "")
         val patterns = if (playlist) listOf(
+            // VK app's "Share via… → Copy" playlist link carries the access key
+            // in the audio-<owner>_<playlist>_<key> path.
+            Regex("audio(-?\\d+)_(\\d+)_([A-Za-z0-9]{16,})"),
             Regex("playlist/(-?\\d+)_(\\d+)(?:_([A-Za-z0-9]+))?"),
             Regex("audio_playlist(-?\\d+)_(\\d+)(?:[/_]([A-Za-z0-9]+))?")
         ) else listOf(
