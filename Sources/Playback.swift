@@ -298,7 +298,7 @@ final class StreamBackend: PlaybackBackend {
             forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             self?.onEnded?()
         }
-        statusObserver = item.observe(\\.status, options: [.new]) { [weak self] item, _ in
+        statusObserver = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let status = item.status
             let message = item.error?.localizedDescription ?? "ошибка воспроизведения"
             let seconds = item.duration.seconds
