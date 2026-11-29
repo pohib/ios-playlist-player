@@ -218,11 +218,21 @@ struct PlaylistsView: View {
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(isPresented: $showAudioImporter, allowedContentTypes: [.audio],
                       allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            Task {
-                let count = await library.importLocalTracks(urls)
-                notice = Notice(title: count > 0 ? "Готово" : "Не удалось импортировать",
-                                text: count > 0 ? "Добавлено отдельных треков: \(count)." : "Не удалось прочитать выбранные аудиофайлы.")
+            switch result {
+            case .success(let urls):
+                guard !urls.isEmpty else {
+                    notice = Notice(title: "Нет файлов", text: "Не выбрано ни одного аудиофайла.")
+                    return
+                }
+                Task {
+                    let count = await library.importLocalTracks(urls)
+                    notice = Notice(title: count > 0 ? "Готово" : "Не удалось импортировать",
+                                    text: count > 0
+                                        ? "Добавлено отдельных треков: \(count)."
+                                        : "Не удалось скопировать выбранные файлы. Проверь, что они доступны в приложении «Файлы», и попробуй ещё раз.")
+                }
+            case .failure(let error):
+                notice = Notice(title: "Ошибка выбора файлов", text: error.localizedDescription)
             }
         }
         .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder],
@@ -715,17 +725,23 @@ struct PlaylistDetailView: View {
         .fileImporter(isPresented: $showImporter,
                       allowedContentTypes: importerKind == .matchFolder ? [.folder] : [.audio],
                       allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            let kind = importerKind
-            Task {
-                if kind == .matchFolder {
-                    let r = await library.matchFolder(urls, to: playlistID)
-                    notice = Notice(title: "Сопоставление",
-                                    text: "Найдено файлов для треков: \(r.matched) из \(r.total)")
-                } else {
-                    let n = await library.addLocalFiles(urls, to: playlistID)
-                    notice = Notice(title: "Готово", text: "Добавлено файлов: \(n)")
+            switch result {
+            case .success(let urls):
+                let kind = importerKind
+                Task {
+                    if kind == .matchFolder {
+                        let r = await library.matchFolder(urls, to: playlistID)
+                        notice = Notice(title: "Сопоставление",
+                                        text: "Найдено файлов для треков: \(r.matched) из \(r.total)")
+                    } else {
+                        let n = await library.addLocalFiles(urls, to: playlistID)
+                        notice = Notice(title: n > 0 ? "Готово" : "Не удалось импортировать",
+                                        text: n > 0 ? "Добавлено файлов: \(n)"
+                                            : "Не удалось скопировать аудиофайлы. Проверь их доступность и повтори попытку.")
+                    }
                 }
+            case .failure(let error):
+                notice = Notice(title: "Ошибка выбора файлов", text: error.localizedDescription)
             }
         }
         .alert("Трек по ссылке", isPresented: $showTrackAlert) {
@@ -2467,6 +2483,7 @@ struct QueueView: View {
                     TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying)
                         .contentShape(Rectangle())
                         .onTapGesture { player.jump(to: index) }
+                        .listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
