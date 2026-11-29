@@ -24,7 +24,18 @@ enum Theme {
     }
 
     static func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+        guard AppPreferences.hapticsEnabled else { return }
         UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+}
+
+enum AppPreferences {
+    static var hapticsEnabled: Bool {
+        UserDefaults.standard.object(forKey: "app.haptics.enabled") as? Bool ?? true
+    }
+
+    static var coverAnimationEnabled: Bool {
+        UserDefaults.standard.object(forKey: "app.coverAnimation.enabled") as? Bool ?? true
     }
 }
 
