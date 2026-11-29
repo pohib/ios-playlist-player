@@ -12,7 +12,7 @@ The reference README and Swift sources describe these capabilities. Each item mu
 - [x] Local audio import using Storage Access Framework; folder-tree import preserving folder-to-playlist structure and metadata/artwork.
 - [x] Playlist management: create, rename, delete; track delete/favorites; metadata editing; search and sorting; persistent manual reorder; multi-select, duplicate, copy and move.
 - [ ] Media playback for local/VK/Yandex sources, background playback, notification and lock-screen controls, audio focus, headset controls. Local-file playback and Media3 session connection are implemented; service sources and device-level validation remain.
-- [x] Queue listing, direct selection, item removal, previous/next, shuffle, repeat-all, seek, play-next and manual queue reorder. [ ] Volume and 0.75×–2× speed.
+- [x] Queue listing, direct selection, item removal, previous/next, shuffle, repeat-all, seek, play-next and manual queue reorder. [x] Volume and playback speed presets (0.75×, 1×, 1.25×, 1.5×, 2×).
 - [x] Mini-player and full-screen player with live progress/seek. [ ] Sleep timer including end-of-track mode.
 - [ ] Offline downloads, per-playlist storage, download state and deletion.
 - [ ] Five-band equalizer and user presets.
@@ -32,9 +32,9 @@ The reference README and Swift sources describe these capabilities. Each item mu
 
 ## Current implementation status
 
-Implemented: Kotlin/Compose application shell; Room persistence for playlists and tracks; local audio file import and recursive folder import through the Storage Access Framework; metadata and embedded-cover extraction; playlist list/detail screens; playlist creation/rename/deletion; track deletion; favorites bucket with per-track toggles; local playlist playback through a connected Media3 MediaController/MediaSessionService; mini-player and full-screen player, live playback position and seeking, queue listing/selection/removal, previous/next navigation, shuffle and repeat-all controls, current-track metadata display, editing track title/artist, filtering playlist tracks by title or artist, sorting tracks by added order/title/artist/duration, multi-select copy/move and duplicate within/across playlists, persistent manual track reordering, play-next insertion and queue reordering.
+Implemented: Kotlin/Compose application shell; Room persistence for playlists and tracks; local audio file import and recursive folder import through the Storage Access Framework; metadata and embedded-cover extraction; playlist list/detail screens; playlist creation/rename/deletion; track deletion; favorites bucket with per-track toggles; local playlist playback through a connected Media3 MediaController/MediaSessionService; mini-player and full-screen player, live playback position and seeking, queue listing/selection/removal, previous/next navigation, shuffle and repeat-all controls, current-track metadata display, editing track title/artist, filtering playlist tracks by title or artist, sorting tracks by added order/title/artist/duration, multi-select copy/move and duplicate within/across playlists, persistent manual track reordering, play-next insertion, queue reordering, volume adjustment and playback speed presets.
 
-Still incomplete: VK/Yandex service integrations, remote playlist and track import, volume/speed controls, sleep timer, offline download manager, equalizer, FFT spectrum, full settings, export/share, and end-to-end testing on physical Android devices. The Android branch is not yet feature-equivalent to iOS.
+Still incomplete: VK/Yandex service integrations, remote playlist and track import, sleep timer, offline download manager, equalizer, FFT spectrum, full settings, export/share, and end-to-end testing on physical Android devices. The Android branch is not yet feature-equivalent to iOS.
 
 
 ## Build distribution
