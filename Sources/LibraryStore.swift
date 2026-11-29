@@ -431,41 +431,70 @@ final class LibraryStore: ObservableObject {
         return playlist.id
     }
 
-    /// Импортирует пользовательские JSON-экспорты Spotify. Содержимое используется только как метаданные.
-    func importSpotifyExports(_ urls: [URL]) async throws -> (playlists: Int, tracks: Int) {
-        var importedPlaylists = 0
-        var importedTracks = 0
-        for url in urls {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
-            let exports = try SpotifyExportParser.parse(data)
-            for item in exports {
-                if let spotifyID = item.spotifyID,
-                   playlists.contains(where: { $0.spotifyID == spotifyID }) {
-                    continue
+    /// Импортирует плейлист из подключённого аккаунта Spotify.
+    @discardableResult
+    func importSpotifyPlaylist(_ remote: SpotifyAccountPlaylist) async throws -> UUID {
+        let tracks = try await SpotifyClient.shared.fetchPlaylist(remote)
+        if let existing = playlists.first(where: { $0.spotifyID == remote.id }) {
+            mutate(existing.id) { playlist in
+                let old = Dictionary(uniqueKeysWithValues: playlist.tracks.compactMap { track in
+                    track.spotifyID.map { ($0, track) }
+                })
+                playlist.tracks = tracks.map { incoming in
+                    guard let previous = old[incoming.spotifyID ?? ""] else { return incoming }
+                    var merged = incoming
+                    merged.localFilename = previous.localFilename
+                    merged.folder = previous.folder
+                    merged.coverFilename = previous.coverFilename
+                    merged.isOfflineDownload = previous.isOfflineDownload
+                    return merged
                 }
-                let uniqueTracks = item.tracks.reduce(into: [Track]()) { result, track in
-                    guard let key = track.identityKey,
-                          !result.contains(where: { $0.identityKey == key }) else { return }
-                    result.append(track)
-                }
-                let sourceURL = item.spotifyID.map { "https://open.spotify.com/playlist/\($0)" }
-                let playlist = Playlist(
-                    title: item.name,
-                    sourceURL: sourceURL,
-                    tracks: uniqueTracks,
-                    lastSyncedAt: Date(),
-                    spotifyID: item.spotifyID
-                )
-                playlists.insert(playlist, at: 0)
-                importedPlaylists += 1
-                importedTracks += uniqueTracks.count
+                playlist.title = remote.title
+                playlist.sourceURL = "https://open.spotify.com/playlist/\(remote.id)"
+                playlist.lastSyncedAt = Date()
             }
+            return existing.id
         }
-        if importedPlaylists > 0 { save() }
-        return (importedPlaylists, importedTracks)
+        let playlist = Playlist(title: remote.title,
+                                sourceURL: "https://open.spotify.com/playlist/\(remote.id)",
+                                tracks: tracks, lastSyncedAt: Date(), spotifyID: remote.id)
+        playlists.insert(playlist, at: 0)
+        save()
+        return playlist.id
     }
+
+    /// Импортирует сохранённые пользователем треки Spotify отдельным плейлистом.
+    @discardableResult
+    func importSpotifySavedTracks() async throws -> UUID {
+        let id = "spotify-saved-tracks"
+        let tracks = try await SpotifyClient.shared.fetchSavedTracks()
+        guard !tracks.isEmpty else { throw AppError(message: "В сохранённых треках Spotify ничего не найдено.") }
+        if let existing = playlists.first(where: { $0.spotifyID == id }) {
+            mutate(existing.id) { playlist in
+                let old = Dictionary(uniqueKeysWithValues: playlist.tracks.compactMap { track in
+                    track.spotifyID.map { ($0, track) }
+                })
+                playlist.tracks = tracks.map { incoming in
+                    guard let previous = old[incoming.spotifyID ?? ""] else { return incoming }
+                    var merged = incoming
+                    merged.localFilename = previous.localFilename
+                    merged.folder = previous.folder
+                    merged.coverFilename = previous.coverFilename
+                    merged.isOfflineDownload = previous.isOfflineDownload
+                    return merged
+                }
+                playlist.lastSyncedAt = Date()
+            }
+            return existing.id
+        }
+        let playlist = Playlist(title: "Медиатека Spotify",
+                                sourceURL: "https://open.spotify.com/collection/tracks",
+                                tracks: tracks, lastSyncedAt: Date(), spotifyID: id)
+        playlists.insert(playlist, at: 0)
+        save()
+        return playlist.id
+    }
+
 
     private static let appleMusicLibrarySongsID = "library-songs"
 
@@ -551,11 +580,16 @@ final class LibraryStore: ObservableObject {
         guard let p = playlist(id: id) else {
             throw AppError(message: "Плейлист не найден.")
         }
-        if p.spotifyID != nil {
-            throw AppError(message: "Spotify импортирован из файла экспорта. Чтобы обновить плейлист, импортируй новый JSON из Spotify.")
-        }
         let remote: [Track]
-        if let appleMusicID = p.appleMusicID {
+        if let spotifyID = p.spotifyID {
+            if spotifyID == "spotify-saved-tracks" {
+                remote = try await SpotifyClient.shared.fetchSavedTracks()
+            } else {
+                let source = SpotifyAccountPlaylist(id: spotifyID, title: p.title,
+                                                    trackCount: p.tracks.count, coverURL: nil)
+                remote = try await SpotifyClient.shared.fetchPlaylist(source)
+            }
+        } else if let appleMusicID = p.appleMusicID {
             if appleMusicID == Self.appleMusicLibrarySongsID {
                 remote = try await AppleMusicClient.shared.fetchLibrarySongs()
             } else {
