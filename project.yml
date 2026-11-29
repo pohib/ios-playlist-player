@@ -16,6 +16,10 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: Playlist Player
+        CFBundleURLTypes:
+          - CFBundleURLName: com.pohib.playlistplayer.yandex
+            CFBundleURLSchemes:
+              - playlistplayer
         UILaunchScreen: {}
         UIBackgroundModes:
           - audio
