@@ -1597,6 +1597,7 @@ struct AppSettingsView: View {
     @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
     @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
     @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
+    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
     @State private var showSleepTimer = false
     @State private var isSigningIn = false
     @State private var status: String?
@@ -1698,6 +1699,11 @@ struct AppSettingsView: View {
                     Toggle(isOn: $coverAnimationEnabled) {
                         Label("Анимация обложки", systemImage: "waveform")
                     }
+                    Toggle(isOn: $spectrumEnabled) {
+                        Label("Фон-спектр", systemImage: "slider.horizontal.3")
+                    }
+                    Text("Отключение убирает анимированный спектр из списка треков и плееров, снижая нагрузку на устройство.")
+                        .font(.footnote).foregroundStyle(.secondary)
                     Toggle(isOn: $keepScreenAwake) {
                         Label("Не выключать экран при воспроизведении", systemImage: "sun.max")
                     }
@@ -1709,6 +1715,7 @@ struct AppSettingsView: View {
                         hapticsEnabled = true
                         keepScreenAwake = false
                         coverAnimationEnabled = true
+                        spectrumEnabled = true
                         player.playbackRate = 1
                     }
                 }
@@ -1847,6 +1854,7 @@ struct TrackRow: View {
     let track: Track
     let isCurrent: Bool
     let isPlaying: Bool
+    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
 
     private var offlineAvailable: Bool {
         track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex)
@@ -1924,9 +1932,11 @@ struct TrackRow: View {
                         Theme.accentB.opacity(isPlaying ? 0.22 : 0.10)
                     }
                     .blur(radius: 28)
-                    SpectrumAnalyzerBackground(isActive: isPlaying)
-                        .frame(maxWidth: .infinity)
-                        .opacity(isPlaying ? 0.72 : 0.34)
+                    if spectrumEnabled {
+                        SpectrumAnalyzerBackground(isActive: isPlaying)
+                            .frame(maxWidth: .infinity)
+                            .opacity(isPlaying ? 0.72 : 0.34)
+                    }
                     LinearGradient(colors: [
                         Theme.bgTop.opacity(0.82),
                         Theme.bgBottom.opacity(0.48),
@@ -1951,7 +1961,6 @@ struct TrackRow: View {
 
 /// Полноширинный EQ-анализатор: реальные FFT-полосы, а при отсутствии PCM — декоративная анимация.
 private struct SpectrumAnalyzerBackground: View {
-    @EnvironmentObject private var spectrum: SpectrumModel
     let isActive: Bool
 
     private func fallbackLevel(index: Int, phase: Double) -> CGFloat {
@@ -1963,37 +1972,37 @@ private struct SpectrumAnalyzerBackground: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 12.0, paused: !isActive)) { timeline in
             Canvas { context, size in
                 guard size.width > 0, size.height > 0 else { return }
                 let count = SpectrumModel.barCount
                 let gap: CGFloat = 2.0
                 let barWidth = max(1, (size.width - CGFloat(count - 1) * gap) / CGFloat(count))
                 let phase = timeline.date.timeIntervalSinceReferenceDate
+                // Read the shared model only on scheduled canvas redraws, not on every FFT publish.
+                let spectrum = SpectrumModel.shared
+                let bars = spectrum.bars
                 let hasRealFrames = !spectrum.history.isEmpty
+                var barsPath = Path()
 
                 for index in 0..<count {
-                    let measured = CGFloat(spectrum.bars[index])
+                    let measured = CGFloat(bars[index])
                     let level = hasRealFrames ? max(0.035, measured) : fallbackLevel(index: index, phase: phase)
                     let barHeight = max(3, size.height * min(0.96, level * 1.08))
                     let x = CGFloat(index) * (barWidth + gap)
                     let rect = CGRect(x: x, y: size.height - barHeight, width: barWidth, height: barHeight)
-                    let path = Path(roundedRect: rect, cornerRadius: min(barWidth * 0.48, 3.5))
-                    let gradient = Gradient(colors: [
-                        Color(red: 0.22, green: 0.86, blue: 1.0).opacity(0.28),
-                        Color(red: 0.42, green: 0.42, blue: 1.0).opacity(0.78),
-                        Color(red: 0.88, green: 0.36, blue: 1.0).opacity(0.94)
-                    ])
-                    context.fill(path, with: .linearGradient(
-                        gradient,
-                        startPoint: CGPoint(x: x, y: size.height),
-                        endPoint: CGPoint(x: x, y: size.height - barHeight)
-                    ))
-                    context.drawLayer { glow in
-                        glow.addFilter(.blur(radius: 3))
-                        glow.fill(path, with: .color(Color(red: 0.48, green: 0.36, blue: 1.0).opacity(0.18)))
-                    }
+                    barsPath.addRoundedRect(in: rect, cornerSize: CGSize(width: min(barWidth * 0.48, 3.5), height: min(barWidth * 0.48, 3.5)))
                 }
+                let gradient = Gradient(colors: [
+                    Color(red: 0.22, green: 0.86, blue: 1.0).opacity(0.34),
+                    Color(red: 0.42, green: 0.42, blue: 1.0).opacity(0.82),
+                    Color(red: 0.88, green: 0.36, blue: 1.0).opacity(0.94)
+                ])
+                context.fill(barsPath, with: .linearGradient(
+                    gradient,
+                    startPoint: CGPoint(x: 0, y: size.height),
+                    endPoint: CGPoint(x: 0, y: 0)
+                ))
             }
         }
         .accessibilityHidden(true)
@@ -2005,6 +2014,7 @@ private struct SpectrumAnalyzerBackground: View {
 struct MiniPlayer: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var clock: PlaybackClock
+    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
     let onTap: () -> Void
 
     var body: some View {
@@ -2055,11 +2065,13 @@ struct MiniPlayer: View {
             .padding(.top, 10)
             .padding(.bottom, 5)
 
-            SpectrumAnalyzerBackground(isActive: player.isPlaying)
-                .frame(height: 22)
-                .padding(.horizontal, 14)
-                .opacity(player.isPlaying ? 0.78 : 0.32)
-                .padding(.bottom, 5)
+            if spectrumEnabled {
+                SpectrumAnalyzerBackground(isActive: player.isPlaying)
+                    .frame(height: 22)
+                    .padding(.horizontal, 14)
+                    .opacity(player.isPlaying ? 0.78 : 0.32)
+                    .padding(.bottom, 5)
+            }
 
             GeometryReader { g in
                 let progress = clock.duration > 0 ? min(1, clock.currentTime / clock.duration) : 0
@@ -2092,6 +2104,7 @@ struct MiniPlayer: View {
 
 struct FullPlayerView: View {
     @EnvironmentObject var player: PlayerManager
+    @AppStorage("app.spectrum.enabled") private var spectrumEnabled = true
     @EnvironmentObject var clock: PlaybackClock
     @EnvironmentObject var library: LibraryStore
     @State private var scrubbing = false
@@ -2213,9 +2226,11 @@ struct FullPlayerView: View {
             )
             .accessibilityHint("Проведи влево или вправо, чтобы переключить трек")
 
-            SpectrumAnalyzerBackground(isActive: player.isPlaying)
-                .frame(height: 26)
-                .padding(.horizontal, 16)
+            if spectrumEnabled {
+                SpectrumAnalyzerBackground(isActive: player.isPlaying)
+                    .frame(height: 26)
+                    .padding(.horizontal, 16)
+            }
 
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -2327,14 +2342,15 @@ struct FullPlayerView: View {
                     .opacity(0.32)
                 VStack(spacing: 0) {
                     Spacer()
-                    SpectrumAnalyzerBackground(isActive: player.isPlaying)
-                        .frame(height: 190)
-                        .opacity(player.isPlaying ? 0.38 : 0.12)
-                        .blur(radius: 0.6)
-                        .mask(LinearGradient(colors: [.clear, .white, .white.opacity(0.15)],
-                                             startPoint: .top, endPoint: .bottom))
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 24)
+                    if spectrumEnabled {
+                        SpectrumAnalyzerBackground(isActive: player.isPlaying)
+                            .frame(height: 190)
+                            .opacity(player.isPlaying ? 0.30 : 0.08)
+                            .mask(LinearGradient(colors: [.clear, .white, .white.opacity(0.15)],
+                                                 startPoint: .top, endPoint: .bottom))
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 24)
+                    }
                 }
                 .allowsHitTesting(false)
                 RadialGradient(colors: [Theme.accentA.opacity(player.isPlaying ? 0.13 : 0.04), .clear],
