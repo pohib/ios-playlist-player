@@ -226,10 +226,14 @@ struct PlaylistsView: View {
                 }
                 Task {
                     let count = await library.importLocalTracks(urls)
-                    notice = Notice(title: count > 0 ? "Готово" : "Не удалось импортировать",
-                                    text: count > 0
-                                        ? "Добавлено отдельных треков: \(count)."
-                                        : "Не удалось скопировать выбранные файлы. Проверь, что они доступны в приложении «Файлы», и попробуй ещё раз.")
+                    let failure = library.lastLocalImportError
+                    notice = Notice(
+                        title: count == urls.count ? "Готово" : (count > 0 ? "Импорт завершён частично" : "Ошибка импорта аудио"),
+                        text: [
+                            "Добавлено треков: \(count) из \(urls.count).",
+                            failure.map { "Не удалось импортировать:\n\($0)" }
+                        ].compactMap { $0 }.joined(separator: "\n\n")
+                    )
                 }
             case .failure(let error):
                 notice = Notice(title: "Ошибка выбора файлов", text: error.localizedDescription)
@@ -897,7 +901,7 @@ struct PlaylistDetailView: View {
                 notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
             }
         }
-.listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
+.listRowInsets(EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -1938,7 +1942,7 @@ struct TrackRow: View {
             .fixedSize()
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 12)
+        .padding(.vertical, 10)
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
