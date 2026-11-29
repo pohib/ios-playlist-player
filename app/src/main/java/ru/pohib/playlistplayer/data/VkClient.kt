@@ -98,6 +98,42 @@ class VkClient {
         return track.copy(addedManually = true)
     }
 
+    /**
+     * Получает свежий URL потока непосредственно перед воспроизведением:
+     * VK CDN-ссылки временные, поэтому их нельзя сохранять в Room.
+     */
+    fun resolveAudioUrl(track: TrackEntity): String {
+        val audioId = track.vkAudioId
+            ?.takeIf { it.matches(Regex("^-?\\d+_\\d+(?:_[A-Za-z0-9]+)?$")) }
+            ?: throw IllegalArgumentException("У трека отсутствует корректный VK ID.")
+        val payload = call("audio.getById", mapOf("audios" to audioId))
+        val item = responseItems(payload).firstOrNull()
+            ?: throw IllegalStateException("VK не вернул аудиозапись. Возможно, она удалена или недоступна.")
+        val streams = item.optJSONArray("audio_streams")
+        val candidates = listOf("mp3", "hls_ts")
+        for (format in candidates) {
+            val url = (0 until (streams?.length() ?: 0))
+                .asSequence()
+                .mapNotNull { streams?.optJSONObject(it) }
+                .firstOrNull { it.optString("type") == format }
+                ?.optString("url")
+                ?.takeIf { it.isNotBlank() }
+                ?: if (format == "mp3") item.optString("url").takeIf { it.startsWith("https://") } else null
+            if (url != null && isSecureStreamUrl(url)) return url
+        }
+        if (item.has("content_restricted") || item.has("restriction_reason")) {
+            throw IllegalStateException("VK ограничил воспроизведение этой композиции.")
+        }
+        throw IllegalStateException("VK не предоставил поддерживаемый MP3 или HLS-поток для этой композиции.")
+    }
+
+    private fun isSecureStreamUrl(raw: String): Boolean {
+        val parsed = runCatching { URI(raw) }.getOrNull() ?: return false
+        return parsed.scheme.equals("https", ignoreCase = true) &&
+            !parsed.host.isNullOrBlank() &&
+            parsed.userInfo == null
+    }
+
     private fun ensureAnonymousToken(): String {
         val boot = Request.Builder().url("https://vk.ru/").header("User-Agent", USER_AGENT).get().build()
         runCatching { http.newCall(boot).execute().close() }
