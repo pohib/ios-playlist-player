@@ -2291,17 +2291,21 @@ struct DownloadPanel: View {
                         Button {
                             downloads.start(playlistID: playlist.id, library: library)
                         } label: {
-                            Label(done == total ? "Всё скачано" : (done == 0 ? "Скачать треки" : "Докачать"),
-                                  systemImage: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                                .font(.system(.subheadline, design: .rounded, weight: .bold))
-                                .lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 15)
-                                .frame(height: 40)
-                                .background(Theme.accentGradient, in: Capsule())
-                                .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.7))
-                                .shadow(color: Theme.accentA.opacity(0.28), radius: 8, y: 3)
+                            Label(
+                                done == total ? "Всё скачано" : (done == 0 ? "Скачать все" : "Докачать"),
+                                systemImage: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill"
+                            )
+                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.82)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 40)
+                            .background(Theme.accentGradient, in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.7))
+                            .shadow(color: Theme.accentA.opacity(0.28), radius: 8, y: 3)
                         }
+                        .buttonStyle(.plain)
+                        .layoutPriority(1)
                         .buttonStyle(.plain)
                         .disabled(done == total)
 
