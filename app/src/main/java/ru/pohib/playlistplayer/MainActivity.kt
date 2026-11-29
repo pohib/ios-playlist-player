@@ -606,7 +606,7 @@ private fun ColumnScope.PlaylistDetailScreen(
             title = { Text(if (transferMove) "Переместить в плейлист" else "Скопировать в плейлист") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    playlists.filter { it.id != currentPlaylistId }.forEach { playlist ->
+                    playlists.filter { !transferMove || it.id != currentPlaylistId }.forEach { playlist ->
                         TextButton(onClick = {
                             onTransferTracks(tracks.filter { it.id in selectedTrackIds }, playlist.id, transferMove)
                             selectedTrackIds = emptySet()
@@ -616,7 +616,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                             Text(playlist.title, color = Color.White)
                         }
                     }
-                    if (playlists.none { it.id != currentPlaylistId }) {
+                    if (playlists.none { !transferMove || it.id != currentPlaylistId }) {
                         Text("Нет других плейлистов", color = Color.LightGray)
                     }
                 }
