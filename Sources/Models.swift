@@ -93,7 +93,6 @@ struct Playlist: Identifiable, Codable {
 extension Playlist {
     
     var vkTracks: [Track] { tracks.filter { $0.vkAudioId != nil } }
-    var yandexTracks: [Track] { tracks.filter { $0.source == .yandex && $0.vkAudioId == nil } }
     var downloadableTracks: [Track] { tracks.filter { $0.vkAudioId != nil || $0.source == .yandex } }
     var playable: [Track] { tracks.filter { $0.isPlayable } }
     var downloadedVKCount: Int { vkTracks.filter { $0.localFilename != nil }.count }
