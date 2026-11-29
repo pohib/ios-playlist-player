@@ -182,7 +182,7 @@ struct PlaylistsView: View {
     @State private var showSettings = false
     @State private var showYandexPlaylists = false
     @State private var showAppleMusicPlaylists = false
-    @State private var showSpotifyImporter = false
+    @State private var showSpotifyPlaylists = false
     @State private var linkText = ""
     @State private var newTitle = ""
     @State private var isImporting = false
@@ -237,7 +237,7 @@ struct PlaylistsView: View {
                         Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
                     }
                     Button("Плейлисты Apple Music", systemImage: "apple.logo") { showAppleMusicPlaylists = true }
-                    Button("Импорт Spotify JSON", systemImage: "music.note.list") { showSpotifyImporter = true }
+                    if SpotifyCredentials.isConnected { Button("Плейлисты аккаунта Spotify", systemImage: "music.note.list") { showSpotifyPlaylists = true } }
                     Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") {
                         localImporterKind = .audio
                         showLocalImporter = true
@@ -263,27 +263,7 @@ struct PlaylistsView: View {
         .sheet(isPresented: $showSettings) { AppSettingsView() }
         .sheet(isPresented: $showYandexPlaylists) { YandexAccountPlaylistsSheet() }
         .sheet(isPresented: $showAppleMusicPlaylists) { AppleMusicAccountPlaylistsSheet() }
-        .fileImporter(isPresented: $showSpotifyImporter, allowedContentTypes: [.json], allowsMultipleSelection: true) { result in
-            switch result {
-            case .success(let urls):
-                guard !urls.isEmpty else { return }
-                isImporting = true
-                Task {
-                    do {
-                        let imported = try await library.importSpotifyExports(urls)
-                        notice = Notice(
-                            title: imported.playlists > 0 ? "Spotify импортирован" : "Новых плейлистов нет",
-                            text: "Добавлено плейлистов: \(imported.playlists), треков: \(imported.tracks). Для офлайн-прослушивания можно сопоставить треки с собственными аудиофайлами."
-                        )
-                    } catch {
-                        notice = Notice(title: "Ошибка импорта Spotify", text: error.localizedDescription)
-                    }
-                    isImporting = false
-                }
-            case .failure(let error):
-                notice = Notice(title: "Ошибка выбора файла", text: error.localizedDescription)
-            }
-        }
+        .sheet(isPresented: $showSpotifyPlaylists) { SpotifyAccountPlaylistsSheet() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(
             isPresented: $showLocalImporter,
@@ -2012,6 +1992,11 @@ struct AppSettingsView: View {
     @State private var userCode: String?
     @State private var verificationURL: URL?
     @State private var login = YandexOAuthLogin()
+    @State private var spotifyLogin = SpotifyOAuthLogin()
+    @State private var spotifyClientID = SpotifyCredentials.clientID
+    @State private var spotifyConnected = SpotifyCredentials.isConnected
+    @State private var spotifyStatus: String?
+    @State private var isSpotifySigningIn = false
 
     var body: some View {
         NavigationStack {
@@ -2076,6 +2061,43 @@ struct AppSettingsView: View {
                     if let status {
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }
+                }
+                Section("Вход в Spotify") {
+                    TextField("Spotify Client ID", text: $spotifyClientID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Text("Client ID создаётся в Spotify Developer Dashboard. Redirect URI: \(SpotifyOAuthLogin.redirectURI)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    Button {
+                        SpotifyCredentials.clientID = spotifyClientID
+                        isSpotifySigningIn = true
+                        spotifyStatus = nil
+                        Task {
+                            do {
+                                try await spotifyLogin.signIn()
+                                spotifyConnected = true
+                                spotifyStatus = "Spotify подключён. Токены сохранены в Keychain."
+                            } catch { spotifyStatus = error.localizedDescription }
+                            isSpotifySigningIn = false
+                        }
+                    } label: {
+                        HStack {
+                            if isSpotifySigningIn { ProgressView() }
+                            Label(isSpotifySigningIn ? "Выполняется вход…" : (spotifyConnected ? "Переподключить Spotify" : "Войти через Spotify"),
+                                  systemImage: "music.note")
+                        }
+                    }
+                    .disabled(isSpotifySigningIn || spotifyClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if spotifyConnected {
+                        Label("Spotify подключён", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Button("Отключить Spotify", role: .destructive) {
+                            SpotifyCredentials.clear()
+                            spotifyConnected = false
+                            spotifyStatus = "Аккаунт Spotify отключён."
+                        }
+                    }
+                    if let spotifyStatus { Text(spotifyStatus).font(.footnote).foregroundStyle(.secondary) }
                 }
                 Section("Воспроизведение") {
                     Picker("Скорость", selection: $player.playbackRate) {
@@ -3154,3 +3176,129 @@ struct LinkWizardSheet: View {
         }
     }
 }
+
+struct SpotifyAccountPlaylistsSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var playlists: [SpotifyAccountPlaylist] = []
+    @State private var selected = Set<String>()
+    @State private var isLoading = true
+    @State private var isImporting = false
+    @State private var includeSavedTracks = true
+    @State private var errorMessage: String?
+    @State private var resultMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    ProgressView("Загружаем плейлисты Spotify…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage {
+                    ContentUnavailableView {
+                        Label("Не удалось загрузить Spotify", systemImage: "exclamationmark.triangle")
+                    } description: { Text(errorMessage) } actions: {
+                        Button("Повторить") { load() }.buttonStyle(GradientButtonStyle())
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Медиатека Spotify").font(.headline)
+                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(selected.count == playlists.count ? "Снять всё" : "Выбрать все") {
+                                selected = selected.count == playlists.count ? [] : Set(playlists.map(\.id))
+                            }
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentA)
+                        }.padding(16)
+                        Toggle("Импортировать сохранённые треки", isOn: $includeSavedTracks)
+                            .padding(.horizontal, 18).padding(.bottom, 8)
+                        List(playlists) { item in
+                            Button {
+                                if selected.contains(item.id) { selected.remove(item.id) }
+                                else { selected.insert(item.id) }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    AsyncImage(url: item.coverURL.flatMap(URL.init(string:))) { phase in
+                                        if let image = phase.image { image.resizable().scaledToFill() }
+                                        else { RoundedRectangle(cornerRadius: 9).fill(Theme.accentA.opacity(0.16)).overlay(Image(systemName: "music.note")) }
+                                    }
+                                    .frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 9))
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(item.title).foregroundStyle(.primary).lineLimit(2)
+                                        Text("\(item.trackCount) треков").font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                        .foregroundStyle(selected.contains(item.id) ? Theme.accentA : .secondary)
+                                }
+                            }
+                            .listRowBackground(Color.white.opacity(0.045))
+                            .listRowSeparator(.hidden)
+                        }
+                        .listStyle(.plain).scrollContentBackground(.hidden)
+                        if let resultMessage {
+                            Text(resultMessage).font(.footnote).foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center).padding(.horizontal, 16)
+                        }
+                        Button { importSelected() } label: {
+                            if isImporting { ProgressView().tint(.white).frame(maxWidth: .infinity) }
+                            else { Label("Импортировать выбранное · \(selected.count)", systemImage: "arrow.down.to.line").frame(maxWidth: .infinity) }
+                        }
+                        .buttonStyle(GradientButtonStyle())
+                        .disabled(isImporting || (selected.isEmpty && !includeSavedTracks))
+                        .padding(16)
+                    }
+                }
+            }
+            .background { AppBackground() }
+            .navigationTitle("Плейлисты Spotify")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { load() } label: { Image(systemName: "arrow.clockwise") }
+                        .disabled(isLoading || isImporting)
+                }
+            }
+        }
+        .task { load() }
+        .preferredColorScheme(.dark)
+    }
+
+    private func load() {
+        guard !isLoading || playlists.isEmpty else { return }
+        isLoading = true
+        errorMessage = nil
+        Task {
+            do {
+                playlists = try await SpotifyClient.shared.fetchAccountPlaylists()
+                selected = Set(playlists.map(\.id))
+            } catch { errorMessage = error.localizedDescription }
+            isLoading = false
+        }
+    }
+
+    private func importSelected() {
+        isImporting = true
+        resultMessage = nil
+        Task {
+            var imported = 0
+            var failed: [String] = []
+            for item in playlists where selected.contains(item.id) {
+                do { _ = try await library.importSpotifyPlaylist(item); imported += 1 }
+                catch { failed.append("\(item.title): \(error.localizedDescription)") }
+            }
+            if includeSavedTracks {
+                do { _ = try await library.importSpotifySavedTracks() }
+                catch { failed.append("Сохранённые треки: \(error.localizedDescription)") }
+            }
+            resultMessage = "Импортировано плейлистов: \(imported). Ошибок: \(failed.count)." +
+                (failed.isEmpty ? "" : "\n" + failed.joined(separator: "\n"))
+            isImporting = false
+        }
+    }
+}
+
