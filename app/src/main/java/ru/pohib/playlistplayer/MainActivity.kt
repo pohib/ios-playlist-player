@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -550,6 +551,13 @@ private fun ColumnScope.PlaylistDetailScreen(
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var editedTitle by remember { mutableStateOf("") }
     var editedArtist by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    val visibleTracks = remember(tracks, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isEmpty()) tracks else tracks.filter {
+            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+        }
+    }
     editingTrack?.let { track ->
         AlertDialog(
             onDismissRequest = { editingTrack = null },
@@ -569,11 +577,23 @@ private fun ColumnScope.PlaylistDetailScreen(
     Column(Modifier.weight(1f)) {
         Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("${tracks.size} треков", color = Color.LightGray, modifier = Modifier.padding(bottom = 10.dp))
+        if (tracks.isNotEmpty()) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                singleLine = true,
+                placeholder = { Text("Найти трек или исполнителя") },
+                leadingIcon = { Icon(Icons.Default.Search, null, tint = Color.LightGray) }
+            )
+        }
         if (tracks.isEmpty()) {
             Text("В этом плейлисте пока нет треков", color = Color.LightGray)
+        } else if (visibleTracks.isEmpty()) {
+            Text("По запросу ничего не найдено", color = Color.LightGray)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(tracks, key = { it.id }) { track ->
+                items(visibleTracks, key = { it.id }) { track ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
                             .clickable { onPlayTrack(tracks, tracks.indexOf(track)) }.padding(12.dp),
