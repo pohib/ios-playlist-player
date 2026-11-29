@@ -1598,6 +1598,7 @@ struct AppSettingsView: View {
     @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
     @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
     @State private var showSleepTimer = false
+    @State private var coverDragOffset: CGFloat = 0
     @State private var isSigningIn = false
     @State private var status: String?
     @State private var userCode: String?
@@ -2046,7 +2047,6 @@ struct FullPlayerView: View {
                 Circle()
                     .fill(Color.white)
                     .frame(width: 19, height: 19)
-                    .overlay(Circle().strokeBorder(Theme.accentGradient, lineWidth: 2.5))
                     .shadow(color: Theme.accentA.opacity(0.72), radius: 9, y: 0)
                     .shadow(color: Theme.accentB.opacity(0.42), radius: 15, y: 2)
                     .position(x: min(width - 9.5, max(9.5, knobX)), y: geometry.size.height / 2)
@@ -2083,19 +2083,40 @@ struct FullPlayerView: View {
                         .stroke(Color.white.opacity(0.12), lineWidth: 1))
                 TrackCover(track: player.currentTrack, size: 252)
                     .shadow(color: Theme.accentA.opacity(0.18), radius: 22, y: 12)
+                    .offset(x: coverDragOffset)
                     .scaleEffect(player.isPlaying ? 1 : 0.96)
                     .animation(AppPreferences.coverAnimationEnabled ? .spring(response: 0.5, dampingFraction: 0.72) : .none,
                                value: player.isPlaying)
             }
             .contentShape(Rectangle())
             .gesture(
-                DragGesture(minimumDistance: 24)
+                DragGesture(minimumDistance: 12)
+                    .onChanged { value in
+                        let horizontal = value.translation.width
+                        let vertical = value.translation.height
+                        guard abs(horizontal) > abs(vertical) * 1.15 else { return }
+                        coverDragOffset = horizontal
+                    }
                     .onEnded { value in
                         let horizontal = value.translation.width
                         let vertical = value.translation.height
-                        guard abs(horizontal) > 65, abs(horizontal) > abs(vertical) * 1.25 else { return }
+                        guard abs(horizontal) > 65, abs(horizontal) > abs(vertical) * 1.25 else {
+                            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+                                coverDragOffset = 0
+                            }
+                            return
+                        }
                         Theme.haptic(.soft)
-                        if horizontal < 0 { player.next() } else { player.previousTrack() }
+                        let direction: CGFloat = horizontal < 0 ? -1 : 1
+                        withAnimation(.easeOut(duration: 0.18), completionCriteria: .logicallyComplete) {
+                            coverDragOffset = direction * UIScreen.main.bounds.width
+                        } completion: {
+                            if direction < 0 { player.next() } else { player.previousTrack() }
+                            coverDragOffset = -direction * UIScreen.main.bounds.width
+                            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+                                coverDragOffset = 0
+                            }
+                        }
                     }
             )
             .accessibilityHint("Проведи влево или вправо, чтобы переключить трек")
