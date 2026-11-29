@@ -1900,7 +1900,7 @@ struct TrackRow: View {
 
             HStack(spacing: 6) {
                 if isCurrent {
-                    Image(systemName: isPlaying ? "waveform" : "pause.fill")
+                    Image(systemName: isPlaying ? "waveform" : "play.fill")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Theme.accentA)
                         .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
