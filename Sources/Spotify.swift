@@ -12,8 +12,8 @@ struct SpotifyAccountPlaylist: Identifiable, Hashable {
 }
 
 enum SpotifyCredentials {
-    private static let service = 
-    private static let clientIDKey = 
+    private static let service = "com.pohib.playlistplayer.spotify"
+    private static let clientIDKey = "spotify.oauth.client_id"
     private static func read(_ key: String) -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -42,16 +42,16 @@ enum SpotifyCredentials {
     }
 
     static var clientID: String {
-        get { UserDefaults.standard.string(forKey: clientIDKey) ??  }
+        get { UserDefaults.standard.string(forKey: clientIDKey) ?? "" }
         set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: clientIDKey) }
     }
-    static var accessToken: String? { get { read() } set { write(newValue, key: ) } }
-    static var refreshToken: String? { get { read() } set { write(newValue, key: ) } }
+    static var accessToken: String? { get { read("access") } set { write(newValue, key: "access") } }
+    static var refreshToken: String? { get { read("refresh") } set { write(newValue, key: "refresh") } }
     static var expiresAt: Date? {
-        get { UserDefaults.standard.object(forKey: ) as? Date }
+        get { UserDefaults.standard.object(forKey: "spotify.oauth.expires_at") as? Date }
         set {
-            if let newValue { UserDefaults.standard.set(newValue, forKey: ) }
-            else { UserDefaults.standard.removeObject(forKey: ) }
+            if let newValue { UserDefaults.standard.set(newValue, forKey: "spotify.oauth.expires_at") }
+            else { UserDefaults.standard.removeObject(forKey: "spotify.oauth.expires_at") }
         }
     }
     static var isConnected: Bool { accessToken != nil }
@@ -69,7 +69,7 @@ enum SpotifyCredentials {
 
 @MainActor
 final class SpotifyOAuthLogin: NSObject, ASWebAuthenticationPresentationContextProviding {
-    static let redirectURI = 
+    static let redirectURI = "com.example.playlistplayer://spotify-callback"
     private var session: ASWebAuthenticationSession?
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
@@ -82,27 +82,27 @@ final class SpotifyOAuthLogin: NSObject, ASWebAuthenticationPresentationContextP
     func signIn() async throws {
         let clientID = SpotifyCredentials.clientID
         guard !clientID.isEmpty else {
-            throw AppError(message: )
+            throw AppError(message: "Сначала укажи Spotify Client ID в настройках приложения.")
         }
         let verifier = Self.randomURLSafeString(count: 64)
         let challenge = Self.base64URL(SHA256.hash(data: Data(verifier.utf8)))
         let state = Self.randomURLSafeString(count: 24)
-        var components = URLComponents(string: )!
+        var components = URLComponents(string: "https://accounts.spotify.com/authorize")!
         components.queryItems = [
-            URLQueryItem(name: , value: clientID),
-            URLQueryItem(name: , value: ),
-            URLQueryItem(name: , value: Self.redirectURI),
-            URLQueryItem(name: , value: ),
-            URLQueryItem(name: , value: state),
-            URLQueryItem(name: , value: ),
-            URLQueryItem(name: , value: challenge)
+            URLQueryItem(name: "client_id", value: clientID),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "redirect_uri", value: Self.redirectURI),
+            URLQueryItem(name: "scope", value: "playlist-read-private playlist-read-collaborative user-library-read user-read-private"),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "code_challenge", value: challenge)
         ]
-        guard let authURL = components.url else { throw AppError(message: ) }
+        guard let authURL = components.url else { throw AppError(message: "Не удалось сформировать ссылку Spotify OAuth.") }
         let callback = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
-            let auth = ASWebAuthenticationSession(url: authURL, callbackURLScheme: ) { url, error in
+            let auth = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "com.example.playlistplayer") { url, error in
                 if let error { continuation.resume(throwing: error); return }
                 guard let url else {
-                    continuation.resume(throwing: AppError(message: ))
+                    continuation.resume(throwing: AppError(message: "Spotify не вернул callback авторизации."))
                     return
                 }
                 continuation.resume(returning: url)
@@ -111,66 +111,66 @@ final class SpotifyOAuthLogin: NSObject, ASWebAuthenticationPresentationContextP
             auth.prefersEphemeralWebBrowserSession = false
             self.session = auth
             if !auth.start() {
-                continuation.resume(throwing: AppError(message: ))
+                continuation.resume(throwing: AppError(message: "Не удалось открыть окно входа Spotify."))
             }
         }
         session = nil
         let returned = URLComponents(url: callback, resolvingAgainstBaseURL: false)
-        guard returned?.queryItems?.first(where: { $0.name ==  })?.value == state else {
-            throw AppError(message: )
+        guard returned?.queryItems?.first(where: { $0.name == "state" })?.value == state else {
+            throw AppError(message: "Проверка state не пройдена. Повтори вход в Spotify.")
         }
-        if let error = returned?.queryItems?.first(where: { $0.name ==  })?.value {
-            throw AppError(message: error)
+        if let error = returned?.queryItems?.first(where: { $0.name == "error" })?.value {
+            throw AppError(message: "Spotify отклонил авторизацию: \(error)")
         }
-        guard let code = returned?.queryItems?.first(where: { $0.name ==  })?.value else {
-            throw AppError(message: )
+        guard let code = returned?.queryItems?.first(where: { $0.name == "code" })?.value else {
+            throw AppError(message: "Spotify не вернул authorization code.")
         }
         try await exchange(code: code, verifier: verifier, clientID: clientID)
     }
 
     private func exchange(code: String, verifier: String, clientID: String) async throws {
-        var request = URLRequest(url: URL(string: )!)
-        request.httpMethod = 
-        request.setValue(, forHTTPHeaderField: )
+        var request = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Self.form([
-            : clientID,
-            : ,
-            : code,
-            : Self.redirectURI,
-            : verifier
+            "client_id": clientID,
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": Self.redirectURI,
+            "code_verifier": verifier
         ])
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let access = payload[] as? String else {
-            throw AppError(message: Self.errorMessage(data, fallback: ))
+              let access = payload["access_token"] as? String else {
+            throw AppError(message: Self.errorMessage(data, fallback: "Не удалось получить токен Spotify."))
         }
-        SpotifyCredentials.save(access: access, refresh: payload[] as? String,
-                                expiresIn: (payload[] as? NSNumber)?.doubleValue)
+        SpotifyCredentials.save(access: access, refresh: payload["refresh_token"] as? String,
+                                expiresIn: (payload["expires_in"] as? NSNumber)?.doubleValue)
     }
 
     nonisolated static func form(_ fields: [String: String]) -> Data {
         var components = URLComponents()
         components.queryItems = fields.map { URLQueryItem(name: $0.key, value: $0.value) }
-        return Data((components.percentEncodedQuery ?? ).utf8)
+        return Data((components.percentEncodedQuery ?? "").utf8)
     }
     nonisolated static func errorMessage(_ data: Data, fallback: String) -> String {
         let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        return payload?[] as? String ?? payload?[] as? String ?? fallback
+        return payload?["error_description"] as? String ?? payload?["error"] as? String ?? fallback
     }
     private static func randomURLSafeString(count: Int) -> String {
         var bytes = [UInt8](repeating: 0, count: count)
         _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
         return Data(bytes).base64EncodedString()
-            .replacingOccurrences(of: , with: )
-            .replacingOccurrences(of: , with: )
-            .replacingOccurrences(of: , with: )
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
     private static func base64URL(_ digest: SHA256.Digest) -> String {
         Data(digest).base64EncodedString()
-            .replacingOccurrences(of: , with: )
-            .replacingOccurrences(of: , with: )
-            .replacingOccurrences(of: , with: )
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 }
 
@@ -181,42 +181,42 @@ final class SpotifyClient {
     private func refreshIfNeeded() async throws {
         guard let expiry = SpotifyCredentials.expiresAt, expiry.timeIntervalSinceNow < 60,
               let refresh = SpotifyCredentials.refreshToken else { return }
-        var request = URLRequest(url: URL(string: )!)
-        request.httpMethod = 
-        request.setValue(, forHTTPHeaderField: )
+        var request = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = SpotifyOAuthLogin.form([
-            : SpotifyCredentials.clientID,
-            : ,
-            : refresh
+            "client_id": SpotifyCredentials.clientID,
+            "grant_type": "refresh_token",
+            "refresh_token": refresh
         ])
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let access = payload[] as? String else {
+              let access = payload["access_token"] as? String else {
             SpotifyCredentials.clear()
-            throw AppError(message: SpotifyOAuthLogin.errorMessage(data, fallback: ))
+            throw AppError(message: SpotifyOAuthLogin.errorMessage(data, fallback: "Сессия Spotify истекла. Подключи аккаунт заново."))
         }
-        SpotifyCredentials.save(access: access, refresh: payload[] as? String ?? refresh,
-                                expiresIn: (payload[] as? NSNumber)?.doubleValue)
+        SpotifyCredentials.save(access: access, refresh: payload["refresh_token"] as? String ?? refresh,
+                                expiresIn: (payload["expires_in"] as? NSNumber)?.doubleValue)
     }
 
     private func get(_ path: String) async throws -> [String: Any] {
         try await refreshIfNeeded()
         guard let token = SpotifyCredentials.accessToken,
-              let url = URL(string:  + path) else {
-            throw AppError(message: )
+              let url = URL(string: "https://api.spotify.com/v1" + path) else {
+            throw AppError(message: "Сначала подключи Spotify в настройках.")
         }
         var request = URLRequest(url: url)
-        request.setValue(token, forHTTPHeaderField: )
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw AppError(message: ) }
+        guard let http = response as? HTTPURLResponse else { throw AppError(message: "Spotify вернул некорректный ответ.") }
         guard (200..<300).contains(http.statusCode) else {
             if http.statusCode == 401 { SpotifyCredentials.clear() }
-            if http.statusCode == 429 { throw AppError(message: ) }
-            throw AppError(message: SpotifyOAuthLogin.errorMessage(data, fallback: http.statusCode))
+            if http.statusCode == 429 { throw AppError(message: "Spotify ограничил частоту запросов. Попробуй чуть позже.") }
+            throw AppError(message: SpotifyOAuthLogin.errorMessage(data, fallback: "Spotify API вернул ошибку \(http.statusCode)."))
         }
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AppError(message: )
+            throw AppError(message: "Spotify вернул данные неизвестного формата.")
         }
         return object
     }
@@ -225,22 +225,22 @@ final class SpotifyClient {
         var result: [SpotifyAccountPlaylist] = []
         var offset = 0
         while true {
-            let payload = try await get(offset)
-            let items = payload[] as? [[String: Any]] ?? []
+            let payload = try await get("/me/playlists?limit=50&offset=\(offset)")
+            let items = payload["items"] as? [[String: Any]] ?? []
             result += items.compactMap { item in
-                guard let id = item[] as? String else { return nil }
-                let images = item[] as? [[String: Any]]
-                let cover = images?.first?[] as? String
-                let items = item[] as? [String: Any]
-                let tracks = item[] as? [String: Any]
+                guard let id = item["id"] as? String else { return nil }
+                let images = item["images"] as? [[String: Any]]
+                let cover = images?.first?["url"] as? String
+                let items = item["items"] as? [String: Any]
+                let tracks = item["tracks"] as? [String: Any]
                 return SpotifyAccountPlaylist(
                     id: id,
-                    title: item[] as? String ?? ,
-                    trackCount: (items?[] as? NSNumber)?.intValue ?? (tracks?[] as? NSNumber)?.intValue ?? 0,
+                    title: item["name"] as? String ?? "Spotify playlist",
+                    trackCount: (items?["total"] as? NSNumber)?.intValue ?? (tracks?["total"] as? NSNumber)?.intValue ?? 0,
                     coverURL: cover
                 )
             }
-            let total = (payload[] as? NSNumber)?.intValue ?? result.count
+            let total = (payload["total"] as? NSNumber)?.intValue ?? result.count
             offset += items.count
             if items.isEmpty || offset >= total { break }
         }
@@ -252,11 +252,11 @@ final class SpotifyClient {
         var offset = 0
         var total = playlist.trackCount
         while offset < total {
-            let payload = try await get(playlist.idoffset)
-            let items = payload[] as? [[String: Any]] ?? []
-            total = (payload[] as? NSNumber)?.intValue ?? total
+            let payload = try await get("/playlists/\(playlist.id)/items?limit=50&offset=\(offset)")
+            let items = payload["items"] as? [[String: Any]] ?? []
+            total = (payload["total"] as? NSNumber)?.intValue ?? total
             for entry in items {
-                let raw = entry[] as? [String: Any] ?? entry[] as? [String: Any]
+                let raw = entry["item"] as? [String: Any] ?? entry["track"] as? [String: Any]
                 guard let raw, let track = Self.makeTrack(raw) else { continue }
                 result.append(track)
             }
@@ -270,29 +270,29 @@ final class SpotifyClient {
         var result: [Track] = []
         var offset = 0
         while true {
-            let payload = try await get(offset)
-            let items = payload[] as? [[String: Any]] ?? []
+            let payload = try await get("/me/tracks?limit=50&offset=\(offset)")
+            let items = payload["items"] as? [[String: Any]] ?? []
             result += items.compactMap { item in
-                guard let raw = item[] as? [String: Any] else { return nil }
+                guard let raw = item["track"] as? [String: Any] else { return nil }
                 return Self.makeTrack(raw)
             }
             offset += items.count
-            let total = (payload[] as? NSNumber)?.intValue ?? offset
+            let total = (payload["total"] as? NSNumber)?.intValue ?? offset
             if items.isEmpty || offset >= total { break }
         }
         return result
     }
 
     private static func makeTrack(_ raw: [String: Any]) -> Track? {
-        guard let id = raw[] as? String,
-              let title = raw[] as? String else { return nil }
-        let artists = raw[] as? [[String: Any]] ?? []
-        let artist = artists.compactMap { $0[] as? String }.joined(separator: )
-        let duration = (raw[] as? NSNumber)?.intValue ?? 0
-        let album = raw[] as? [String: Any]
-        let cover = (album?[] as? [[String: Any]])?.first?[] as? String
-        return Track(source: .spotify, artist: artist.isEmpty ?  : artist,
+        guard let id = raw["id"] as? String,
+              let title = raw["name"] as? String else { return nil }
+        let artists = raw["artists"] as? [[String: Any]] ?? []
+        let artist = artists.compactMap { $0["name"] as? String }.joined(separator: ", ")
+        let duration = (raw["duration_ms"] as? NSNumber)?.intValue ?? 0
+        let album = raw["album"] as? [String: Any]
+        let cover = (album?["images"] as? [[String: Any]])?.first?["url"] as? String
+        return Track(source: .spotify, artist: artist.isEmpty ? "Неизвестный исполнитель" : artist,
                      title: title, duration: duration / 1000, coverURL: cover,
-                     spotifyID: id, spotifyURL: id)
+                     spotifyID: id, spotifyURL: "https://open.spotify.com/track/\(id)")
     }
 }
