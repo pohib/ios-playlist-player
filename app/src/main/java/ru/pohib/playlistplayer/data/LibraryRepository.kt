@@ -151,6 +151,67 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
     }
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
 
+    suspend fun importAppleMusicLink(url: String, developerToken: String): ImportResult = withContext(Dispatchers.IO) {
+        val imported = AppleMusicClient(developerToken).importLink(url).getOrThrow()
+        when (imported) {
+            is AppleMusicPlaylistImport -> mergeAppleMusicPlaylist(imported)
+            is TrackEntity -> {
+                val id = imported.appleMusicId.orEmpty()
+                if (id.isBlank()) return@withContext ImportResult(0, 0, listOf("Apple Music не вернул ID трека."))
+                if (dao.findTrackByAppleMusicId(id) != null) {
+                    ImportResult(0, 0, listOf("Этот трек Apple Music уже есть в библиотеке."))
+                } else {
+                    val playlist = dao.findSinglesBucket() ?: PlaylistEntity(
+                        id = UUID.randomUUID().toString(),
+                        title = "Отдельные треки",
+                        isSinglesBucket = true,
+                        sortOrder = Int.MAX_VALUE
+                    ).also { dao.upsertPlaylist(it) }
+                    val current = dao.getTracks(playlist.id)
+                    dao.upsertTracks(listOf(imported.copy(
+                        playlistId = playlist.id,
+                        sortOrder = (current.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                    )))
+                    ImportResult(1, 1, emptyList())
+                }
+            }
+            else -> ImportResult(0, 0, listOf("Apple Music вернул неподдерживаемый тип записи."))
+        }
+    }
+
+    private suspend fun mergeAppleMusicPlaylist(imported: AppleMusicPlaylistImport): ImportResult {
+        val existing = dao.findPlaylistBySourceUrl(imported.url)
+            ?: dao.getPlaylistByAppleMusicId("%/playlist/%/${imported.id}")
+        val playlistId = existing?.id ?: UUID.randomUUID().toString()
+        val playlist = PlaylistEntity(
+            id = playlistId,
+            title = existing?.title?.takeIf { it.isNotBlank() } ?: imported.title,
+            sourceUrl = imported.url,
+            lastSyncedAt = System.currentTimeMillis(),
+            removeMissingOnSync = existing?.removeMissingOnSync ?: false,
+            customCoverPath = existing?.customCoverPath,
+            isSinglesBucket = false,
+            sortOrder = existing?.sortOrder ?: 0
+        )
+        val previous = existing?.let { dao.getTracks(playlistId) }.orEmpty()
+        val previousById = previous.filter { it.appleMusicId != null }.associateBy { it.appleMusicId }
+        var nextOrder = (previous.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val remoteIds = imported.tracks.mapNotNull { it.appleMusicId }.toSet()
+        val merged = imported.tracks.map { remote ->
+            val old = remote.appleMusicId?.let(previousById::get)
+            if (old != null) remote.copy(
+                id = old.id, playlistId = playlistId, sortOrder = old.sortOrder,
+                addedManually = old.addedManually
+            ) else remote.copy(playlistId = playlistId, sortOrder = nextOrder++)
+        }
+        val retained = previous.filter { old ->
+            old.appleMusicId == null || old.addedManually ||
+                (!playlist.removeMissingOnSync && old.appleMusicId !in remoteIds)
+        }
+        dao.replacePlaylist(playlist, (merged + retained).distinctBy { it.id })
+        ImportResult(1, merged.count { it.appleMusicId !in previousById }, emptyList())
+    }
+
     suspend fun importYandexLink(url: String): ImportResult = withContext(Dispatchers.IO) {
         val client = YandexMusicClient(context)
         when {
