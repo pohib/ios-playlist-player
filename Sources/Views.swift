@@ -182,6 +182,7 @@ struct PlaylistsView: View {
     @State private var showSettings = false
     @State private var showYandexPlaylists = false
     @State private var showAppleMusicPlaylists = false
+    @State private var showSpotifyImporter = false
     @State private var linkText = ""
     @State private var newTitle = ""
     @State private var isImporting = false
@@ -236,6 +237,7 @@ struct PlaylistsView: View {
                         Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
                     }
                     Button("Плейлисты Apple Music", systemImage: "apple.logo") { showAppleMusicPlaylists = true }
+                    Button("Импорт Spotify JSON", systemImage: "music.note.list") { showSpotifyImporter = true }
                     Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") {
                         localImporterKind = .audio
                         showLocalImporter = true
@@ -261,6 +263,27 @@ struct PlaylistsView: View {
         .sheet(isPresented: $showSettings) { AppSettingsView() }
         .sheet(isPresented: $showYandexPlaylists) { YandexAccountPlaylistsSheet() }
         .sheet(isPresented: $showAppleMusicPlaylists) { AppleMusicAccountPlaylistsSheet() }
+        .fileImporter(isPresented: $showSpotifyImporter, allowedContentTypes: [.json], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls):
+                guard !urls.isEmpty else { return }
+                isImporting = true
+                Task {
+                    do {
+                        let imported = try await library.importSpotifyExports(urls)
+                        notice = Notice(
+                            title: imported.playlists > 0 ? "Spotify импортирован" : "Новых плейлистов нет",
+                            text: "Добавлено плейлистов: \(imported.playlists), треков: \(imported.tracks). Для офлайн-прослушивания можно сопоставить треки с собственными аудиофайлами."
+                        )
+                    } catch {
+                        notice = Notice(title: "Ошибка импорта Spotify", text: error.localizedDescription)
+                    }
+                    isImporting = false
+                }
+            case .failure(let error):
+                notice = Notice(title: "Ошибка выбора файла", text: error.localizedDescription)
+            }
+        }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(
             isPresented: $showLocalImporter,
@@ -532,6 +555,7 @@ struct PlaylistCard: View {
 
     private var sourceLabel: String {
         if playlist.appleMusicID != nil { return " · Apple Music" }
+        if playlist.spotifyID != nil { return " · Spotify" }
         guard let url = playlist.sourceURL else { return "" }
         if YandexURL.isPlaylist(url) { return " · Яндекс" }
         if AppleMusicURL.isPlaylist(url) { return " · Apple Music" }
@@ -1006,6 +1030,9 @@ struct PlaylistDetailView: View {
             if let s = track.appleMusicURL, let url = URL(string: s) {
                 Button("Открыть в Apple Music", systemImage: "apple.logo") { UIApplication.shared.open(url) }
             }
+            if let s = track.spotifyURL, let url = URL(string: s) {
+                Button("Открыть в Spotify", systemImage: "music.note") { UIApplication.shared.open(url) }
+            }
             if track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex) {
                 Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
                     if library.removeDownload(trackID: track.id, in: playlistID) {
@@ -1048,6 +1075,10 @@ struct PlaylistDetailView: View {
                 UIApplication.shared.open(url)
             } else {
                 notice = Notice(title: "Apple Music", text: "Для этой песни Apple Music не предоставил ссылку на оригинал.")
+            }
+        } else if track.source == .spotify {
+            if let value = track.spotifyURL, let url = URL(string: value) {
+                UIApplication.shared.open(url)
             }
         } else {
             linkTrack = track
