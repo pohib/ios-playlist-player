@@ -1481,8 +1481,8 @@ private fun SettingsScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Тактильный отклик", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Лёгкая вибрация при основных действиях", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text("Тактильный отклик плеера", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Короткий отклик при запуске и паузе", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = hapticsEnabled, onCheckedChange = onHapticsChange)
                 }
