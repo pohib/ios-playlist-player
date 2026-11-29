@@ -256,7 +256,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             PlaylistPlayerApp(
                 playlists = dao.observePlaylists(),
-                tracks = dao.observeTracks(selectedPlaylistId.orEmpty()),
+                tracks = if (selectedPlaylistId == null) dao.observeAllTracks() else dao.observeTracks(selectedPlaylistId.orEmpty()),
                 favoriteTracks = dao.observeTracks(LibraryIds.FAVORITES),
                 selectedPlaylistId = selectedPlaylistId,
                 importMessage = importMessage,
