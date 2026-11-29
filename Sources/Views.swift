@@ -1348,7 +1348,7 @@ struct ImportLinkSheet: View {
 
 struct YandexAccountPlaylistsSheet: View {
     @EnvironmentObject private var library: LibraryStore
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var playlists: [YandexAccountPlaylist] = []
     @State private var selected = Set<String>()
     @State private var isLoading = true
@@ -1394,7 +1394,7 @@ struct YandexAccountPlaylistsSheet: View {
                             }
                             Spacer()
                             Button(allSelected ? "Снять всё" : "Выбрать все") {
-                                selected = allSelected ? [] : Set(playlists.map(\\.id))
+                                selected = allSelected ? [] : Set(playlists.map(\.id))
                             }
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.accentA)
@@ -1518,7 +1518,7 @@ struct YandexAccountPlaylistsSheet: View {
             do {
                 let items = try await YandexClient.shared.fetchAccountPlaylists()
                 playlists = items
-                selected = Set(items.map(\\.id))
+                selected = Set(items.map(\.id))
                 errorMessage = nil
             } catch {
                 errorMessage = error.localizedDescription
@@ -1545,8 +1545,8 @@ struct YandexAccountPlaylistsSheet: View {
             }
             isImporting = false
             resultMessage = failed == 0
-                ? "Готово! Перенесено плейлистов: \\(completed)."
-                : "Перенесено: \\(completed). Не удалось: \\(failed). Неудачные плейлисты можно повторить отдельно."
+                ? "Готово! Перенесено плейлистов: \(completed)."
+                : "Перенесено: \(completed). Не удалось: \(failed). Неудачные плейлисты можно повторить отдельно."
             if failed == 0 { selected.removeAll() }
         }
     }
