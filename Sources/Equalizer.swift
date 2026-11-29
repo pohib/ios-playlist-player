@@ -272,23 +272,49 @@ final class SpectrumAnalyzer {
 
 struct SpectrumBars: View {
     @EnvironmentObject var spectrum: SpectrumModel
+    @EnvironmentObject var player: PlayerManager
     var height: CGFloat = 40
+    var barGap: CGFloat = 2
+    var glow: Bool = false
 
     var body: some View {
-        Canvas { ctx, size in
-            let n = max(spectrum.bars.count, 1)
-            let gap: CGFloat = 2
-            let w = (size.width - gap * CGFloat(n - 1)) / CGFloat(n)
-            let shading = GraphicsContext.Shading.linearGradient(
-                Gradient(colors: [Theme.accentA, Theme.accentB]),
-                startPoint: CGPoint(x: 0, y: size.height), endPoint: CGPoint(x: 0, y: 0))
-            for (i, v) in spectrum.bars.enumerated() {
-                let h = max(2, size.height * CGFloat(v))
-                let rect = CGRect(x: CGFloat(i) * (w + gap), y: size.height - h, width: w, height: h)
-                ctx.fill(Path(roundedRect: rect, cornerRadius: w / 2), with: shading)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !player.isPlaying)) { timeline in
+            Canvas { ctx, size in
+                let values = spectrum.bars
+                let n = max(values.count, 1)
+                let gap = min(barGap, size.width / CGFloat(n * 2))
+                let w = max(1, (size.width - gap * CGFloat(n - 1)) / CGFloat(n))
+                let time = timeline.date.timeIntervalSinceReferenceDate
+                let hasSignal = values.contains(where: { $0 > 0.025 })
+                let shading = GraphicsContext.Shading.linearGradient(
+                    Gradient(colors: [Theme.accentA, Theme.accentB, Color.white.opacity(0.9)]),
+                    startPoint: CGPoint(x: 0, y: size.height), endPoint: CGPoint(x: 0, y: 0))
+
+                for i in 0..<n {
+                    let real = i < values.count ? CGFloat(values[i]) : 0
+                    let wave = (sin(time * (2.1 + Double(i % 7) * 0.17) + Double(i) * 0.73)
+                                + cos(time * 1.35 - Double(i) * 0.41)) * 0.5
+                    let envelope = 0.18 + 0.82 * abs(wave)
+                    let fallback = player.isPlaying ? CGFloat(envelope) * (hasSignal ? 0.12 : 0.62) : 0
+                    let amplitude = min(1, max(player.isPlaying ? 0.055 : 0.025,
+                                               real * (hasSignal ? 0.92 : 0.2) + fallback))
+                    let barHeight = max(2, size.height * amplitude)
+                    let rect = CGRect(x: CGFloat(i) * (w + gap),
+                                      y: (size.height - barHeight) / 2,
+                                      width: w, height: barHeight)
+                    if glow {
+                        ctx.drawLayer { layer in
+                            layer.addFilter(.blur(radius: 5))
+                            layer.fill(Path(roundedRect: rect, cornerRadius: w / 2),
+                                       with: .color(Theme.accentA.opacity(0.48)))
+                        }
+                    }
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: w / 2), with: shading)
+                }
             }
         }
         .frame(height: height)
+        .accessibilityLabel("Анимированный частотный спектр")
     }
 }
 
