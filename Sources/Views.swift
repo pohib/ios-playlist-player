@@ -881,7 +881,7 @@ struct PlaylistDetailView: View {
                 notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
             }
         }
-.listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
+.listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -1921,8 +1921,8 @@ struct TrackRow: View {
             }
             .fixedSize()
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 10)
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1948,8 +1948,8 @@ struct TrackRow: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(.horizontal, 4)
-            .padding(.vertical, 3)
+            .padding(.horizontal, 3)
+            .padding(.vertical, 1)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1958,8 +1958,8 @@ struct TrackRow: View {
                                      startPoint: .leading, endPoint: .trailing)
                     : LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.075)],
                                      startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 1)
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .opacity(track.isPlayable ? 1 : 0.78)
