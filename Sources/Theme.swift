@@ -184,3 +184,20 @@ struct PlaylistCover: View {
         .aspectRatio(1, contentMode: .fit)
     }
 }
+
+
+/// Поле ввода в общей стеклянной стилистике приложения.
+struct GlassTextFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        configuration
+            .font(.system(size: 16, weight: .medium, design: .rounded))
+            .foregroundStyle(.white)
+            .tint(Theme.accentA)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 13)
+            .background(Color.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Theme.accentA.opacity(0.24), lineWidth: 1))
+    }
+}
+
