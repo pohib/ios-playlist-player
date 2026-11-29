@@ -201,7 +201,7 @@ private final class StreamSpectrumTapContext {
 
         pcm.frameLength = AVAudioFrameCount(min(frameCount, 8192))
         guard let values = analyzer.analyze(pcm) else { return }
-        DispatchQueue.main.async { [weak spectrum] in
+        DispatchQueue.main.async { [weak spectrum = self.spectrum] in
             spectrum?.push(values)
         }
     }
