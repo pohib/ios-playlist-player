@@ -14,6 +14,25 @@ data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<
 class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
 
+    suspend fun importYandexPlaylist(url: String): ImportResult = withContext(Dispatchers.IO) {
+        val imported = YandexMusicClient().importPublicPlaylist(url)
+        val existing = dao.findPlaylistBySourceUrl(imported.sourceUrl)
+        val playlistId = existing?.id ?: UUID.randomUUID().toString()
+        val playlist = PlaylistEntity(
+            id = playlistId,
+            title = existing?.title?.takeIf { it.isNotBlank() } ?: imported.title,
+            sourceUrl = imported.sourceUrl,
+            lastSyncedAt = System.currentTimeMillis(),
+            removeMissingOnSync = existing?.removeMissingOnSync ?: false,
+            customCoverPath = existing?.customCoverPath,
+            isSinglesBucket = false,
+            sortOrder = existing?.sortOrder ?: 0
+        )
+        val tracks = imported.tracks.map { it.copy(playlistId = playlistId) }
+        dao.replacePlaylist(playlist, tracks)
+        ImportResult(1, tracks.size, emptyList())
+    }
+
     suspend fun toggleFavorite(track: TrackEntity) = withContext(Dispatchers.IO) {
         val favorites = dao.getPlaylist(LibraryIds.FAVORITES) ?: PlaylistEntity(
             id = LibraryIds.FAVORITES,
