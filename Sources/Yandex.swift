@@ -405,7 +405,7 @@ final class YandexClient {
               let uid = Self.string(account["uid"]) else {
             throw AppError(message: "Не удалось определить пользователя Яндекс Музыки. Переподключи аккаунт.")
         }
-        guard let raw = try await request("/users/\\(uid)/playlists/list") as? [[String: Any]] else {
+        guard let raw = try await request("/users/\(uid)/playlists/list") as? [[String: Any]] else {
             throw AppError(message: "Яндекс Музыка вернула список плейлистов в неизвестном формате.")
         }
         let playlists = raw.compactMap { item -> YandexAccountPlaylist? in
@@ -416,9 +416,9 @@ final class YandexClient {
             let cover = (item["cover"] as? [String: Any])?["uri"] as? String
                 ?? item["coverUri"] as? String
             return YandexAccountPlaylist(
-                id: "\\(owner):\\(kind)",
+                id: "\(owner):\(kind)",
                 title: title?.isEmpty == false ? String(title!.prefix(120)) : "Плейлист",
-                url: "https://music.yandex.ru/users/\\(owner)/playlists/\\(kind)",
+                url: "https://music.yandex.ru/users/\(owner)/playlists/\(kind)",
                 trackCount: max(0, count),
                 coverURL: Self.coverURL(cover)
             )
