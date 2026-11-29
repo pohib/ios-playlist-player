@@ -881,7 +881,7 @@ struct PlaylistDetailView: View {
                 notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
             }
         }
-.listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
+.listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -1922,7 +1922,7 @@ struct TrackRow: View {
             .fixedSize()
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 10)
+        .padding(.vertical, 12)
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -2186,14 +2186,18 @@ struct FullPlayerView: View {
                     .scaleEffect(player.isPlaying ? 1 : 0.96)
                     .animation(AppPreferences.coverAnimationEnabled ? .spring(response: 0.5, dampingFraction: 0.72) : .none,
                                value: player.isPlaying)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 316)
+            .overlay {
                 HStack {
                     Button {
                         Theme.haptic(.soft)
                         player.previousTrack()
                     } label: {
                         Image(systemName: "chevron.left")
-                            .font(.system(size: 25, weight: .bold))
-                            .foregroundStyle(Color.white.opacity(0.78))
+                            .font(.system(size: 25, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.43))
                             .frame(width: 48, height: 72)
                             .contentShape(Rectangle())
                     }
@@ -2205,20 +2209,17 @@ struct FullPlayerView: View {
                         player.next()
                     } label: {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 25, weight: .bold))
-                            .foregroundStyle(Color.white.opacity(0.78))
+                            .font(.system(size: 25, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.43))
                             .frame(width: 48, height: 72)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Следующий трек")
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 2)
-                .shadow(color: Theme.accentB.opacity(0.42), radius: 12)
+                .padding(.horizontal, 14)
+                .shadow(color: .black.opacity(0.16), radius: 7)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 316)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 12)
