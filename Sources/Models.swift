@@ -36,6 +36,8 @@ struct Track: Identifiable, Codable {
     var ymURL: String?
     /// ID и ссылка Apple Music для перехода к оригиналу.
     var appleMusicID: String?
+    /// ID плейлиста из экспорта Spotify (для дедупликации импортов).
+    var spotifyID: String?
     var appleMusicURL: String?
     /// Идентификатор и ссылка на исходный трек Spotify.
     var spotifyID: String?
