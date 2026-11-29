@@ -99,6 +99,55 @@ enum YandexCredentials {
             SecItemAdd(item as CFDictionary, nil)
         }
     }
+
+    private static let refreshService = "com.pohib.playlistplayer.yandex.refresh"
+
+    static var refreshToken: String? {
+        get {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: refreshService,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            var item: CFTypeRef?
+            guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+                  let data = item as? Data else { return nil }
+            return String(data: data, encoding: .utf8)
+        }
+        set {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: refreshService
+            ]
+            SecItemDelete(query as CFDictionary)
+            guard let value = newValue, !value.isEmpty, let data = value.data(using: .utf8) else { return }
+            var item = query
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            SecItemAdd(item as CFDictionary, nil)
+        }
+    }
+
+    static var tokenExpiresAt: Date? {
+        get { UserDefaults.standard.object(forKey: "yandex.oauth.expires_at") as? Date }
+        set {
+            if let newValue { UserDefaults.standard.set(newValue, forKey: "yandex.oauth.expires_at") }
+            else { UserDefaults.standard.removeObject(forKey: "yandex.oauth.expires_at") }
+        }
+    }
+
+    static func save(accessToken: String, refreshToken: String?, expiresIn: Double?) {
+        token = accessToken
+        if let refreshToken { self.refreshToken = refreshToken }
+        if let expiresIn { tokenExpiresAt = Date().addingTimeInterval(expiresIn) }
+    }
+
+    static func clear() {
+        token = nil
+        refreshToken = nil
+        tokenExpiresAt = nil
+    }
 }
 
 /// Авторизация Яндекс Музыки через OAuth Device Flow.
@@ -184,7 +233,11 @@ final class YandexOAuthLogin {
             if (200..<300).contains(tokenResponse.statusCode),
                let accessToken = payload?["access_token"] as? String,
                !accessToken.isEmpty {
-                YandexCredentials.token = accessToken
+                YandexCredentials.save(
+                    accessToken: accessToken,
+                    refreshToken: payload?["refresh_token"] as? String,
+                    expiresIn: payload?["expires_in"] as? Double
+                )
                 return
             }
 
@@ -225,7 +278,50 @@ final class YandexClient {
         session = URLSession(configuration: config)
     }
 
+    private func refreshCredentialsIfNeeded() async {
+        guard YandexCredentials.token != nil,
+              let refreshToken = YandexCredentials.refreshToken,
+              let expiresAt = YandexCredentials.tokenExpiresAt,
+              expiresAt.timeIntervalSinceNow < 90 else { return }
+
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let fields = [
+            "grant_type": "refresh_token",
+            "refresh_token": refreshToken,
+            "client_id": "23cabbbdc6cd418abb4b39c32c41195d",
+            "client_secret": "53bc75238f0c4d08a118e51fe9203300"
+        ]
+        let body = fields.map { key, value in
+            "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value)"
+        }.joined(separator: "&")
+        var request = URLRequest(url: URL(string: "https://oauth.yandex.ru/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data(body.utf8)
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+                  let accessToken = payload["access_token"] as? String else {
+                if let http = response as? HTTPURLResponse, http.statusCode == 400 {
+                    YandexCredentials.clear()
+                }
+                return
+            }
+            YandexCredentials.save(
+                accessToken: accessToken,
+                refreshToken: payload["refresh_token"] as? String ?? refreshToken,
+                expiresIn: payload["expires_in"] as? Double
+            )
+        } catch {
+            // При временной сетевой ошибке оставляем старый токен.
+        }
+    }
+
     private func request(_ path: String, method: String = "GET", form: [String: String]? = nil) async throws -> Any {
+        await refreshCredentialsIfNeeded()
         guard let url = URL(string: base + path) else { throw AppError(message: "Некорректный адрес Яндекс Музыки.") }
         var req = URLRequest(url: url)
         req.httpMethod = method
