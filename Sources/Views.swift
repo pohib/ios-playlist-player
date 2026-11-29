@@ -132,6 +132,7 @@ struct PlaylistsView: View {
     @State private var showImport = false
     @State private var showNewLocal = false
     @State private var showFolderImporter = false
+    @State private var showAudioImporter = false
     @State private var showEQ = false
     @State private var showYandexSettings = false
     @State private var showYandexPlaylists = false
@@ -184,10 +185,11 @@ struct PlaylistsView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Импорт по ссылке (VK, Яндекс Музыка)", systemImage: "link") { linkText = ""; showImport = true }
+                    Button("Добавить трек или плейлист по ссылке", systemImage: "link") { linkText = ""; showImport = true }
                     if YandexCredentials.token != nil {
                         Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
                     }
+                    Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") { showAudioImporter = true }
                     Button("Импортировать папки", systemImage: "folder") { showFolderImporter = true }
                     Button("Новый плейлист", systemImage: "plus.rectangle.on.folder") { newTitle = ""; showNewLocal = true }
                 } label: {
@@ -206,6 +208,17 @@ struct PlaylistsView: View {
         .sheet(isPresented: $showYandexSettings) { YandexSettingsView() }
         .sheet(isPresented: $showYandexPlaylists) { YandexAccountPlaylistsSheet() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
+        .fileImporter(isPresented: $showAudioImporter, allowedContentTypes: [.audio],
+                      allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result else { return }
+            Task {
+                let id = library.createLocalPlaylist(title: "Локальные треки")
+                let count = await library.addLocalFiles(urls, to: id)
+                if count == 0 { library.deletePlaylist(id: id) }
+                notice = Notice(title: count > 0 ? "Готово" : "Не удалось импортировать",
+                                text: count > 0 ? "Добавлено отдельных треков: \(count)." : "Не удалось прочитать выбранные аудиофайлы.")
+            }
+        }
         .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder],
                       allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
@@ -344,9 +357,11 @@ struct PlaylistsView: View {
             Text("Здесь пока пусто").font(.title3.bold())
             Text("Импортируй плейлист VK или Яндекс Музыки по ссылке либо загрузи папки с музыкой с устройства")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Импорт по ссылке") { linkText = ""; showImport = true }
+            Button("Добавить трек или плейлист по ссылке") { linkText = ""; showImport = true }
                 .buttonStyle(GradientButtonStyle())
                 .padding(.horizontal, 40)
+            Button("Добавить аудиофайлы") { showAudioImporter = true }
+                .buttonStyle(SoftButtonStyle())
             Button("Импортировать папки") { showFolderImporter = true }
                 .buttonStyle(SoftButtonStyle())
         }
@@ -676,6 +691,13 @@ struct PlaylistDetailView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if isBusy { ProgressView() }
+                if playlist.sourceURL != nil && !isEditing {
+                    Button { sync() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(isBusy)
+                    .accessibilityLabel("Обновить плейлист из источника")
+                }
                 editToolsMenu(playlist)
                 if isEditing {
                     Button("Готово") { isEditing = false; selection = [] }.fontWeight(.semibold)
@@ -782,8 +804,6 @@ struct PlaylistDetailView: View {
             }
             if playlist.sourceURL != nil {
                 Divider()
-                Button("Обновить из источника", systemImage: "arrow.triangle.2.circlepath") { sync() }
-                    .disabled(isBusy)
                 Button("Привести порядок к исходному", systemImage: "list.number") { sync(matchOrder: true) }
                     .disabled(isBusy)
                 Toggle("Удалять пропавшие при обновлении", isOn: Binding(
@@ -1779,6 +1799,7 @@ struct TrackRow: View {
                             Image(systemName: isPlaying ? "waveform" : "pause.fill")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(.white)
+                                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
                         }
                         .offset(x: 4, y: 4)
                 }
@@ -1788,28 +1809,33 @@ struct TrackRow: View {
                     .font(.subheadline.weight(isCurrent ? .bold : .semibold))
                     .foregroundStyle(isCurrent ? Theme.accentA : Color.primary)
                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                HStack(spacing: 5) {
-                    if offlineAvailable {
-                        Label("Офлайн", systemImage: "arrow.down.circle.fill")
-                            .foregroundStyle(Color.green)
-                    } else if !track.isPlayable {
-                        Label("Нужен звук", systemImage: "link.badge.plus")
-                            .foregroundStyle(Color.orange)
-                    } else if track.source == .yandex {
-                        Label("Яндекс", systemImage: "music.note")
-                            .foregroundStyle(Theme.accentB)
-                    }
+                if !track.isPlayable {
+                    Label("Нужен звук", systemImage: "link.badge.plus")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.orange)
+                        .lineLimit(1)
+                } else if track.source == .yandex && !offlineAvailable {
+                    Label("Яндекс", systemImage: "music.note")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.accentB)
+                        .lineLimit(1)
                 }
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .lineLimit(1)
             }
             Spacer(minLength: 4)
-            Text(formatTime(Double(track.duration)))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background(Color.white.opacity(0.055), in: Capsule())
+            HStack(spacing: 6) {
+                Text(formatTime(Double(track.duration)))
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 4)
+                    .background(Color.white.opacity(0.055), in: Capsule())
+                if offlineAvailable {
+                    Image(systemName: "arrow.down.circle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.green)
+                        .accessibilityLabel("Трек загружен")
+                }
+            }
         }
         .padding(.vertical, 5)
         .contentShape(Rectangle())
