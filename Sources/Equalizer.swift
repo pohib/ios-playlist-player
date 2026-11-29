@@ -303,7 +303,7 @@ struct SpectrogramView: View {
         let envelopeInput: Double = max(0.0, (wave + 1.48) / 2.96)
         let envelope: Double = 0.12 + 0.88 * Foundation.pow(envelopeInput, 1.7)
         let movingBand: Double = 0.25 + 0.13 * Foundation.sin(phase * 0.45)
-        let bandDistance: Double = Foundation.abs(frequency - movingBand)
+        let bandDistance: Double = abs(frequency - movingBand)
         let bandShape: Double = 0.35 + 0.65 * (1.0 - bandDistance * 1.6)
         let pulse: Double = 0.55 + 0.45 * Foundation.sin(position * 9.0 + phase)
         let rawLevel: Double = envelope * bandShape * pulse
