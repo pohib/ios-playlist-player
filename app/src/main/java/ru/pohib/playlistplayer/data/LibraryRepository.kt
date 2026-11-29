@@ -14,6 +14,25 @@ data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<
 class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
 
+    suspend fun toggleFavorite(track: TrackEntity) = withContext(Dispatchers.IO) {
+        val favorites = dao.getPlaylist(LibraryIds.FAVORITES) ?: PlaylistEntity(
+            id = LibraryIds.FAVORITES,
+            title = "Избранное",
+            sortOrder = Int.MIN_VALUE
+        ).also { dao.upsertPlaylist(it) }
+        val existing = dao.getTracks(favorites.id).firstOrNull { it.favoriteKey == track.favoriteKey }
+        if (existing != null) {
+            dao.deleteTrack(existing.id)
+        } else {
+            dao.upsertTracks(listOf(track.copy(
+                id = UUID.randomUUID().toString(),
+                playlistId = favorites.id,
+                addedManually = true,
+                sortOrder = 0
+            )))
+        }
+    }
+
     suspend fun importAudio(uris: List<Uri>): ImportResult = withContext(Dispatchers.IO) {
         val playlist = dao.findSinglesBucket() ?: PlaylistEntity(
             id = UUID.randomUUID().toString(),
