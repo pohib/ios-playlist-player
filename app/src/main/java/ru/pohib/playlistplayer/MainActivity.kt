@@ -97,6 +97,7 @@ import ru.pohib.playlistplayer.data.LibraryRepository
 import ru.pohib.playlistplayer.data.YandexOAuthClient
 import ru.pohib.playlistplayer.data.YandexTokenStore
 import ru.pohib.playlistplayer.data.YandexMusicClient
+import ru.pohib.playlistplayer.data.VkClient
 import ru.pohib.playlistplayer.data.LibraryIds
 import ru.pohib.playlistplayer.data.PlaylistEntity
 import ru.pohib.playlistplayer.data.TrackEntity
@@ -424,6 +425,7 @@ class MainActivity : ComponentActivity() {
         val uri = when {
             !track.localUri.isNullOrBlank() -> track.localUri
             track.source.name == "YANDEX" -> YandexMusicClient(this).resolveAudioUrl(track)
+            track.source.name == "VK" -> VkClient().resolveAudioUrl(track)
             else -> null
         } ?: return null
         val artwork = track.coverPath?.let { Uri.fromFile(File(it)) }
