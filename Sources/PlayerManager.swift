@@ -56,6 +56,7 @@ final class PlayerManager: ObservableObject {
     private var prefetchTask: Task<Void, Never>?
     private var timer: Timer?
     private var artwork: MPMediaItemArtwork?
+    private var lastNowPlayingUpdate = Date.distantPast
     private var failureStreak = 0
     private var loaded = false
     private var sleepDeadline: Date?
@@ -465,6 +466,7 @@ final class PlayerManager: ObservableObject {
                 return
             }
             lastApplePlaybackStatus = status
+            refreshNowPlayingProgressIfNeeded()
             SpectrumModel.shared.decay()
             return
         }
@@ -480,6 +482,7 @@ final class PlayerManager: ObservableObject {
                 updateNowPlaying()
             }
         }
+        refreshNowPlayingProgressIfNeeded()
         if !(active === engineBackend && playing) { SpectrumModel.shared.decay() }
     }
 
@@ -513,6 +516,21 @@ final class PlayerManager: ObservableObject {
             Task { @MainActor in self?.seek(to: position) }
             return .success
         }
+        c.playCommand.isEnabled = currentTrack != nil
+        c.pauseCommand.isEnabled = currentTrack != nil
+        c.togglePlayPauseCommand.isEnabled = currentTrack != nil
+        c.nextTrackCommand.isEnabled = !queue.isEmpty && (position + 1 < queue.count || repeatMode == .all)
+        c.previousTrackCommand.isEnabled = !queue.isEmpty
+        c.changePlaybackPositionCommand.isEnabled = currentTrack != nil && clock.duration.isFinite && clock.duration > 0
+        c.skipForwardCommand.isEnabled = false
+        c.skipBackwardCommand.isEnabled = false
+    }
+
+    private func refreshNowPlayingProgressIfNeeded() {
+        guard currentTrack != nil else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastNowPlayingUpdate) >= 1 else { return }
+        updateNowPlaying()
     }
 
     private func updateNowPlaying() {
@@ -520,15 +538,27 @@ final class PlayerManager: ObservableObject {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             return
         }
+        let duration = clock.duration.isFinite ? max(0, clock.duration) : 0
+        let elapsed = clock.currentTime.isFinite ? min(max(0, clock.currentTime), duration > 0 ? duration : .greatestFiniteMagnitude) : 0
+        let effectiveRate = isAppleMusicActive ? 1.0 : Double(playbackRate)
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: t.title,
             MPMediaItemPropertyArtist: t.artist,
-            MPMediaItemPropertyPlaybackDuration: clock.duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: clock.currentTime,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+            MPMediaItemPropertyPlaybackDuration: duration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? effectiveRate : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: effectiveRate
         ]
         if let a = artwork { info[MPMediaItemPropertyArtwork] = a }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        lastNowPlayingUpdate = Date()
+        let commands = MPRemoteCommandCenter.shared()
+        commands.playCommand.isEnabled = true
+        commands.pauseCommand.isEnabled = true
+        commands.togglePlayPauseCommand.isEnabled = true
+        commands.nextTrackCommand.isEnabled = !queue.isEmpty && (position + 1 < queue.count || repeatMode == .all)
+        commands.previousTrackCommand.isEnabled = !queue.isEmpty
+        commands.changePlaybackPositionCommand.isEnabled = duration > 0
     }
 
     private func loadArtwork(for track: Track) {
