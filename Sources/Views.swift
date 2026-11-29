@@ -243,13 +243,19 @@ struct PlaylistsView: View {
                     case .audio:
                         let count = await library.importLocalTracks(urls)
                         let failure = library.lastLocalImportError
-                        notice = Notice(
-                            title: count == urls.count ? "Готово" : (count > 0 ? "Импорт завершён частично" : "Ошибка импорта аудио"),
-                            text: [
-                                "Добавлено треков: \\(count) из \\(urls.count).",
-                                failure.map { "Не удалось импортировать:\\n\\($0)" }
-                            ].compactMap { $0 }.joined(separator: "\\n\\n")
-                        )
+                        let importTitle: String
+                        if count == urls.count {
+                            importTitle = "Готово"
+                        } else if count > 0 {
+                            importTitle = "Импорт завершён частично"
+                        } else {
+                            importTitle = "Ошибка импорта аудио"
+                        }
+                        var importMessage = "Добавлено треков: \\(count) из \\(urls.count)."
+                        if let failure, !failure.isEmpty {
+                            importMessage += "\\n\\nНе удалось импортировать:\\n\\(failure)"
+                        }
+                        notice = Notice(title: importTitle, text: importMessage)
                     case .folders:
                         let result = await library.importFolders(urls)
                         notice = result.tracks == 0
