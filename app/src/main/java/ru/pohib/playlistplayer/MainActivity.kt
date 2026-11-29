@@ -259,7 +259,6 @@ class MainActivity : ComponentActivity() {
                 },
                 onDeletePlaylist = { id ->
                     lifecycleScope.launch {
-                        repository.deletePlaylist(id)
                         offlineBatchJob?.cancel()
                         repository.deletePlaylist(id)
                         offlineStorageBytes = repository.offlineStorageUsageBytes()
