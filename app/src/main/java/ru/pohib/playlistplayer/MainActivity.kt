@@ -1325,7 +1325,7 @@ private fun ColumnScope.LibraryScreen(
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             items(playlists, key = { it.id }) { playlist ->
-                var dragDistance by remember(playlist.id) { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                var dragDistance by remember(playlist.id) { mutableStateOf(0f) }
                 val dragModifier = if (editingPlaylists) Modifier.pointerInput(playlist.id, editingPlaylists) {
                     detectDragGesturesAfterLongPress(
                         onDragStart = { dragDistance = 0f },
