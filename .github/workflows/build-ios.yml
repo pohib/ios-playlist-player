@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-26
@@ -35,10 +38,18 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/PlaylistPlayer.app Payload/
           zip -r PlaylistPlayer.ipa Payload
 
-      - uses: actions/upload-artifact@v4
+      - name: Publish IPA to GitHub Releases
+        uses: softprops/action-gh-release@v2
         with:
-          name: PlaylistPlayer-ipa
-          path: PlaylistPlayer.ipa
+          tag_name: ios-latest
+          name: iOS — latest build
+          prerelease: true
+          make_latest: false
+          draft: false
+          files: PlaylistPlayer.ipa
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          generate_release_notes: false
 
       - uses: actions/upload-artifact@v4
         if: always()
