@@ -302,6 +302,8 @@ class MainActivity : ComponentActivity() {
                         importMessage = "Удалено офлайн-копий: $removed"
                     }
                 },
+                sleepRemainingSeconds = sleepRemainingSeconds,
+                sleepAfterTrack = sleepAfterTrack,
                 onSetSleepTimer = { minutes ->
                     sleepAfterTrack = false
                     if (minutes == null) {
@@ -644,6 +646,10 @@ private fun PlaylistPlayerApp(
     onDownloadPlaylist: (String) -> Unit,
     onCancelOfflineDownload: () -> Unit,
     onClearOfflineDownloads: () -> Unit,
+    sleepRemainingSeconds: Long,
+    sleepAfterTrack: Boolean,
+    onSetSleepTimer: (Int?) -> Unit,
+    onSleepAfterTrack: () -> Unit,
     onDeleteTrack: (String) -> Unit,
     onDownloadTrack: (TrackEntity) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
