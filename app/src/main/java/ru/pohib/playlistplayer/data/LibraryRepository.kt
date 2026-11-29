@@ -14,8 +14,21 @@ data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<
 class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
 
+    suspend fun importYandexAccountPlaylists(): ImportResult = withContext(Dispatchers.IO) {
+        val remote = YandexMusicClient(context).fetchAccountPlaylists()
+        var playlistCount = 0
+        var trackCount = 0
+        val failures = mutableListOf<String>()
+        remote.forEach { item ->
+            runCatching { importYandexPlaylist(item.url) }
+                .onSuccess { result -> playlistCount += result.playlists; trackCount += result.tracks }
+                .onFailure { error -> failures += "${item.title}: ${error.message ?: "ошибка импорта"}" }
+        }
+        ImportResult(playlistCount, trackCount, failures.take(5))
+    }
+
     suspend fun importYandexPlaylist(url: String): ImportResult = withContext(Dispatchers.IO) {
-        val imported = YandexMusicClient().importPublicPlaylist(url)
+        val imported = YandexMusicClient(context).importPublicPlaylist(url)
         val existing = dao.findPlaylistBySourceUrl(imported.sourceUrl)
         val playlistId = existing?.id ?: UUID.randomUUID().toString()
         val playlist = PlaylistEntity(
