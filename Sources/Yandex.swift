@@ -206,8 +206,7 @@ final class YandexOAuthLogin {
         // Повторяем только временные сетевые ошибки, не скрывая OAuth-ответы.
         let retryable: Set<URLError.Code> = [
             .networkConnectionLost, .notConnectedToInternet, .timedOut,
-            .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed,
-            .networkUnavailableReason
+            .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed
         ]
         var lastError: Error?
         for attempt in 0..<6 {
