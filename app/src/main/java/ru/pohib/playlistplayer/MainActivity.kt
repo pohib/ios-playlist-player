@@ -1194,6 +1194,7 @@ private fun PlaylistPlayerApp(
             FullPlayerDialog(
                 playlists = library,
                 currentTrack = queueTracks.getOrNull(queueIndex),
+                favoriteKeys = favoriteKeys,
                 onDeleteTrack = onDeleteTrack,
                 onRemoveOffline = onRemoveOffline,
                 onTransferTracks = onTransferTracks,
@@ -2279,6 +2280,7 @@ private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playi
 private fun FullPlayerDialog(
     playlists: List<PlaylistEntity>,
     currentTrack: TrackEntity?,
+    favoriteKeys: Set<String>,
     onDeleteTrack: (String) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
@@ -2353,7 +2355,7 @@ private fun FullPlayerDialog(
                                     onClick = { onPlayNext(currentTrack); showTrackMenu = false }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("В избранное", color = Color.White) },
+                                    text = { Text(if (currentTrack.favoriteKey in favoriteKeys) "Убрать из избранного" else "В избранное", color = Color.White) },
                                     onClick = { onToggleFavorite(currentTrack); showTrackMenu = false }
                                 )
                                 DropdownMenuItem(
