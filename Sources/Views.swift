@@ -360,6 +360,17 @@ struct PlaylistsView: View {
                 }
                 .buttonStyle(CardPressStyle())
                 .contextMenu {
+                    if playlist.id != LibraryStore.favoritesID {
+                        Button(playlist.isPinned == true ? "Открепить" : "Закрепить", systemImage: playlist.isPinned == true ? "pin.slash" : "pin") {
+                            library.setPlaylistPinned(id: playlist.id, isPinned: playlist.isPinned != true)
+                        }
+                        Button("Переместить выше", systemImage: "arrow.up") {
+                            library.movePlaylist(id: playlist.id, offset: -1)
+                        }
+                        Button("Переместить ниже", systemImage: "arrow.down") {
+                            library.movePlaylist(id: playlist.id, offset: 1)
+                        }
+                    }
                     Button("Название и обложка", systemImage: "pencil") { editing = IDBox(id: playlist.id) }
                     Button("Дублировать", systemImage: "plus.square.on.square") {
                         if let copyID = library.duplicatePlaylist(id: playlist.id) {
@@ -554,6 +565,15 @@ struct PlaylistCard: View {
                         .stroke(Color.white.opacity(0.12), lineWidth: 0.5))
                     .shadow(color: .black.opacity(0.4), radius: 12, y: 8)
                 badge.padding(8)
+                if playlist.isPinned == true {
+                    Image(systemName: "pin.fill")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(7)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                }
             }
             Text(playlist.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 .multilineTextAlignment(.leading)
