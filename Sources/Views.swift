@@ -111,14 +111,6 @@ struct PlaylistsView: View {
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
-                Button { showEQ = true } label: {
-                    Image(systemName: "slider.vertical.3")
-                        .font(.system(size: 17, weight: .semibold))
-                        .frame(width: 36, height: 36)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Эквалайзер")
-
                 Button { showYandexSettings = true } label: {
                     Image(systemName: "gearshape.fill")
                         .font(.system(size: 15, weight: .semibold))
@@ -130,6 +122,14 @@ struct PlaylistsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Настройки")
+
+                Button { showEQ = true } label: {
+                    Image(systemName: "slider.vertical.3")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Эквалайзер")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -161,14 +161,11 @@ struct PlaylistsView: View {
                     : Notice(title: "Готово", text: "Создано плейлистов: \(r.playlists), треков: \(r.tracks)")
             }
         }
-        .alert("Импорт по ссылке", isPresented: $showImport) {
-            TextField("Ссылка на плейлист или трек", text: $linkText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("Импортировать") { startImport() }
-            Button("Отмена", role: .cancel) {}
-        } message: {
-            Text("VK (vk.ru/audio_playlist123_5, vk.com/music/playlist/…) или Яндекс Музыка (music.yandex.ru/users/…/playlists/…)")
+        .sheet(isPresented: $showImport) {
+            ImportLinkSheet { link in
+                linkText = link
+                startImport(link)
+            }
         }
         .alert("Новый плейлист", isPresented: $showNewLocal) {
             TextField("Название", text: $newTitle)
@@ -280,8 +277,13 @@ struct PlaylistsView: View {
         .padding(.top, 60)
     }
 
-    private func startImport() {
-        let link = linkText
+    private func startImport(_ rawLink: String? = nil) {
+        let link = rawLink ?? linkText
+        let isYandexLink = YandexURL.isPlaylist(link) || YandexURL.isTrack(link)
+        guard !isYandexLink || YandexCredentials.token != nil else {
+            notice = Notice(title: "Сначала войди в Яндекс", text: "Подключи аккаунт Яндекса в настройках, затем повтори импорт. Плейлисты VK по-прежнему импортируются без входа.")
+            return
+        }
         isImporting = true
         Task {
             do { try await library.importLink(link) }
@@ -360,7 +362,7 @@ struct PlaylistEditSheet: View {
                         }
 
                         TextField("Название плейлиста", text: $title)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(GlassTextFieldStyle())
 
                         Text("Название и обложка хранятся только на этом устройстве. Обновление плейлиста из VK или Яндекс Музыки их не меняет.")
                             .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -953,7 +955,7 @@ struct TrackLinkSheet: View {
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
                     TextField("Ссылка на трек VK", text: $link)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(GlassTextFieldStyle())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button {
@@ -1016,6 +1018,135 @@ struct TrackLinkSheet: View {
     }
 }
 
+
+
+// MARK: - Дружелюбный импорт по ссылке
+
+struct ImportLinkSheet: View {
+    let onImport: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+    @State private var isYandexConnected = YandexCredentials.token != nil
+    @State private var showYandexSettings = false
+
+    private var isYandexLink: Bool {
+        YandexURL.isPlaylist(link) || YandexURL.isTrack(link)
+    }
+
+    private var canImport: Bool {
+        !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!isYandexLink || isYandexConnected)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Image(systemName: "link.circle.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(Theme.accentGradient)
+                        Text("Добавить музыку").font(.title2.bold())
+                        Text("Вставь ссылку на плейлист или отдельный трек — мы перенесём его в твою медиатеку.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "music.note")
+                                .font(.title3)
+                                .foregroundStyle(Theme.accentA)
+                                .frame(width: 40, height: 40)
+                                .background(Theme.accentA.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Яндекс Музыка").font(.headline)
+                                Text(isYandexConnected ? "Аккаунт подключён" : "Сначала подключи аккаунт")
+                                    .font(.caption).foregroundStyle(isYandexConnected ? .green : .secondary)
+                            }
+                            Spacer()
+                            Image(systemName: isYandexConnected ? "checkmark.circle.fill" : "lock.circle")
+                                .foregroundStyle(isYandexConnected ? .green : .secondary)
+                        }
+                        if !isYandexConnected {
+                            Text("Чтобы клонировать плейлист из Яндекс Музыки, сначала войди в аккаунт. Это займёт всего минуту.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Button {
+                                showYandexSettings = true
+                            } label: {
+                                Label("Войти в Яндекс", systemImage: "person.crop.circle.badge.checkmark")
+                            }
+                            .buttonStyle(GradientButtonStyle())
+                        } else {
+                            Text("Готово к импорту: вставь ссылку на плейлист Яндекса ниже.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Theme.accentA.opacity(0.18), lineWidth: 1))
+
+                    HStack(spacing: 10) {
+                        Image(systemName: "vk.logo")
+                            .font(.title3)
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 40)
+                            .background(Color.blue.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("ВКонтакте").font(.headline)
+                            Text("Вход не нужен — публичные плейлисты доступны сразу")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
+                    .padding(16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Ссылка").font(.subheadline.weight(.semibold))
+                        TextField("Вставь ссылку на плейлист или трек", text: $link)
+                            .textFieldStyle(GlassTextFieldStyle())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .onChange(of: link) { _, _ in }
+                        if isYandexLink && !isYandexConnected {
+                            Label("Для этой ссылки нужен вход в Яндекс", systemImage: "info.circle")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                    }
+
+                    Button {
+                        let value = link.trimmingCharacters(in: .whitespacesAndNewlines)
+                        dismiss()
+                        onImport(value)
+                    } label: {
+                        Label("Импортировать", systemImage: "arrow.down.circle.fill")
+                    }
+                    .buttonStyle(GradientButtonStyle())
+                    .disabled(!canImport)
+                    .opacity(canImport ? 1 : 0.55)
+                }
+                .padding(20)
+            }
+            .background { AppBackground() }
+            .navigationTitle("Импорт")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .sheet(isPresented: $showYandexSettings, onDismiss: {
+            isYandexConnected = YandexCredentials.token != nil
+        }) {
+            YandexSettingsView()
+        }
+        .preferredColorScheme(.dark)
+    }
+}
 
 // MARK: - Доступ к Яндекс Музыке
 
@@ -1096,6 +1227,7 @@ struct YandexSettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            .textFieldStyle(GlassTextFieldStyle())
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1558,7 +1690,7 @@ struct LinkWizardSheet: View {
 
             HStack(spacing: 8) {
                 TextField("или вставь ссылку сюда", text: $manual)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(GlassTextFieldStyle())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 Button("Привязать") { attach(manual, to: track) }
