@@ -17,8 +17,8 @@ enum FileDownloader {
         try fm.moveItem(at: tmp, to: dest)
     }
 
-    
-    
+    /// Сохраняет прямой аудиофайл или экспортирует доступный HLS-поток в локальный M4A.
+    /// Экспорт выполняется самим AVFoundation; защищённые/недоступные потоки не обходятся.
     static func downloadAudio(_ url: URL, to dest: URL) async throws {
         if url.absoluteString.lowercased().contains(".m3u8") {
             try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -52,13 +52,13 @@ enum FileDownloader {
         }
     }
 
-    
+    /// Проверка, что файл действительно можно открыть как аудио.
     static func isReadableAudio(_ url: URL) -> Bool {
         (try? AVAudioFile(forReading: url)) != nil
     }
 }
 
-
+/// Временный кэш: трек VK скачивается целиком в mp3 и играет через engine (нужно для эквалайзера и спектра).
 actor StreamCache {
     static let shared = StreamCache()
     private var inflight: [String: Task<URL, Error>] = [:]
@@ -104,7 +104,7 @@ actor StreamCache {
     }
 }
 
-
+/// Скачивание плейлиста для офлайн: Playlists/<uuid>/<uuid трека>.mp3
 @MainActor
 final class DownloadManager: ObservableObject {
     struct Job {
