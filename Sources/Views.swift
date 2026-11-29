@@ -1914,17 +1914,31 @@ struct TrackRow: View {
             if isCurrent {
                 ZStack {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(Color(red: 0.035, green: 0.025, blue: 0.085))
+                        .fill(LinearGradient(
+                            colors: [Theme.bgTop.opacity(0.96), Theme.bgBottom.opacity(0.94)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Circle()
+                        .fill(Theme.accentB.opacity(isPlaying ? 0.28 : 0.14))
+                        .frame(width: 190, height: 190)
+                        .blur(radius: 48)
+                        .offset(x: 76, y: -18)
+                    Circle()
+                        .fill(Theme.accentA.opacity(isPlaying ? 0.20 : 0.10))
+                        .frame(width: 150, height: 150)
+                        .blur(radius: 42)
+                        .offset(x: -72, y: 22)
                     SpectrumAnalyzerBackground(isActive: isPlaying)
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .opacity(isPlaying ? 0.88 : 0.48)
+                        .opacity(isPlaying ? 0.94 : 0.48)
                     LinearGradient(colors: [
-                        Color.black.opacity(0.68),
-                        Color.black.opacity(0.34),
-                        Color.black.opacity(0.12)
+                        Theme.bgTop.opacity(0.58),
+                        Theme.bgBottom.opacity(0.28),
+                        Theme.bgBottom.opacity(0.06)
                     ], startPoint: .leading, endPoint: .trailing)
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Theme.accentA.opacity(0.30), lineWidth: 0.8)
+                        .stroke(LinearGradient(colors: [
+                            Theme.accentA.opacity(0.48), Theme.accentB.opacity(0.38)
+                        ], startPoint: .leading, endPoint: .trailing), lineWidth: 0.9)
                 }
             }
         }
@@ -2022,10 +2036,19 @@ struct MiniPlayer: View {
                             .shadow(color: Theme.accentA.opacity(0.36), radius: 9, y: 3)
                     }
                 }
+                Button {
+                    Theme.haptic(.soft)
+                    player.previous()
+                } label: {
+                    Image(systemName: "backward.fill").font(.title3).foregroundStyle(Color.white)
+                        .frame(width: 34, height: 40)
+                }
+                .accessibilityLabel("Предыдущий трек")
                 Button { player.next() } label: {
                     Image(systemName: "forward.fill").font(.title3).foregroundStyle(Color.white)
                         .frame(width: 34, height: 40)
                 }
+                .accessibilityLabel("Следующий трек")
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
@@ -2129,16 +2152,30 @@ struct FullPlayerView: View {
                 RoundedRectangle(cornerRadius: 28, style: .continuous)
                     .fill(LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.025)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 276, height: 276)
-                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 1))
-                TrackCover(track: player.currentTrack, size: 252)
-                    .shadow(color: Theme.accentA.opacity(0.18), radius: 22, y: 12)
+                    .frame(width: 316, height: 316)
+                    .overlay(RoundedRectangle(cornerRadius: 32, style: .continuous)
+                        .stroke(LinearGradient(colors: [
+                            Theme.accentA.opacity(0.38), Theme.accentB.opacity(0.34)
+                        ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
+                TrackCover(track: player.currentTrack, size: 292)
+                    .shadow(color: Theme.accentA.opacity(0.22), radius: 26, y: 14)
                     .offset(x: coverDragOffset)
                     .scaleEffect(player.isPlaying ? 1 : 0.96)
                     .animation(AppPreferences.coverAnimationEnabled ? .spring(response: 0.5, dampingFraction: 0.72) : .none,
                                value: player.isPlaying)
+                HStack {
+                    Image(systemName: "chevron.left")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                }
+                .font(.system(size: 16, weight: .black))
+                .foregroundStyle(.white.opacity(0.94))
+                .padding(.horizontal, 7)
+                .frame(width: 354)
+                .shadow(color: Theme.accentB.opacity(0.9), radius: 9)
+                .allowsHitTesting(false)
             }
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 12)
