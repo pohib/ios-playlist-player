@@ -58,6 +58,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -1186,7 +1187,7 @@ private fun ColumnScope.LibraryScreen(
                     Button(onClick = onPickAudio) { Text("Добавить аудиофайлы") }
                     Button(onClick = { importLinkDialog = true }) { Text("Импортировать по ссылке") }
                     Button(onClick = onPickFolder) { Text("Импортировать папку") }
-                    importMessage?.let { Text(it, color = if (it.startsWith("Добавлено")) Color(0xFF8BE0B0) else AccentColor) }
+                    OperationStatus(importMessage)
                 }
             }
         }
@@ -1211,7 +1212,7 @@ private fun ColumnScope.LibraryScreen(
                 }
             }
         }
-        importMessage?.let { Text(it, color = Color.LightGray, modifier = Modifier.padding(vertical = 8.dp)) }
+        OperationStatus(importMessage, Modifier.padding(vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
             Button(onClick = onPickAudio) { Text("Добавить аудио") }
@@ -1468,7 +1469,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                 }
             }
         }
-        importMessage?.let { Text(it, color = AccentColor, modifier = Modifier.padding(top = 8.dp)) }
+        OperationStatus(importMessage, Modifier.padding(top = 8.dp))
     }
 }
 
@@ -1706,6 +1707,60 @@ private fun SettingsScreen(
                 TextButton(onClick = { showClearOfflineDialog = false }) { Text("Отмена") }
             }
         )
+    }
+}
+
+@Composable
+private fun OperationStatus(message: String?, modifier: Modifier = Modifier) {
+    if (message.isNullOrBlank()) return
+    val normalized = message.lowercase()
+    val isWarning = listOf("предупреждение", "часть треков пропущена", "ошибок:").any(normalized::contains)
+    val isError = !isWarning && listOf(
+        "не удалось", "ошибка", "отклон", "не предоставил", "не найден",
+        "недоступ", "не разрешил", "превышает", "отсутствует коррект"
+    ).any(normalized::contains)
+    val isRunning = listOf(
+        "импортирую", "загружаю", "подготовка", "скачивается", "обновляю",
+        "ожидание подтверждения", "запрашиваю код", "плеер ещё подключается"
+    ).any(normalized::contains)
+    val tint = when {
+        isError -> Color(0xFFFF7F91)
+        isWarning -> Color(0xFFFFC078)
+        isRunning -> AccentColor
+        else -> Color(0xFF82DDAA)
+    }
+    val symbol = when {
+        isError -> "!"
+        isWarning -> "⚠"
+        isRunning -> null
+        else -> "✓"
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = tint.copy(alpha = 0.10f),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (isRunning) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(17.dp),
+                    color = tint,
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Text(symbol.orEmpty(), color = tint, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                message,
+                color = tint,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
