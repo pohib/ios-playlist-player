@@ -203,6 +203,9 @@ final class VKClient {
         if let k = p.key { titleData["access_key"] = k }
         let titlePayload = try? await call("audio.getPlaylistById", titleData)
         let playlistResponse = titlePayload?["response"] as? [String: Any]
+        let resolvedAccessKey = p.key
+            ?? (playlistResponse?["access_key"] as? String)
+            ?? (playlistResponse?["access_hash"] as? String)
         let name = (playlistResponse?["title"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -225,7 +228,7 @@ final class VKClient {
         // Если VK не включил композиции в getPlaylistById, используем отдельный
         // источник идентификаторов. Этот путь также поддерживает ссылки с ключом.
         if tracks.isEmpty {
-            let entity = "\(p.owner)_\(p.id)" + (p.key.map { "_\($0)" } ?? "")
+            let entity = "\(p.owner)_\(p.id)" + (resolvedAccessKey.map { "_\($0)" } ?? "")
             let idsPayload = try await call("audio.getIdsBySource", [
                 "source": "playlist", "entity_id": entity, "ref": ""
             ])
