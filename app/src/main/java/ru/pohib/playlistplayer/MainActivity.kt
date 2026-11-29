@@ -248,9 +248,25 @@ class MainActivity : ComponentActivity() {
                 },
                 onDeletePlaylist = { id ->
                     lifecycleScope.launch {
-                        dao.deleteTracks(id)
-                        dao.deletePlaylist(id)
+                        repository.deletePlaylist(id)
                         if (selectedPlaylistId == id) selectedPlaylistId = null
+                    }
+                },
+                onDownloadPlaylist = { id ->
+                    lifecycleScope.launch {
+                        importMessage = "Подготовка офлайн-загрузки плейлиста…"
+                        runCatching {
+                            repository.downloadPlaylistOffline(id) { done, total, title ->
+                                runOnUiThread {
+                                    importMessage = "Офлайн-загрузка: $done/$total · $title"
+                                }
+                            }
+                        }.onSuccess { result ->
+                            importMessage = "Офлайн сохранено: ${result.downloaded}" +
+                                if (result.failures.isNotEmpty()) ". Ошибок: ${result.failures.size}" else ""
+                        }.onFailure { error ->
+                            importMessage = error.message ?: "Не удалось скачать плейлист."
+                        }
                     }
                 },
                 onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
@@ -554,9 +570,11 @@ private fun PlaylistPlayerApp(
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
+    onDownloadPlaylist: (String) -> Unit,
     onDeleteTrack: (String) -> Unit,
     onDownloadTrack: (TrackEntity) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
+    onDownloadPlaylist: (String) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
@@ -612,7 +630,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
                 } else {
                     SettingsScreen(
@@ -917,6 +935,13 @@ private fun ColumnScope.PlaylistDetailScreen(
             Column(Modifier.weight(1f)) {
                 Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${tracks.size} треков", color = Color.LightGray)
+            }
+            if (tracks.any { it.source != ru.pohib.playlistplayer.data.TrackSource.LOCAL && !it.offlineDownload }) {
+                TextButton(onClick = { onDownloadPlaylist(currentPlaylistId.orEmpty()) }) {
+                    Icon(Icons.Default.Download, null, tint = Pink)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Скачать всё", color = Pink)
+                }
             }
             if (!sourceUrl.isNullOrBlank()) {
                 TextButton(onClick = { onRefreshPlaylist(currentPlaylistId.orEmpty()) }) {
