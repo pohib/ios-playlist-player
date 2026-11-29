@@ -338,8 +338,6 @@ class MainActivity : ComponentActivity() {
                 eqGains = eqGains,
                 eqPresetName = eqPresetName,
                 eqUserPresets = eqUserPresets,
-                spectrumEnabled = spectrumEnabled,
-                spectrumHistory = spectrumHistory,
                 onEqEnabledChange = { enabled ->
                     eqEnabled = enabled
                     audioEffects.setEnabled(enabled)
