@@ -1842,60 +1842,75 @@ struct TrackRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 11) {
-            ZStack(alignment: .bottomTrailing) {
-                TrackCover(track: track, size: 48)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
-                if isCurrent {
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(Theme.accentGradient)
-                        .frame(width: 19, height: 19)
-                        .overlay {
-                            Image(systemName: isPlaying ? "waveform" : "pause.fill")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.white)
-                                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
-                        }
-                        .offset(x: 4, y: 4)
+        ZStack(alignment: .trailing) {
+            if isCurrent {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(LinearGradient(colors: [Theme.accentA.opacity(0.17), Theme.accentB.opacity(0.09),
+                                                   Color.white.opacity(0.025)],
+                                         startPoint: .leading, endPoint: .trailing))
+                SpectrumBars(height: 42, barGap: 3, glow: true)
+                    .padding(.horizontal, 12)
+                    .opacity(isPlaying ? 0.42 : 0.12)
+                    .allowsHitTesting(false)
+            }
+            HStack(spacing: 11) {
+                ZStack(alignment: .bottomTrailing) {
+                    TrackCover(track: track, size: 48)
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+                    if isCurrent {
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(Theme.accentGradient)
+                            .frame(width: 19, height: 19)
+                            .overlay {
+                                Image(systemName: isPlaying ? "waveform" : "pause.fill")
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(.white)
+                                    .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
+                            }
+                            .offset(x: 4, y: 4)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(track.title).lineLimit(1)
+                        .font(.subheadline.weight(isCurrent ? .bold : .semibold))
+                        .foregroundStyle(isCurrent ? Theme.accentA : Color.primary)
+                    Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if !track.isPlayable {
+                        Label("Нужен звук", systemImage: "link.badge.plus")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Color.orange)
+                            .lineLimit(1)
+                    } else if track.source == .yandex && !offlineAvailable {
+                        Label("Яндекс", systemImage: "music.note")
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(Theme.accentB)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 6) {
+                    if offlineAvailable {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.green)
+                            .accessibilityLabel("Трек загружен")
+                    }
+                    Text(formatTime(Double(track.duration)))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.075), in: Capsule())
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(track.title).lineLimit(1)
-                    .font(.subheadline.weight(isCurrent ? .bold : .semibold))
-                    .foregroundStyle(isCurrent ? Theme.accentA : Color.primary)
-                Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                if !track.isPlayable {
-                    Label("Нужен звук", systemImage: "link.badge.plus")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.orange)
-                        .lineLimit(1)
-                } else if track.source == .yandex && !offlineAvailable {
-                    Label("Яндекс", systemImage: "music.note")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Theme.accentB)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 4)
-            HStack(spacing: 6) {
-                Text(formatTime(Double(track.duration)))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 4)
-                    .background(Color.white.opacity(0.055), in: Capsule())
-                if offlineAvailable {
-                    Image(systemName: "arrow.down.circle.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.green)
-                        .accessibilityLabel("Трек загружен")
-                }
-            }
+            .padding(.horizontal, isCurrent ? 9 : 0)
+            .padding(.vertical, 7)
         }
-        .padding(.vertical, 5)
-        .contentShape(Rectangle())
+        .padding(.vertical, 2)
+        .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .opacity(track.isPlayable ? 1 : 0.78)
+        .animation(.easeInOut(duration: 0.22), value: isCurrent)
     }
 }
 
@@ -1910,7 +1925,9 @@ struct MiniPlayer: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 TrackCover(track: player.currentTrack, size: 46)
-                VStack(alignment: .leading, spacing: 2) {
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 0.8))
+                VStack(alignment: .leading, spacing: 3) {
                     Text(player.currentTrack?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
                     if let error = player.errorMessage {
                         Text(error).font(.caption2).foregroundStyle(.red).lineLimit(2)
@@ -1919,7 +1936,7 @@ struct MiniPlayer: View {
                             .foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 4)
                 if player.isLoading {
                     ProgressView().frame(width: 40, height: 40)
                 } else {
@@ -1931,27 +1948,47 @@ struct MiniPlayer: View {
                             .font(.headline).foregroundStyle(Color.white)
                             .frame(width: 40, height: 40)
                             .background(Theme.accentGradient, in: Circle())
+                            .shadow(color: Theme.accentA.opacity(0.36), radius: 9, y: 3)
                     }
                 }
                 Button { player.next() } label: {
                     Image(systemName: "forward.fill").font(.title3).foregroundStyle(Color.white)
+                        .frame(width: 34, height: 40)
                 }
             }
-            .padding(10)
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 5)
+
+            SpectrumBars(height: 22, barGap: 3, glow: true)
+                .padding(.horizontal, 14)
+                .opacity(player.isPlaying ? 0.68 : 0.22)
+                .padding(.bottom, 5)
 
             GeometryReader { g in
                 let progress = clock.duration > 0 ? min(1, clock.currentTime / clock.duration) : 0
+                Capsule().fill(Color.white.opacity(0.10))
                 Capsule().fill(Theme.accentGradient)
-                    .frame(width: g.size.width * progress, height: 4)
+                    .frame(width: g.size.width * progress, height: 3)
             }
-            .frame(height: 4)
+            .frame(height: 3)
             .padding(.horizontal, 14)
-            .padding(.bottom, 7)
+            .padding(.bottom, 8)
         }
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(.ultraThinMaterial)
+                .overlay(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(Theme.accentGradient.opacity(0.12))
+                        .blur(radius: 18)
+                        .padding(8)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
         .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(player.isPlaying ? Theme.accentA.opacity(0.55) : Color.white.opacity(0.1), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+            .stroke(player.isPlaying ? Theme.accentA.opacity(0.52) : Color.white.opacity(0.12), lineWidth: 1))
+        .shadow(color: Theme.accentB.opacity(player.isPlaying ? 0.18 : 0.07), radius: 18, y: 7)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
     }
@@ -2147,11 +2184,24 @@ struct FullPlayerView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
         .background {
-            ZStack {
+            ZStack(alignment: .bottom) {
                 AppBackground()
                 TrackCover(track: player.currentTrack, size: 700, corner: 0)
-                    .blur(radius: 80)
-                    .opacity(0.38)
+                    .blur(radius: 82)
+                    .opacity(0.32)
+                VStack(spacing: 0) {
+                    Spacer()
+                    SpectrumBars(height: 190, barGap: 4, glow: true)
+                        .opacity(player.isPlaying ? 0.30 : 0.08)
+                        .blur(radius: 0.6)
+                        .mask(LinearGradient(colors: [.clear, .white, .white.opacity(0.15)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 24)
+                }
+                .allowsHitTesting(false)
+                RadialGradient(colors: [Theme.accentA.opacity(player.isPlaying ? 0.13 : 0.04), .clear],
+                               center: .bottom, startRadius: 12, endRadius: 360)
             }
             .clipped()
             .ignoresSafeArea()
