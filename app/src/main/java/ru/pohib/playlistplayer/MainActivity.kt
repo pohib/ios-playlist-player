@@ -18,6 +18,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -1404,8 +1405,14 @@ private fun ColumnScope.LibraryScreen(
                     modifier = Modifier.fillMaxWidth()
                         .then(dragModifier)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xEE302B50), Color(0xDD1B1A32), AccentColor.copy(alpha = 0.10f))))
-                        .border(1.dp, if (editingPlaylists) AccentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                        .background(
+                            if (editingPlaylists) {
+                                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.42f), Color(0xEE302B50), Violet.copy(alpha = 0.30f), Color(0xDD1B1A32)))
+                            } else {
+                                Brush.linearGradient(listOf(Color(0xEE302B50), Color(0xDD1B1A32), AccentColor.copy(alpha = 0.10f)))
+                            }
+                        )
+                        .border(1.dp, if (editingPlaylists) AccentColor.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
                         .clickable(enabled = !editingPlaylists) { onOpenPlaylist(playlist.id) },
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     shape = RoundedCornerShape(18.dp)
@@ -1890,7 +1897,7 @@ private fun SettingsScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Анимация обложки", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Плавное изменение масштаба обложки при воспроизведении", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text("Плавное 3D-вращение и лёгкая пульсация обложки во время воспроизведения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = coverAnimationEnabled, onCheckedChange = onCoverAnimationChange)
                 }
@@ -2174,9 +2181,20 @@ private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playi
     )
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
+    val coverTransition = rememberInfiniteTransition(label = "mini-cover-animation")
+    val coverRotation by coverTransition.animateFloat(0f, 360f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart), label = "mini-cover-rotation")
+    val coverPulse by coverTransition.animateFloat(1f, 1.035f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "mini-cover-pulse")
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(artworkUri, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).graphicsLayer { scaleX = coverScale; scaleY = coverScale })
+            TrackArtwork(
+                artworkUri,
+                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).graphicsLayer {
+                    rotationY = if (coverAnimationEnabled && playing) coverRotation else 0f
+                    scaleX = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
+                    scaleY = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
+                    cameraDistance = 12f * density
+                }
+            )
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -2241,6 +2259,9 @@ private fun FullPlayerDialog(
         animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
         label = "full-cover-scale"
     )
+    val coverTransition = rememberInfiniteTransition(label = "full-cover-animation")
+    val coverRotation by coverTransition.animateFloat(0f, 360f, infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart), label = "full-cover-rotation")
+    val coverPulse by coverTransition.animateFloat(1f, 1.035f, infiniteRepeatable(tween(1900), RepeatMode.Reverse), label = "full-cover-pulse")
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -2266,7 +2287,15 @@ private fun FullPlayerDialog(
                         .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.95f), AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    TrackArtwork(artworkUri, Modifier.fillMaxSize().graphicsLayer { scaleX = coverScale; scaleY = coverScale })
+                    TrackArtwork(
+                        artworkUri,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            rotationY = if (coverAnimationEnabled && playing) coverRotation else 0f
+                            scaleX = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
+                            scaleY = coverScale * if (coverAnimationEnabled && playing) coverPulse else 1f
+                            cameraDistance = 12f * density
+                        }
+                    )
                     if (spectrumEnabled) {
                         SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
                     }
