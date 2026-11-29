@@ -431,10 +431,24 @@ final class LibraryStore: ObservableObject {
         return playlist.id
     }
 
+    private static let appleMusicLibrarySongsID = "library-songs"
+
+    private func existingAppleMusicPlaylist(id: String, url: String?) -> Playlist? {
+        if let exact = playlists.first(where: { $0.appleMusicID == id }) { return exact }
+        guard let url,
+              case .playlist(let catalogID) = AppleMusicURL.parse(url) else { return nil }
+        return playlists.first { playlist in
+            if playlist.appleMusicID == catalogID { return true }
+            guard let source = playlist.sourceURL,
+                  case .playlist(let sourceID) = AppleMusicURL.parse(source) else { return false }
+            return sourceID == catalogID
+        }
+    }
+
     @discardableResult
     func importAppleMusicPlaylist(url: String) async throws -> UUID {
         let imported = try await AppleMusicClient.shared.fetchPlaylist(url: url)
-        if let existing = playlists.first(where: { $0.appleMusicID == imported.id }) {
+        if let existing = existingAppleMusicPlaylist(id: imported.id, url: imported.url) {
             _ = try await syncPlaylist(id: existing.id)
             return existing.id
         }
@@ -453,7 +467,7 @@ final class LibraryStore: ObservableObject {
     @discardableResult
     func importAppleMusicLibraryPlaylist(id: String) async throws -> UUID {
         let imported = try await AppleMusicClient.shared.fetchLibraryPlaylist(id: id)
-        if let existing = playlists.first(where: { $0.appleMusicID == imported.id }) {
+        if let existing = existingAppleMusicPlaylist(id: imported.id, url: imported.url) {
             _ = try await syncPlaylist(id: existing.id)
             return existing.id
         }
@@ -463,6 +477,31 @@ final class LibraryStore: ObservableObject {
             tracks: imported.tracks,
             lastSyncedAt: Date(),
             appleMusicID: imported.id
+        )
+        playlists.insert(playlist, at: 0)
+        save()
+        return playlist.id
+    }
+
+    @discardableResult
+    func importAppleMusicLibrarySongs() async throws -> UUID {
+        let tracks = try await AppleMusicClient.shared.fetchLibrarySongs()
+        guard !tracks.isEmpty else {
+            throw AppError(message: "В медиатеке Apple Music не найдено песен для импорта.")
+        }
+        if let existing = playlists.first(where: { $0.appleMusicID == Self.appleMusicLibrarySongsID }) {
+            mutate(existing.id) {
+                $0.title = "Медиатека Apple Music"
+                $0.tracks = tracks
+                $0.lastSyncedAt = Date()
+            }
+            return existing.id
+        }
+        let playlist = Playlist(
+            title: "Медиатека Apple Music",
+            tracks: tracks,
+            lastSyncedAt: Date(),
+            appleMusicID: Self.appleMusicLibrarySongsID
         )
         playlists.insert(playlist, at: 0)
         save()
@@ -482,7 +521,11 @@ final class LibraryStore: ObservableObject {
         }
         let remote: [Track]
         if let appleMusicID = p.appleMusicID {
-            remote = try await AppleMusicClient.shared.fetchLibraryPlaylist(id: appleMusicID).tracks
+            if appleMusicID == Self.appleMusicLibrarySongsID {
+                remote = try await AppleMusicClient.shared.fetchLibrarySongs()
+            } else {
+                remote = try await AppleMusicClient.shared.fetchLibraryPlaylist(id: appleMusicID).tracks
+            }
         } else if let url = p.sourceURL, YandexURL.isPlaylist(url) {
             remote = try await YandexClient.shared.fetchPlaylist(url: url).tracks
         } else if let url = p.sourceURL {
