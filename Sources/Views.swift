@@ -216,10 +216,14 @@ struct BusyCard: View {
 
 private struct PlaylistGridReorderDelegate: DropDelegate {
     @Binding var draggingPlaylistID: UUID?
+    @Binding var dragExitWorkItem: DispatchWorkItem?
     let targetPlaylistID: UUID
     let library: LibraryStore
 
     func dropEntered(info: DropInfo) {
+        dragExitWorkItem?.cancel()
+        dragExitWorkItem = nil
+
         guard let draggingPlaylistID,
               draggingPlaylistID != targetPlaylistID,
               draggingPlaylistID != LibraryStore.favoritesID,
@@ -240,7 +244,21 @@ private struct PlaylistGridReorderDelegate: DropDelegate {
         DropProposal(operation: .move)
     }
 
+    func dropExited(info: DropInfo) {
+        // SwiftUI doesn't expose a drag-cancel callback for onDrag. Delay cleanup
+        // briefly so moving between cards doesn't terminate an active reorder.
+        dragExitWorkItem?.cancel()
+        let cleanup = DispatchWorkItem {
+            draggingPlaylistID = nil
+            dragExitWorkItem = nil
+        }
+        dragExitWorkItem = cleanup
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: cleanup)
+    }
+
     func performDrop(info: DropInfo) -> Bool {
+        dragExitWorkItem?.cancel()
+        dragExitWorkItem = nil
         draggingPlaylistID = nil
         return true
     }
@@ -266,6 +284,7 @@ struct PlaylistsView: View {
     @State private var editing: IDBox?
     @State private var showPlaylistManager = false
     @State private var draggingPlaylistID: UUID?
+    @State private var dragExitWorkItem: DispatchWorkItem?
 
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
@@ -445,7 +464,9 @@ struct PlaylistsView: View {
                 NavigationLink(value: playlist.id) {
                     PlaylistCard(playlist: playlist)
                 }
-                .buttonStyle(CardPressStyle())
+                // A plain style avoids a stale pressed/highlight appearance when
+                // the system context menu or drag interaction is dismissed.
+                .buttonStyle(.plain)
                 .onDrag {
                     draggingPlaylistID = playlist.id
                     return NSItemProvider(object: playlist.id.uuidString as NSString)
@@ -454,6 +475,7 @@ struct PlaylistsView: View {
                     of: [UTType.text],
                     delegate: PlaylistGridReorderDelegate(
                         draggingPlaylistID: $draggingPlaylistID,
+                        dragExitWorkItem: $dragExitWorkItem,
                         targetPlaylistID: playlist.id,
                         library: library
                     )
