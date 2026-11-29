@@ -536,16 +536,25 @@ class MainActivity : ComponentActivity() {
                 onImportLink = { url ->
                     lifecycleScope.launch {
                         val isVk = repository.isVkPlaylistLink(url) || repository.isVkTrackLink(url)
+                        val vkLinkWithoutKey = VkClient().isPlaylistLinkWithoutAccessKey(url)
                         val isAppleMusic = AppleMusicClient(appleMusicDeveloperToken).parseLink(url) != null
-                        importMessage = when { isVk -> "Импортирую данные VK…"; isAppleMusic -> "Импортирую данные Apple Music…"; else -> "Импортирую ссылку Яндекс Музыки…" }
+                        importMessage = when {
+                            vkLinkWithoutKey -> "Предупреждение: ссылка VK без ключа доступа. Пробую импортировать…"
+                            isVk -> "Импортирую данные VK…"
+                            isAppleMusic -> "Импортирую данные Apple Music…"
+                            else -> "Импортирую ссылку Яндекс Музыки…"
+                        }
                         runCatching {
                             when { isVk -> repository.importVkLink(url); isAppleMusic -> repository.importAppleMusicLink(url, appleMusicDeveloperToken); else -> repository.importYandexLink(url) }
                         }
                             .onSuccess { result ->
-                                importMessage = "Импортировано треков: ${result.tracks}"
+                                importMessage = (if (vkLinkWithoutKey) "Предупреждение: ссылка VK без ключа доступа. " else "") +
+                                    "Импортировано треков: ${result.tracks}" +
+                                    if (result.failures.isNotEmpty()) ". ${result.failures.joinToString("; ")}" else ""
                             }
                             .onFailure { error ->
-                                importMessage = error.message ?: "Не удалось импортировать плейлист."
+                                importMessage = (if (vkLinkWithoutKey) "Ссылка VK без ключа доступа. Используй «Поделиться» → «Поделиться через…» → «Копировать». " else "") +
+                                    (error.message ?: "Не удалось импортировать плейлист.")
                             }
                     }
                 },
@@ -1032,6 +1041,9 @@ private fun ColumnScope.LibraryScreen(
     var deleteDialog by remember { mutableStateOf(false) }
     var importLinkDialog by remember { mutableStateOf(false) }
     var playlistLink by remember { mutableStateOf("") }
+    val missingVkAccessKey = remember(playlistLink) {
+        VkClient().isPlaylistLinkWithoutAccessKey(playlistLink)
+    }
 
     if (importLinkDialog) {
         AlertDialog(
@@ -1040,13 +1052,27 @@ private fun ColumnScope.LibraryScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Вставь ссылку на публичный плейлист или трек VK, Яндекс Музыки или Apple Music.", color = Color.LightGray)
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Как скопировать ссылку VK для импорта", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Копировать».", color = Color.LightGray)
+                            Text("Нужная ссылка выглядит так:", color = Color.LightGray)
+                            Text("https://vk.ru/audio-192178570_456239073_4c158d1a31d9286725", color = Pink)
+                        }
+                    }
                     OutlinedTextField(
                         value = playlistLink,
                         onValueChange = { playlistLink = it },
                         label = { Text("Ссылка на плейлист или трек") },
-                        placeholder = { Text("vk.ru/audio_playlist… или music.yandex.ru/…") },
+                        placeholder = { Text("vk.ru/audio-… или music.yandex.ru/…") },
                         singleLine = true
                     )
+                    if (missingVkAccessKey) {
+                        Text(
+                            "В этой ссылке VK нет ключа доступа. Обычная кнопка «Копировать ссылку» часто создаёт такой формат. Импорт всё равно будет запущен, но VK может не отдать содержимое без ключа. Скопируй ссылку через «Поделиться» → «Поделиться через…» → «Копировать».",
+                            color = Color(0xFFFFC078)
+                        )
+                    }
                 }
             },
             confirmButton = {
