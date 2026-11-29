@@ -103,6 +103,76 @@ class LibraryRepositoryFileCleanupTest {
         assertTrue("Repository cleanup must stay inside its managed audio directory", external.exists())
     }
 
+    @Test
+    fun toggleFavoriteAddsAndRemovesCopyWithoutDeletingSource() = runBlocking {
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "playlist", title = "Playlist"))
+        val source = TrackEntity(
+            id = "source-track",
+            playlistId = "playlist",
+            source = TrackSource.YANDEX,
+            artist = "Artist",
+            title = "Track",
+            yandexId = "yandex-track"
+        )
+        database.playlistDao().upsertTracks(listOf(source))
+
+        repository.toggleFavorite(source)
+
+        val favorite = database.playlistDao().getTracks(LibraryIds.FAVORITES).single()
+        assertTrue(favorite.id != source.id)
+        assertTrue(favorite.addedManually)
+        assertTrue(database.playlistDao().getTrack(source.id) != null)
+
+        repository.toggleFavorite(source)
+
+        assertTrue(database.playlistDao().getTracks(LibraryIds.FAVORITES).isEmpty())
+        assertTrue(database.playlistDao().getTrack(source.id) != null)
+    }
+
+    @Test
+    fun copyingTracksKeepsSourceAndCreatesTargetEntry() = runBlocking {
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "source", title = "Source"))
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "target", title = "Target"))
+        val source = TrackEntity(
+            id = "source-track",
+            playlistId = "source",
+            source = TrackSource.YANDEX,
+            artist = "Artist",
+            title = "Track",
+            yandexId = "yandex-track"
+        )
+        database.playlistDao().upsertTracks(listOf(source))
+
+        repository.transferTracks(listOf(source), "target", move = false)
+
+        assertTrue(database.playlistDao().getTracks("source").single().id == source.id)
+        val copied = database.playlistDao().getTracks("target").single()
+        assertTrue(copied.id != source.id)
+        assertTrue(copied.yandexId == source.yandexId)
+    }
+
+    @Test
+    fun movingTracksUpdatesPlaylistWithoutDuplicatingEntry() = runBlocking {
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "source", title = "Source"))
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "target", title = "Target"))
+        val source = TrackEntity(
+            id = "source-track",
+            playlistId = "source",
+            source = TrackSource.YANDEX,
+            artist = "Artist",
+            title = "Track",
+            yandexId = "yandex-track"
+        )
+        database.playlistDao().upsertTracks(listOf(source))
+
+        repository.transferTracks(listOf(source), "target", move = true)
+
+        assertTrue(database.playlistDao().getTracks("source").isEmpty())
+        val moved = database.playlistDao().getTracks("target").single()
+        assertTrue(moved.id == source.id)
+        assertTrue(moved.playlistId == "target")
+    }
+
     private fun track(id: String, playlistId: String, audio: File) = TrackEntity(
         id = id,
         playlistId = playlistId,
