@@ -109,13 +109,18 @@ class YandexMusicClient {
     }
 
     private fun get(path: String): JSONObject = execute(
-        Request.Builder().url("https://api.music.yandex.net$path").get().build()
+        Request.Builder().url("https://api.music.yandex.net$path")
+            .header("User-Agent", "Yandex-Music-API")
+            .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023231")
+            .get().build()
     )
 
     private fun postTracks(ids: String): JSONObject {
         val body = FormBody.Builder().add("track-ids", ids).build()
         return execute(
             Request.Builder().url("https://api.music.yandex.net/tracks")
+                .header("User-Agent", "Yandex-Music-API")
+                .header("X-Yandex-Music-Client", "YandexMusicAndroid/24023231")
                 .post(body).build()
         )
     }
