@@ -120,6 +120,7 @@ struct RootView: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var library: LibraryStore
     @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
+    @AppStorage("app.accentTheme") private var accentTheme = AccentTheme.systemDefault.rawValue
     @State private var showPlayer = false
 
     var body: some View {
@@ -2023,6 +2024,7 @@ struct AppSettingsView: View {
     @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
     @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
     @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
+    @AppStorage("app.accentTheme") private var accentTheme = AccentTheme.systemDefault.rawValue
     @AppStorage("app.spectrum.mini.enabled") private var miniSpectrumEnabled = false
     @AppStorage("app.spectrum.playlist.enabled") private var playlistSpectrumEnabled = false
     @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
@@ -2151,6 +2153,33 @@ struct AppSettingsView: View {
                         Label("Таймер сна", systemImage: "moon.zzz")
                     }
                 }
+                Section("Цвет акцента") {
+                    ForEach(AccentTheme.allCases) { option in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                accentTheme = option.rawValue
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(LinearGradient(colors: [option.colors.0, option.colors.1],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 26, height: 26)
+                                Text(option.title)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if accentTheme == option.rawValue {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Theme.accentA)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("«По умолчанию» возвращает текущую розово-фиолетовую палитру приложения.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Внешний вид и управление") {
                     Toggle(isOn: $hapticsEnabled) {
                         Label("Тактильный отклик", systemImage: "hand.tap")
@@ -2196,6 +2225,7 @@ struct AppSettingsView: View {
                         hapticsEnabled = true
                         keepScreenAwake = false
                         coverAnimationEnabled = true
+                        accentTheme = AccentTheme.systemDefault.rawValue
                         miniSpectrumEnabled = false
                         playlistSpectrumEnabled = false
                         fullSpectrumEnabled = true
