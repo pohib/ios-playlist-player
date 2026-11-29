@@ -191,6 +191,11 @@ class MainActivity : ComponentActivity() {
                 },
                 onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
                 onToggleFavorite = { track -> lifecycleScope.launch { repository.toggleFavorite(track) } },
+                onEditTrack = { track, title, artist ->
+                    lifecycleScope.launch {
+                        dao.upsertTracks(listOf(track.copy(title = title.trim(), artist = artist.trim())))
+                    }
+                },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
@@ -320,6 +325,7 @@ private fun PlaylistPlayerApp(
     onDeletePlaylist: (String) -> Unit,
     onDeleteTrack: (String) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
+    onEditTrack: (TrackEntity, String, String) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
@@ -364,7 +370,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack = { track, title, artist -> lifecycleScope.launch { dao.upsertTracks(listOf(track.copy(title = title.trim(), artist = artist.trim()))) } })
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack)
                     }
                 } else {
                     SettingsPlaceholder()
