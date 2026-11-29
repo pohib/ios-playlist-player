@@ -285,16 +285,44 @@ final class LibraryStore: ObservableObject {
         }
     }
 
-    /// Удаляет скачанные файлы треков VK; сами треки остаются и играют по сети
-    func removeDownloads(in id: UUID) {
-        mutate(id) { p in
-            for i in p.tracks.indices where (p.tracks[i].isOfflineDownload == true || p.tracks[i].vkAudioId != nil) && p.tracks[i].localFilename != nil {
-                Self.removeFiles(of: p.tracks[i])
-                p.tracks[i].localFilename = nil
-                p.tracks[i].folder = nil
-                p.tracks[i].isOfflineDownload = nil
+    /// Удаляет офлайн-копию одного трека, сохраняя сам трек в плейлисте.
+    @discardableResult
+    func removeDownload(trackID: UUID, in id: UUID) -> Bool {
+        var removed = false
+        mutate(id) { playlist in
+            guard let index = playlist.tracks.firstIndex(where: { $0.id == trackID }),
+                  Self.isOfflineTrack(playlist.tracks[index]),
+                  let audioURL = AudioPaths.url(for: playlist.tracks[index]) else { return }
+            try? FileManager.default.removeItem(at: audioURL)
+            playlist.tracks[index].localFilename = nil
+            playlist.tracks[index].folder = nil
+            playlist.tracks[index].isOfflineDownload = nil
+            removed = true
+        }
+        return removed
+    }
+
+    /// Удаляет все офлайн-копии плейлиста, оставляя названия и метаданные треков.
+    @discardableResult
+    func removeDownloads(in id: UUID) -> Int {
+        var removed = 0
+        mutate(id) { playlist in
+            for index in playlist.tracks.indices where Self.isOfflineTrack(playlist.tracks[index]) {
+                if let audioURL = AudioPaths.url(for: playlist.tracks[index]) {
+                    try? FileManager.default.removeItem(at: audioURL)
+                }
+                playlist.tracks[index].localFilename = nil
+                playlist.tracks[index].folder = nil
+                playlist.tracks[index].isOfflineDownload = nil
+                removed += 1
             }
         }
+        return removed
+    }
+
+    private static func isOfflineTrack(_ track: Track) -> Bool {
+        track.localFilename != nil
+            && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex)
     }
 
     // MARK: - Импорт по ссылке (VK и Яндекс Музыка)
