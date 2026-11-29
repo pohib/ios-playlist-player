@@ -437,9 +437,9 @@ final class LibraryStore: ObservableObject {
         let tracks = try await SpotifyClient.shared.fetchPlaylist(remote)
         if let existing = playlists.first(where: { $0.spotifyID == remote.id }) {
             mutate(existing.id) { playlist in
-                let old = Dictionary(uniqueKeysWithValues: playlist.tracks.compactMap { track in
-                    track.spotifyID.map { ($0, track) }
-                })
+                let old = playlist.tracks.reduce(into: [String: Track]()) { result, track in
+                    if let id = track.spotifyID { result[id] = track }
+                }
                 playlist.tracks = tracks.map { incoming in
                     guard let previous = old[incoming.spotifyID ?? ""] else { return incoming }
                     var merged = incoming
@@ -471,9 +471,9 @@ final class LibraryStore: ObservableObject {
         guard !tracks.isEmpty else { throw AppError(message: "В сохранённых треках Spotify ничего не найдено.") }
         if let existing = playlists.first(where: { $0.spotifyID == id }) {
             mutate(existing.id) { playlist in
-                let old = Dictionary(uniqueKeysWithValues: playlist.tracks.compactMap { track in
-                    track.spotifyID.map { ($0, track) }
-                })
+                let old = playlist.tracks.reduce(into: [String: Track]()) { result, track in
+                    if let id = track.spotifyID { result[id] = track }
+                }
                 playlist.tracks = tracks.map { incoming in
                     guard let previous = old[incoming.spotifyID ?? ""] else { return incoming }
                     var merged = incoming
