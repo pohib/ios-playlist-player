@@ -190,6 +190,7 @@ struct PlaylistsView: View {
     @State private var notice: Notice?
     @State private var query = ""
     @State private var editing: IDBox?
+    @State private var showPlaylistManager = false
 
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
@@ -231,7 +232,13 @@ struct PlaylistsView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Эквалайзер")
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Button { showPlaylistManager = true } label: {
+                        Image(systemName: "pencil").font(.system(size: 16, weight: .semibold))
+                    }
+                    .accessibilityLabel("Редактировать плейлисты")
+                }
                 Menu {
                     Button("Добавить трек или плейлист по ссылке", systemImage: "link") { linkText = ""; showImport = true }
                     if YandexCredentials.token != nil {
@@ -269,6 +276,7 @@ struct PlaylistsView: View {
         .sheet(isPresented: $showAppleMusicPlaylists) { AppleMusicAccountPlaylistsSheet() }
         .sheet(isPresented: $showSpotifyPlaylists) { SpotifyAccountPlaylistsSheet() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
+        .sheet(isPresented: $showPlaylistManager) { PlaylistManagementSheet() }
         .fileImporter(
             isPresented: $showLocalImporter,
             allowedContentTypes: localImporterKind == .folders ? [.folder] : [.audio],
@@ -541,6 +549,79 @@ struct PlaylistsView: View {
             }
             isImporting = false
         }
+    }
+}
+
+struct PlaylistManagementSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var playlistToDelete: UUID?
+
+    private var playlists: [Playlist] {
+        library.orderedPlaylists.filter { $0.id != LibraryStore.favoritesID }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(playlists) { playlist in
+                        HStack(spacing: 12) {
+                            PlaylistCover(playlist: playlist).frame(width: 48, height: 48)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(playlist.title).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.primary).lineLimit(1)
+                                Text(playlist.summary).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 4)
+                            Button {
+                                library.setPlaylistPinned(id: playlist.id, isPinned: playlist.isPinned != true)
+                            } label: {
+                                Image(systemName: playlist.isPinned == true ? "pin.fill" : "pin")
+                                    .foregroundStyle(playlist.isPinned == true ? Theme.accentA : .secondary)
+                                    .frame(width: 36, height: 36).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(playlist.isPinned == true ? "Открепить" : "Закрепить")
+                        }
+                        .padding(.vertical, 4)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button(role: .destructive) { playlistToDelete = playlist.id } label: {
+                                Label("Удалить", systemImage: "trash")
+                            }
+                        }
+                    }
+                    .onMove { source, destination in
+                        library.reorderPlaylists(from: source, to: destination)
+                    }
+                } footer: {
+                    Text("Перетаскивай плейлисты за значок справа, закрепляй кнопкой с булавкой или смахни строку влево для удаления.")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppBackground())
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Плейлисты")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+            .confirmationDialog("Удалить плейлист?", isPresented: Binding(
+                get: { playlistToDelete != nil },
+                set: { if !$0 { playlistToDelete = nil } }
+            ), titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) {
+                    if let id = playlistToDelete { library.deletePlaylist(id: id) }
+                    playlistToDelete = nil
+                }
+                Button("Отмена", role: .cancel) { playlistToDelete = nil }
+            } message: {
+                Text("Плейлист и его локальные данные будут удалены.")
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
