@@ -198,7 +198,7 @@ final class YandexOAuthLogin: NSObject, ASWebAuthenticationPresentationContextPr
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
-            .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+            .first(where: \.isKeyWindow) ?? UIWindow(frame: .zero)
     }
 
     private static func randomString(length: Int) -> String {
@@ -345,7 +345,7 @@ final class YandexClient {
     func audioURL(for track: Track) async throws -> URL {
         guard let id = track.ymId else { throw AppError(message: "У трека нет ID Яндекс Музыки.") }
         guard YandexCredentials.token != nil else {
-            throw AppError(message: "Для воспроизведения треков Яндекс Музыки подключи OAuth-токен в настройках приложения.")
+            throw AppError(message: "Для воспроизведения треков Яндекс Музыки войди через Яндекс ID в настройках приложения.")
         }
         let result = try await request("/tracks/\(id)/download-info") as? [[String: Any]] ?? []
         let variants = result.filter { ($0["preview"] as? Bool) != true }
