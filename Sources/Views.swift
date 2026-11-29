@@ -881,11 +881,8 @@ struct PlaylistDetailView: View {
                 notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
             }
         }
-        .listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(isCurrent ? Theme.accentA.opacity(0.16) : Color.white.opacity(0.045))
-                .padding(.vertical, 2).padding(.horizontal, 6))
+        .listRowInsets(EdgeInsets(top: 7, leading: 14, bottom: 7, trailing: 14))
+        .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
             if !isEditing {
@@ -1877,23 +1874,9 @@ struct TrackRow: View {
 
     var body: some View {
         HStack(spacing: 11) {
-            ZStack(alignment: .bottomTrailing) {
-                TrackCover(track: track, size: 48)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
-                if isCurrent {
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(Theme.accentGradient)
-                        .frame(width: 19, height: 19)
-                        .overlay {
-                            Image(systemName: isPlaying ? "waveform" : "pause.fill")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.white)
-                                .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
-                        }
-                        .offset(x: 4, y: 4)
-                }
-            }
+            TrackCover(track: track, size: 48)
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
             VStack(alignment: .leading, spacing: 4) {
                 Text(track.title).lineLimit(1)
                     .font(.subheadline.weight(isCurrent ? .bold : .semibold))
@@ -1916,6 +1899,13 @@ struct TrackRow: View {
             .layoutPriority(1)
 
             HStack(spacing: 6) {
+                if isCurrent {
+                    Image(systemName: isPlaying ? "waveform" : "pause.fill")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(Theme.accentA)
+                        .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
+                        .accessibilityLabel(isPlaying ? "Сейчас играет" : "Воспроизведение приостановлено")
+                }
                 if offlineAvailable {
                     Image(systemName: "arrow.down.circle.fill")
                         .font(.system(size: 13, weight: .semibold))
@@ -1934,39 +1924,20 @@ struct TrackRow: View {
         .padding(.horizontal, 9)
         .padding(.vertical, 8)
         .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(isCurrent
-                        ? LinearGradient(colors: [Theme.bgTop.opacity(0.98), Theme.bgBottom.opacity(0.96)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing)
-                        : LinearGradient(colors: [Color.white.opacity(0.055), Color.white.opacity(0.025)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                if isCurrent {
-                    HStack(spacing: 0) {
-                        Theme.accentA.opacity(isPlaying ? 0.18 : 0.09)
-                        Theme.accentB.opacity(isPlaying ? 0.22 : 0.10)
-                    }
-                    .blur(radius: 28)
-                    if spectrumEnabled {
-                        SpectrumAnalyzerBackground(isActive: isPlaying)
-                            .frame(maxWidth: .infinity)
-                            .opacity(isPlaying ? 0.72 : 0.34)
-                    }
-                    LinearGradient(colors: [
-                        Theme.bgTop.opacity(0.82),
-                        Theme.bgBottom.opacity(0.48),
-                        Theme.bgBottom.opacity(0.24)
-                    ], startPoint: .leading, endPoint: .trailing)
-                }
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(isCurrent
-                        ? LinearGradient(colors: [Theme.accentA.opacity(0.42), Theme.accentB.opacity(0.36)],
-                                         startPoint: .leading, endPoint: .trailing)
-                        : LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.045)],
-                                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9)
+            if isCurrent && spectrumEnabled {
+                SpectrumAnalyzerBackground(isActive: isPlaying)
+                    .frame(height: 68)
+                    .opacity(isPlaying ? 0.48 : 0.20)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .frame(height: 68)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(isCurrent
+                    ? LinearGradient(colors: [Theme.accentA.opacity(0.58), Theme.accentB.opacity(0.48)],
+                                     startPoint: .leading, endPoint: .trailing)
+                    : LinearGradient(colors: [Color.white.opacity(0.17), Color.white.opacity(0.08)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9)
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .opacity(track.isPlayable ? 1 : 0.78)
@@ -2048,6 +2019,14 @@ struct MiniPlayer: View {
                     }
                 }
                 Spacer(minLength: 4)
+                Button {
+                    Theme.haptic(.soft)
+                    player.previous()
+                } label: {
+                    Image(systemName: "backward.fill").font(.title3).foregroundStyle(Color.white)
+                        .frame(width: 34, height: 40)
+                }
+                .accessibilityLabel("Предыдущий трек")
                 if player.isLoading {
                     ProgressView().frame(width: 40, height: 40)
                 } else {
@@ -2062,14 +2041,6 @@ struct MiniPlayer: View {
                             .shadow(color: Theme.accentA.opacity(0.36), radius: 9, y: 3)
                     }
                 }
-                Button {
-                    Theme.haptic(.soft)
-                    player.previous()
-                } label: {
-                    Image(systemName: "backward.fill").font(.title3).foregroundStyle(Color.white)
-                        .frame(width: 34, height: 40)
-                }
-                .accessibilityLabel("Предыдущий трек")
                 Button { player.next() } label: {
                     Image(systemName: "forward.fill").font(.title3).foregroundStyle(Color.white)
                         .frame(width: 34, height: 40)
@@ -2118,6 +2089,7 @@ struct MiniPlayer: View {
 }
 
 struct FullPlayerView: View {
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var player: PlayerManager
     @AppStorage("app.spectrum.full.enabled") private var spectrumEnabled = true
     @EnvironmentObject var clock: PlaybackClock
@@ -2193,18 +2165,35 @@ struct FullPlayerView: View {
                     .animation(AppPreferences.coverAnimationEnabled ? .spring(response: 0.5, dampingFraction: 0.72) : .none,
                                value: player.isPlaying)
                 HStack {
-                    Image(systemName: "chevron.left")
-                        .padding(.leading, 3)
+                    Button {
+                        Theme.haptic(.soft)
+                        player.previousTrack()
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 25, weight: .bold))
+                            .foregroundStyle(Color.white.opacity(0.78))
+                            .frame(width: 48, height: 72)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Предыдущий трек")
                     Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .padding(.trailing, 3)
+                    Button {
+                        Theme.haptic(.soft)
+                        player.next()
+                    } label: {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 25, weight: .bold))
+                            .foregroundStyle(Color.white.opacity(0.78))
+                            .frame(width: 48, height: 72)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Следующий трек")
                 }
-                .font(.system(size: 27, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.58))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 2)
                 .shadow(color: Theme.accentB.opacity(0.42), radius: 12)
-                .allowsHitTesting(false)
             }
             .frame(maxWidth: .infinity)
             .frame(height: 316)
@@ -2220,6 +2209,11 @@ struct FullPlayerView: View {
                     .onEnded { value in
                         let horizontal = value.translation.width
                         let vertical = value.translation.height
+                        if vertical > 72 && vertical > abs(horizontal) * 1.15 {
+                            Theme.haptic(.soft)
+                            dismiss()
+                            return
+                        }
                         guard abs(horizontal) > 65, abs(horizontal) > abs(vertical) * 1.25 else {
                             withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
                                 coverDragOffset = 0
