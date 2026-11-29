@@ -1,8 +1,6 @@
 import Foundation
 import Security
 import CryptoKit
-import AuthenticationServices
-import UIKit
 
 // MARK: - Разбор ссылок Яндекс Музыки
 
@@ -73,15 +71,6 @@ enum YandexURL {
 enum YandexCredentials {
     private static let service = "com.pohib.playlistplayer.yandex"
 
-    static var clientID: String? {
-        get { UserDefaults.standard.string(forKey: "yandex.oauth.client_id") }
-        set {
-            let value = newValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if value.isEmpty { UserDefaults.standard.removeObject(forKey: "yandex.oauth.client_id") }
-            else { UserDefaults.standard.set(value, forKey: "yandex.oauth.client_id") }
-        }
-    }
-
     static var token: String? {
         get {
             let query: [String: Any] = [
@@ -112,108 +101,104 @@ enum YandexCredentials {
     }
 }
 
-
-/// Авторизация через системное окно браузера. Пароль Яндекса приложение не видит.
+/// Авторизация Яндекс Музыки через OAuth Device Flow.
+/// Используются публичные клиентские параметры Android-приложения Яндекс Музыки,
+/// описанные в открытой реализации yandex-music-api. Это не секреты приложения.
 @MainActor
-final class YandexOAuthLogin: NSObject, ASWebAuthenticationPresentationContextProviding {
-    private var session: ASWebAuthenticationSession?
+final class YandexOAuthLogin {
+    private static let clientID = "23cabbbdc6cd418abb4b39c32c41195d"
+    private static let clientSecret = "53bc75238f0c4d08a118e51fe9203300"
+    private static let oauthBase = URL(string: "https://oauth.yandex.ru")!
 
-    func signIn(clientID: String) async throws {
-        let client = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !client.isEmpty else { throw AppError(message: "Укажи Client ID приложения Яндекс OAuth.") }
-        YandexCredentials.clientID = client
+    private struct DeviceCode: Decodable {
+        let deviceCode: String
+        let userCode: String
+        let verificationURL: String
+        let verificationURLComplete: String?
+        let expiresIn: Double
+        let interval: Double?
 
-        let verifier = Self.randomString(length: 64)
-        let challenge = Self.base64URL(SHA256.hash(data: Data(verifier.utf8)))
-        let state = Self.randomString(length: 32)
-        let redirectURI = "playlistplayer://yandex-auth"
-
-        var components = URLComponents(string: "https://oauth.yandex.ru/authorize")!
-        components.queryItems = [
-            URLQueryItem(name: "response_type", value: "code"),
-            URLQueryItem(name: "client_id", value: client),
-            URLQueryItem(name: "redirect_uri", value: redirectURI),
-            URLQueryItem(name: "state", value: state),
-            URLQueryItem(name: "code_challenge", value: challenge),
-            URLQueryItem(name: "code_challenge_method", value: "S256")
-        ]
-        guard let authURL = components.url else { throw AppError(message: "Не удалось сформировать ссылку входа Яндекс ID.") }
-
-        let callback: URL = try await withCheckedThrowingContinuation { continuation in
-            let auth = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "playlistplayer") { url, error in
-                if let error { continuation.resume(throwing: error); return }
-                guard let url else {
-                    continuation.resume(throwing: AppError(message: "Яндекс не вернул адрес завершения авторизации."))
-                    return
-                }
-                continuation.resume(returning: url)
-            }
-            auth.presentationContextProvider = self
-            auth.prefersEphemeralWebBrowserSession = false
-            self.session = auth
-            if !auth.start() {
-                self.session = nil
-                continuation.resume(throwing: AppError(message: "Не удалось открыть окно входа Яндекс ID."))
-            }
+        enum CodingKeys: String, CodingKey {
+            case deviceCode = "device_code"
+            case userCode = "user_code"
+            case verificationURL = "verification_url"
+            case verificationURLComplete = "verification_url_complete"
+            case expiresIn = "expires_in"
+            case interval
         }
-        session = nil
+    }
 
-        let values = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        guard values.first(where: { $0.name == "state" })?.value == state else {
-            throw AppError(message: "Проверка безопасности OAuth не пройдена (state не совпал).")
-        }
-        if let error = values.first(where: { $0.name == "error" })?.value {
-            throw AppError(message: "Яндекс OAuth: \(error).")
-        }
-        guard let code = values.first(where: { $0.name == "code" })?.value else {
-            throw AppError(message: "Яндекс не вернул код авторизации.")
-        }
+    private func formBody(_ fields: [String: String]) -> Data {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+        let body = fields.map { key, value in
+            let k = key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
+            let v = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+            return "\(k)=\(v)"
+        }.joined(separator: "&")
+        return Data(body.utf8)
+    }
 
-        var request = URLRequest(url: URL(string: "https://oauth.yandex.ru/token")!)
+    private func post(_ path: String, fields: [String: String]) async throws -> (Data, HTTPURLResponse) {
+        var request = URLRequest(url: Self.oauthBase.appendingPathComponent(path))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let fields = [
-            "grant_type": "authorization_code",
-            "code": code,
-            "client_id": client,
-            "redirect_uri": redirectURI,
-            "code_verifier": verifier
-        ]
-        request.httpBody = fields.map { key, value in
-            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
-            return "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value)"
-        }.joined(separator: "&").data(using: .utf8)
-
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = formBody(fields)
         let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let token = payload["access_token"] as? String, !token.isEmpty else {
-            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error_description"] as? String
-            throw AppError(message: detail ?? "Яндекс не выдал OAuth-токен. Проверь Client ID и Redirect URI приложения.")
+        guard let http = response as? HTTPURLResponse else {
+            throw AppError(message: "Яндекс OAuth вернул некорректный ответ.")
         }
-        YandexCredentials.clientID = client
-        YandexCredentials.token = token
+        return (data, http)
     }
 
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        UIApplication.shared.connectedScenes
-            .compactMap { $0 as? UIWindowScene }
-            .flatMap { $0.windows }
-            .first(where: \.isKeyWindow) ?? UIWindow(frame: .zero)
-    }
+    func signIn(onCode: @escaping @MainActor (String, URL) -> Void) async throws {
+        let deviceID = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(10))
+        let (codeData, codeResponse) = try await post("device/code", fields: [
+            "client_id": Self.clientID,
+            "device_id": deviceID,
+            "device_name": "PlaylistPlayer iOS"
+        ])
+        guard (200..<300).contains(codeResponse.statusCode),
+              let code = try? JSONDecoder().decode(DeviceCode.self, from: codeData),
+              let verificationURL = URL(string: code.verificationURLComplete ?? code.verificationURL) else {
+            let payload = (try? JSONSerialization.jsonObject(with: codeData)) as? [String: Any]
+            let reason = payload?["error_description"] as? String ?? payload?["error"] as? String
+            throw AppError(message: reason ?? "Не удалось получить код входа Яндекс Музыки.")
+        }
 
-    private static func randomString(length: Int) -> String {
-        let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
-        var bytes = [UInt8](repeating: 0, count: length)
-        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
-        return String(bytes.map { alphabet[Int($0) % alphabet.count] })
-    }
+        onCode(code.userCode, verificationURL)
 
-    private static func base64URL(_ digest: SHA256.Digest) -> String {
-        Data(digest).base64EncodedString()
-            .replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_")
-            .replacingOccurrences(of: "=", with: "")
+        let interval = max(code.interval ?? 5, 2)
+        let deadline = Date().addingTimeInterval(max(code.expiresIn, 30))
+        while Date() < deadline {
+            try Task.checkCancellation()
+            try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+
+            let (tokenData, tokenResponse) = try await post("token", fields: [
+                "grant_type": "device_code",
+                "code": code.deviceCode,
+                "client_id": Self.clientID,
+                "client_secret": Self.clientSecret
+            ])
+            let payload = (try? JSONSerialization.jsonObject(with: tokenData)) as? [String: Any]
+            if (200..<300).contains(tokenResponse.statusCode),
+               let accessToken = payload?["access_token"] as? String,
+               !accessToken.isEmpty {
+                YandexCredentials.token = accessToken
+                return
+            }
+
+            let oauthError = payload?["error"] as? String
+            if oauthError == "authorization_pending" { continue }
+            if oauthError == "slow_down" {
+                try await Task.sleep(nanoseconds: 2_000_000_000)
+                continue
+            }
+            let detail = payload?["error_description"] as? String ?? oauthError
+            throw AppError(message: detail ?? "Яндекс не подтвердил авторизацию.")
+        }
+
+        throw AppError(message: "Время действия кода входа истекло. Попробуй войти ещё раз.")
     }
 }
 
