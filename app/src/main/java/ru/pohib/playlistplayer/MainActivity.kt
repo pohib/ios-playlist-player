@@ -196,6 +196,12 @@ class MainActivity : ComponentActivity() {
                         dao.upsertTracks(listOf(track.copy(title = title.trim(), artist = artist.trim())))
                     }
                 },
+                onTransferTracks = { selectedTracks, targetId, move ->
+                    lifecycleScope.launch {
+                        repository.transferTracks(selectedTracks, targetId, move)
+                        importMessage = if (move) "Перемещено треков: ${selectedTracks.size}" else "Скопировано треков: ${selectedTracks.size}"
+                    }
+                },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
@@ -326,6 +332,7 @@ private fun PlaylistPlayerApp(
     onDeleteTrack: (String) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
+    onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
@@ -370,7 +377,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks)
                     }
                 } else {
                     SettingsPlaceholder()
@@ -546,15 +553,22 @@ private fun ColumnScope.LibraryScreen(
 @Composable
 private fun ColumnScope.PlaylistDetailScreen(
     title: String,
+    currentPlaylistId: String?,
+    playlists: List<PlaylistEntity>,
     tracks: List<TrackEntity>,
     favoriteKeys: Set<String>,
     importMessage: String?,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     onDeleteTrack: (String) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
-    onEditTrack: (TrackEntity, String, String) -> Unit
+    onEditTrack: (TrackEntity, String, String) -> Unit,
+    onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedTrackIds by remember { mutableStateOf(setOf<String>()) }
+    var transferMove by remember { mutableStateOf(false) }
+    var showTransferDialog by remember { mutableStateOf(false) }
     var editedTitle by remember { mutableStateOf("") }
     var editedArtist by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
@@ -570,6 +584,30 @@ private fun ColumnScope.PlaylistDetailScreen(
             "Длительность" -> filtered.sortedBy { it.durationMs }
             else -> filtered.sortedBy { it.sortOrder }
         }
+    }
+    if (showTransferDialog) {
+        AlertDialog(
+            onDismissRequest = { showTransferDialog = false },
+            title = { Text(if (transferMove) "Переместить в плейлист" else "Скопировать в плейлист") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    playlists.filter { it.id != currentPlaylistId }.forEach { playlist ->
+                        TextButton(onClick = {
+                            onTransferTracks(tracks.filter { it.id in selectedTrackIds }, playlist.id, transferMove)
+                            selectedTrackIds = emptySet()
+                            selectionMode = false
+                            showTransferDialog = false
+                        }) {
+                            Text(playlist.title, color = Color.White)
+                        }
+                    }
+                    if (playlists.none { it.id != currentPlaylistId }) {
+                        Text("Нет других плейлистов", color = Color.LightGray)
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTransferDialog = false }) { Text("Закрыть") } }
+        )
     }
     editingTrack?.let { track ->
         AlertDialog(
@@ -591,6 +629,25 @@ private fun ColumnScope.PlaylistDetailScreen(
         Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("${tracks.size} треков", color = Color.LightGray, modifier = Modifier.padding(bottom = 10.dp))
         if (tracks.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    selectionMode = !selectionMode
+                    selectedTrackIds = emptySet()
+                }) { Text(if (selectionMode) "Отменить выбор" else "Выбрать", color = Pink) }
+                if (selectionMode) {
+                    TextButton(onClick = {
+                        selectedTrackIds = if (selectedTrackIds.size == visibleTracks.size) emptySet() else visibleTracks.map { it.id }.toSet()
+                    }) { Text(if (selectedTrackIds.size == visibleTracks.size) "Снять все" else "Выбрать все", color = Color.LightGray) }
+                    Spacer(Modifier.weight(1f))
+                    Text("${selectedTrackIds.size}", color = Color.White)
+                }
+            }
+            if (selectionMode && selectedTrackIds.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { transferMove = false; showTransferDialog = true }) { Text("Копировать", color = Pink) }
+                    TextButton(onClick = { transferMove = true; showTransferDialog = true }) { Text("Переместить", color = Pink) }
+                }
+            }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -618,25 +675,32 @@ private fun ColumnScope.PlaylistDetailScreen(
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(visibleTracks, key = { it.id }) { track ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Panel)
-                            .clickable { onPlayTrack(tracks, tracks.indexOf(track)) }.padding(12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (track.id in selectedTrackIds) Color(0xFF3B2A50) else Panel)
+                            .clickable {
+                                if (selectionMode) {
+                                    selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
+                                } else onPlayTrack(tracks, tracks.indexOf(track))
+                            }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
-                        IconButton(onClick = { onToggleFavorite(track) }) {
+                        if (selectionMode) {
+                            Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) Pink else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
+                        }
+                        IconButton(onClick = { onToggleFavorite(track) }, enabled = !selectionMode) {
                             Icon(if (track.favoriteKey in favoriteKeys) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 null, tint = if (track.favoriteKey in favoriteKeys) Pink else Color.LightGray)
                         }
-                        IconButton(onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist }) {
+                        IconButton(onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist }, enabled = !selectionMode) {
                             Icon(Icons.Default.Edit, "Изменить", tint = Color.LightGray)
                         }
-                        IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }) {
+                        IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }, enabled = !selectionMode) {
                             Icon(Icons.Default.PlayArrow, null, tint = Pink)
                         }
-                        IconButton(onClick = { onDeleteTrack(track.id) }) {
+                        IconButton(onClick = { onDeleteTrack(track.id) }, enabled = !selectionMode) {
                             Icon(Icons.Default.DeleteOutline, null, tint = Color.LightGray)
                         }
                     }
