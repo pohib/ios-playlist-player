@@ -27,6 +27,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM tracks WHERE playlistId = :playlistId")
     suspend fun getTracks(playlistId: String): List<TrackEntity>
 
+    @Query("SELECT * FROM tracks WHERE yandexId = :yandexId LIMIT 1")
+    suspend fun findTrackByYandexId(yandexId: String): TrackEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlaylist(playlist: PlaylistEntity)
 
