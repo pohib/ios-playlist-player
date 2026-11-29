@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -253,6 +254,29 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
+                onDownloadTrack = { track ->
+                    lifecycleScope.launch {
+                        importMessage = "Подготовка загрузки: ${track.title}"
+                        runCatching {
+                            repository.downloadOffline(track) { received, total ->
+                                if (total > 0L && received % (1024L * 1024L) < 64L * 1024L) {
+                                    importMessage = "Скачивается ${track.title}: ${(received * 100 / total).toInt()}%"
+                                }
+                            }
+                        }.onSuccess {
+                            importMessage = "Трек сохранён офлайн: ${track.title}"
+                        }.onFailure { error ->
+                            importMessage = error.message ?: "Не удалось скачать трек."
+                        }
+                    }
+                },
+                onRemoveOffline = { track ->
+                    lifecycleScope.launch {
+                        runCatching { repository.removeOffline(track) }
+                            .onSuccess { importMessage = "Офлайн-копия удалена: ${track.title}" }
+                            .onFailure { error -> importMessage = error.message ?: "Не удалось удалить файл." }
+                    }
+                },
                 onToggleFavorite = { track -> lifecycleScope.launch { repository.toggleFavorite(track) } },
                 onEditTrack = { track, title, artist ->
                     lifecycleScope.launch {
@@ -529,6 +553,8 @@ private fun PlaylistPlayerApp(
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onDeleteTrack: (String) -> Unit,
+    onDownloadTrack: (TrackEntity) -> Unit,
+    onRemoveOffline: (TrackEntity) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
@@ -584,7 +610,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
                 } else {
                     SettingsScreen(
@@ -811,6 +837,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     importMessage: String?,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     onDeleteTrack: (String) -> Unit,
+    onDownloadTrack: (TrackEntity) -> Unit,
+    onRemoveOffline: (TrackEntity) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
@@ -970,6 +998,17 @@ private fun ColumnScope.PlaylistDetailScreen(
                             Column {
                                 TextButton(onClick = { onReorderTrack(track, -1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↑", color = Color.LightGray) }
                                 TextButton(onClick = { onReorderTrack(track, 1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↓", color = Color.LightGray) }
+                            }
+                        }
+                        if (!selectionMode && track.source != ru.pohib.playlistplayer.data.TrackSource.LOCAL) {
+                            IconButton(
+                                onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track) }
+                            ) {
+                                Icon(
+                                    if (track.offlineDownload) Icons.Default.DeleteOutline else Icons.Default.Download,
+                                    if (track.offlineDownload) "Удалить офлайн-копию" else "Скачать офлайн",
+                                    tint = if (track.offlineDownload) Pink else Color.LightGray
+                                )
                             }
                         }
                         IconButton(onClick = { onToggleFavorite(track) }, enabled = !selectionMode) {
