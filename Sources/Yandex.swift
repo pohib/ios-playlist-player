@@ -121,6 +121,7 @@ final class YandexOAuthLogin: NSObject, ASWebAuthenticationPresentationContextPr
     func signIn(clientID: String) async throws {
         let client = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !client.isEmpty else { throw AppError(message: "Укажи Client ID приложения Яндекс OAuth.") }
+        YandexCredentials.clientID = client
 
         let verifier = Self.randomString(length: 64)
         let challenge = Self.base64URL(SHA256.hash(data: Data(verifier.utf8)))
