@@ -15,11 +15,14 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
     suspend fun getPlaylist(playlistId: String): PlaylistEntity?
 
-    @Query("SELECT * FROM playlists ORDER BY sortOrder, title")
+    @Query("SELECT * FROM playlists ORDER BY CASE WHEN id = '00000000-0000-0000-0000-00000000FA70' THEN 0 ELSE 1 END, sortOrder, title")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
     @Query("SELECT * FROM tracks WHERE playlistId = :playlistId ORDER BY sortOrder")
     fun observeTracks(playlistId: String): Flow<List<TrackEntity>>
+
+    @Query("SELECT * FROM tracks WHERE playlistId = :playlistId")
+    suspend fun getTracks(playlistId: String): List<TrackEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPlaylist(playlist: PlaylistEntity)
