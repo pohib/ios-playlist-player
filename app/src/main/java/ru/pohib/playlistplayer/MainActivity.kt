@@ -1197,6 +1197,9 @@ private fun PlaylistPlayerApp(
                 onDeleteTrack = onDeleteTrack,
                 onRemoveOffline = onRemoveOffline,
                 onTransferTracks = onTransferTracks,
+                onToggleFavorite = onToggleFavorite,
+                onEditTrack = onEditTrack,
+                onPlayNext = onPlayNext,
                 title = nowPlaying,
                 artist = nowPlayingArtist,
                 artworkUri = nowPlayingArtworkUri,
@@ -2279,6 +2282,9 @@ private fun FullPlayerDialog(
     onDeleteTrack: (String) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
+    onToggleFavorite: (TrackEntity) -> Unit,
+    onEditTrack: (TrackEntity, String, String) -> Unit,
+    onPlayNext: (TrackEntity) -> Unit,
     title: String,
     artist: String,
     artworkUri: String?,
@@ -2311,6 +2317,9 @@ private fun FullPlayerDialog(
     var showTrackMenu by remember { mutableStateOf(false) }
     var showTransferDialog by remember { mutableStateOf(false) }
     var transferMovesTrack by remember { mutableStateOf(false) }
+    var editingCurrentTrack by remember { mutableStateOf(false) }
+    var editedCurrentTitle by remember { mutableStateOf("") }
+    var editedCurrentArtist by remember { mutableStateOf("") }
     val coverScale by animateFloatAsState(
         targetValue = if (playing) 1f else 0.96f,
         animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
@@ -2339,6 +2348,23 @@ private fun FullPlayerDialog(
                         }
                         DropdownMenu(expanded = showTrackMenu, onDismissRequest = { showTrackMenu = false }) {
                             if (currentTrack != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Играть следующим") },
+                                    onClick = { onPlayNext(currentTrack); showTrackMenu = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("В избранное", color = Color.White) },
+                                    onClick = { onToggleFavorite(currentTrack); showTrackMenu = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Изменить название и исполнителя") },
+                                    onClick = {
+                                        editedCurrentTitle = currentTrack.title
+                                        editedCurrentArtist = currentTrack.artist
+                                        editingCurrentTrack = true
+                                        showTrackMenu = false
+                                    }
+                                )
                                 if (playlists.any { it.id == currentTrack.playlistId }) {
                                     DropdownMenuItem(
                                         text = { Text("Переместить в плейлист") },
@@ -2355,6 +2381,10 @@ private fun FullPlayerDialog(
                                             showTrackMenu = false
                                             showTransferDialog = true
                                         }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Добавить в избранное", color = AccentColor) },
+                                        onClick = { onToggleFavorite(currentTrack); showTrackMenu = false }
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Удалить из плейлиста", color = Color(0xFFFF7777)) },
@@ -2436,6 +2466,40 @@ private fun FullPlayerDialog(
                     }
                 }
             }
+        }
+        if (editingCurrentTrack && currentTrack != null) {
+            AlertDialog(
+                onDismissRequest = { editingCurrentTrack = false },
+                title = { Text("Изменить информацию о треке") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = editedCurrentTitle,
+                            onValueChange = { editedCurrentTitle = it },
+                            label = { Text("Название") },
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = editedCurrentArtist,
+                            onValueChange = { editedCurrentArtist = it },
+                            label = { Text("Исполнитель") },
+                            singleLine = true
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onEditTrack(currentTrack, editedCurrentTitle, editedCurrentArtist)
+                            editingCurrentTrack = false
+                        },
+                        enabled = editedCurrentTitle.isNotBlank() && editedCurrentArtist.isNotBlank()
+                    ) { Text("Сохранить") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editingCurrentTrack = false }) { Text("Отмена") }
+                }
+            )
         }
         if (showTransferDialog) {
             AlertDialog(
