@@ -997,7 +997,7 @@ struct PlaylistDetailView: View {
                 }
             }
             Button("Изменить название и исполнителя", systemImage: "pencil") { editTrack = track }
-            if track.source == .yandex || !track.isPlayable {
+            if track.source == .yandex || (!track.isPlayable && track.source != .appleMusic) {
                 Button("Привязать звук (VK или файл)", systemImage: "link.badge.plus") { linkTrack = track }
             }
             if let s = track.ymURL, let url = URL(string: s) {
@@ -1043,6 +1043,12 @@ struct PlaylistDetailView: View {
         if track.isPlayable {
             let list = playlist.playable
             if let idx = list.firstIndex(where: { $0.id == track.id }) { player.play(list, startAt: idx) }
+        } else if track.source == .appleMusic {
+            if let value = track.appleMusicURL, let url = URL(string: value) {
+                UIApplication.shared.open(url)
+            } else {
+                notice = Notice(title: "Apple Music", text: "Для этой песни Apple Music не предоставил ссылку на оригинал.")
+            }
         } else {
             linkTrack = track
         }
@@ -2371,14 +2377,16 @@ struct TrackRow: View {
                         .foregroundStyle(isCurrent ? Color.white.opacity(0.78) : Color.secondary)
                         .lineLimit(1)
                 }
-                if !track.isPlayable {
-                    Label(
-                        track.source == .appleMusic ? "Apple Music · нужен звук" : "Нужен звук",
-                        systemImage: track.source == .appleMusic ? "apple.logo" : "link.badge.plus"
-                    )
-                    .font(.system(size: 9, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.orange)
-                    .lineLimit(1)
+                if track.source == .appleMusic {
+                    Label("Apple Music", systemImage: "apple.logo")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Theme.accentB)
+                        .lineLimit(1)
+                } else if !track.isPlayable {
+                    Label("Нужен звук", systemImage: "link.badge.plus")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .foregroundStyle(Color.orange)
+                        .lineLimit(1)
                 } else if track.source == .yandex && !offlineAvailable {
                     Label("Яндекс", systemImage: "music.note")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
