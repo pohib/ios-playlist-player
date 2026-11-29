@@ -24,6 +24,9 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         }
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && !uri.host.isNullOrBlank()) { "Источник вернул небезопасную ссылку." }
+        require(!url.contains(".m3u8", ignoreCase = true) && !url.contains("hls", ignoreCase = true)) {
+            "Источник предоставляет только HLS-поток. Офлайн-сохранение этого формата пока не поддерживается."
+        }
         val directory = File(context.filesDir, "offline").apply { mkdirs() }
         val extension = when {
             url.substringBefore('?').endsWith(".m4a", true) -> "m4a"
@@ -39,6 +42,10 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             OkHttpClient().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IllegalStateException("Не удалось скачать трек (HTTP ${response.code}).")
                 val body = response.body ?: throw IllegalStateException("Источник вернул пустой аудиофайл.")
+                val contentType = body.contentType()?.toString().orEmpty()
+                require(!contentType.contains("mpegurl", true) && !contentType.contains("text/", true)) {
+                    "Источник вернул плейлист или текст вместо аудиофайла."
+                }
                 val total = body.contentLength().coerceAtLeast(0L)
                 body.byteStream().use { input ->
                     temporary.outputStream().buffered().use { output ->
@@ -54,6 +61,15 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
                     }
                 }
                 if (temporary.length() < 1024L) throw IllegalStateException("Полученный файл слишком мал или пуст.")
+            }
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(temporary.absolutePath)
+                require(retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION) != null) {
+                    "Скачанный файл не распознан как аудио."
+                }
+            } finally {
+                retriever.release()
             }
             if (destination.exists()) destination.delete()
             check(temporary.renameTo(destination)) { "Не удалось сохранить аудиофайл." }
