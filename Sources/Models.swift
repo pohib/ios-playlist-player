@@ -3,7 +3,7 @@ import Foundation
 enum TrackSource: String, Codable {
     case vk
     case local
-    /// Метаданные из Яндекс Музыки: звук появляется после привязки трека VK или файла
+    /// Трек Яндекс Музыки: поток разрешается через API, также можно привязать VK/локальный файл
     case yandex
 }
 
@@ -45,7 +45,7 @@ struct Track: Identifiable, Codable {
         return nil
     }
 
-    /// Есть чем играть: файл на устройстве или трек VK
+    /// Есть локальный файл, VK-источник или ID Яндекс-трека для потокового воспроизведения
     var isPlayable: Bool { localFilename != nil || vkAudioId != nil || (source == .yandex && ymId != nil) }
 
     /// Ключ избранного: один и тот же трек в разных плейлистах — одно избранное
