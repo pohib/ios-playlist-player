@@ -7,9 +7,12 @@ import Accelerate
 final class EqualizerModel: ObservableObject {
     static let shared = EqualizerModel()
 
-    static let frequencies: [Float] = [60, 230, 910, 3600, 14000]
-    static let labels = ["60", "230", "910", "3.6k", "14k"]
+    static let defaultFrequencies: [Float] = [60, 230, 910, 3600, 14000]
     static let maxGain: Float = 12
+    static let minFrequency: Float = 20
+    static let maxFrequency: Float = 20000
+    static let minQ: Float = 0.3
+    static let maxQ: Float = 10
 
     struct Preset: Identifiable, Codable {
         let name: String
@@ -31,6 +34,8 @@ final class EqualizerModel: ObservableObject {
     let unit = AVAudioUnitEQ(numberOfBands: 5)
     @Published var enabled: Bool { didSet { apply(); save() } }
     @Published var gains: [Float] { didSet { apply(); save() } }
+    @Published var frequencies: [Float] { didSet { apply(); save() } }
+    @Published var qValues: [Float] { didSet { apply(); save() } }
     @Published var presetName: String?
     @Published private(set) var userPresets: [Preset] = []
 
@@ -42,6 +47,14 @@ final class EqualizerModel: ObservableObject {
         } else {
             gains = [0, 0, 0, 0, 0]
         }
+        let savedFrequencies = d.array(forKey: "eq.frequencies") as? [Double]
+        frequencies = savedFrequencies?.count == 5
+            ? savedFrequencies!.map { min(Self.maxFrequency, max(Self.minFrequency, Float($0))) }
+            : Self.defaultFrequencies
+        let savedQ = d.array(forKey: "eq.q") as? [Double]
+        qValues = savedQ?.count == 5
+            ? savedQ!.map { min(Self.maxQ, max(Self.minQ, Float($0))) }
+            : Array(repeating: 1.0, count: 5)
         presetName = d.string(forKey: "eq.preset")
         if let data = d.data(forKey: "eq.user"),
            let decoded = try? JSONDecoder().decode([Preset].self, from: data) {
@@ -57,8 +70,8 @@ final class EqualizerModel: ObservableObject {
     private func configureBands() {
         for (i, band) in unit.bands.enumerated() {
             band.filterType = i == 0 ? .lowShelf : (i == 4 ? .highShelf : .parametric)
-            band.frequency = Self.frequencies[i]
-            band.bandwidth = 1.0
+            band.frequency = frequencies[i]
+            band.bandwidth = Self.bandwidth(forQ: qValues[i])
             band.gain = 0
             band.bypass = false
         }
@@ -66,7 +79,11 @@ final class EqualizerModel: ObservableObject {
 
     private func apply() {
         unit.bypass = !enabled
-        for i in 0..<5 { unit.bands[i].gain = gains[i] }
+        for i in 0..<5 {
+            unit.bands[i].frequency = frequencies[i]
+            unit.bands[i].bandwidth = Self.bandwidth(forQ: qValues[i])
+            unit.bands[i].gain = gains[i]
+        }
         // Предусиление вниз, чтобы подъём полос не давал клиппинг
         unit.globalGain = -max(0, gains.max() ?? 0) * 0.7
     }
@@ -75,6 +92,8 @@ final class EqualizerModel: ObservableObject {
         let d = UserDefaults.standard
         d.set(enabled, forKey: "eq.enabled")
         d.set(gains.map { Double($0) }, forKey: "eq.gains")
+        d.set(frequencies.map { Double($0) }, forKey: "eq.frequencies")
+        d.set(qValues.map { Double($0) }, forKey: "eq.q")
         d.set(presetName, forKey: "eq.preset")
     }
 
@@ -84,6 +103,36 @@ final class EqualizerModel: ObservableObject {
         guard clamped != gains[band] else { return }
         presetName = nil
         gains[band] = clamped
+    }
+
+    static func bandwidth(forQ rawQ: Float) -> Float {
+        let q = min(maxQ, max(minQ, rawQ))
+        let q2 = q * q
+        let ratio = 2 * q2 + 1 + sqrt(4 * q2 + 1)
+        return min(5, max(0.05, log2(ratio / (2 * q2))))
+    }
+
+    func frequencyRange(for band: Int) -> ClosedRange<Float> {
+        let lower = band == 0 ? Self.minFrequency : frequencies[band - 1] * 1.03
+        let upper = band == 4 ? Self.maxFrequency : frequencies[band + 1] / 1.03
+        return min(lower, upper)...max(lower, upper)
+    }
+
+    func setFrequency(_ band: Int, value: Float) {
+        guard frequencies.indices.contains(band) else { return }
+        let range = frequencyRange(for: band)
+        let next = min(range.upperBound, max(range.lowerBound, value))
+        guard abs(next - frequencies[band]) > 0.1 else { return }
+        presetName = nil
+        frequencies[band] = next
+    }
+
+    func setQ(_ band: Int, value: Float) {
+        guard qValues.indices.contains(band) else { return }
+        let next = min(Self.maxQ, max(Self.minQ, value))
+        guard abs(next - qValues[band]) > 0.001 else { return }
+        presetName = nil
+        qValues[band] = next
     }
 
     func nudge(_ band: Int, by delta: Float) {
