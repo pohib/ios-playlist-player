@@ -551,6 +551,9 @@ final class LibraryStore: ObservableObject {
         guard let p = playlist(id: id) else {
             throw AppError(message: "Плейлист не найден.")
         }
+        if p.spotifyID != nil {
+            throw AppError(message: "Spotify импортирован из файла экспорта. Чтобы обновить плейлист, импортируй новый JSON из Spotify.")
+        }
         let remote: [Track]
         if let appleMusicID = p.appleMusicID {
             if appleMusicID == Self.appleMusicLibrarySongsID {
