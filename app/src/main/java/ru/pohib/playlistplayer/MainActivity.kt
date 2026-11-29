@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -1303,6 +1304,12 @@ private fun ColumnScope.LibraryScreen(
     val filteredPlaylists = remember(playlists, searchQuery) {
         if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
     }
+    val filteredTracks = remember(tracks, searchQuery) {
+        val query = searchQuery.trim()
+        if (query.isBlank()) emptyList() else tracks.filter {
+            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+        }.take(40)
+    }
     var createDialog by remember { mutableStateOf(false) }
     var newPlaylistTitle by remember { mutableStateOf("") }
     var actionPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
@@ -1453,6 +1460,9 @@ private fun ColumnScope.LibraryScreen(
 
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+            if (searchQuery.isNotBlank() && filteredPlaylists.isNotEmpty()) {
+                item { Text("Плейлисты", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
+            }
             items(filteredPlaylists, key = { it.id }) { playlist ->
                 var dragDistance by remember(playlist.id) { mutableStateOf(0f) }
                 val dragModifier = if (editingPlaylists) Modifier.pointerInput(playlist.id, editingPlaylists) {
@@ -1517,9 +1527,39 @@ private fun ColumnScope.LibraryScreen(
                     }
                 }
             }
+            if (searchQuery.isNotBlank() && filteredTracks.isNotEmpty()) {
+                item { Text("Треки", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
+                items(filteredTracks, key = { "search-${it.id}" }) { track ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xDD302B50), Color(0xCC1B1A32), AccentColor.copy(alpha = 0.08f))))
+                            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
+                            .clickable {
+                                val sourceTracks = tracks.filter { it.playlistId == track.playlistId }.sortedBy { it.sortOrder }
+                                val index = sourceTracks.indexOfFirst { it.id == track.id }
+                                if (index >= 0) onPlayTrack(sourceTracks, index)
+                            }
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
+                            Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)))
+                        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(playlists.firstOrNull { it.id == track.playlistId }?.title ?: "Медиатека",
+                                color = AccentColor.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                        Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести", tint = AccentColor)
+                    }
+                }
+            }
+            if (filteredPlaylists.isEmpty() && filteredTracks.isEmpty()) {
+                item { Text("Ничего не найдено", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp)) }
+            }
         }
-        if (filteredPlaylists.isEmpty()) {
-            item { Text("Плейлисты не найдены", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp)) }
+        if (searchQuery.isNotBlank() && filteredPlaylists.isEmpty() && filteredTracks.isEmpty()) {
+            Text("Ничего не найдено", color = Color.LightGray, modifier = Modifier.padding(vertical = 8.dp))
         }
         OperationStatus(importMessage, Modifier.padding(vertical = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2388,6 +2428,7 @@ private fun FullPlayerDialog(
     spectrumEnabled: Boolean,
     spectrumHistory: List<List<Float>>
 ) {
+    val context = LocalContext.current
     var showQueue by remember { mutableStateOf(false) }
     var showTrackMenu by remember { mutableStateOf(false) }
     var showTransferDialog by remember { mutableStateOf(false) }
@@ -2461,6 +2502,24 @@ private fun FullPlayerDialog(
                                         text = { Text("Удалить из плейлиста", color = Color(0xFFFF7777)) },
                                         onClick = {
                                             onDeleteTrack(currentTrack.id)
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                }
+                                currentTrack.yandexUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                                    DropdownMenuItem(
+                                        text = { Text("Открыть в Яндекс Музыке") },
+                                        onClick = {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                }
+                                currentTrack.appleMusicUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                                    DropdownMenuItem(
+                                        text = { Text("Открыть в Apple Music") },
+                                        onClick = {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                                             showTrackMenu = false
                                         }
                                     )
