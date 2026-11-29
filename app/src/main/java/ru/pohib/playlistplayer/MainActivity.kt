@@ -132,6 +132,9 @@ class MainActivity : ComponentActivity() {
     private var durationMs by mutableLongStateOf(0L)
     private var volume by mutableStateOf(1f)
     private var playbackSpeed by mutableStateOf(1f)
+    private var sleepDeadlineMillis by mutableLongStateOf(0L)
+    private var sleepRemainingSeconds by mutableLongStateOf(0L)
+    private var sleepAfterTrack by mutableStateOf(false)
     private var yandexConnected by mutableStateOf(false)
     private var yandexLoginCode by mutableStateOf<String?>(null)
     private var yandexAuthMessage by mutableStateOf<String?>(null)
@@ -298,6 +301,24 @@ class MainActivity : ComponentActivity() {
                         offlineStorageBytes = repository.offlineStorageUsageBytes()
                         importMessage = "Удалено офлайн-копий: $removed"
                     }
+                },
+                onSetSleepTimer = { minutes ->
+                    sleepAfterTrack = false
+                    if (minutes == null) {
+                        sleepDeadlineMillis = 0L
+                        sleepRemainingSeconds = 0L
+                        importMessage = "Таймер сна отключён"
+                    } else {
+                        sleepDeadlineMillis = System.currentTimeMillis() + minutes * 60_000L
+                        sleepRemainingSeconds = minutes * 60L
+                        importMessage = "Плеер остановится через $minutes мин."
+                    }
+                },
+                onSleepAfterTrack = {
+                    sleepDeadlineMillis = 0L
+                    sleepRemainingSeconds = 0L
+                    sleepAfterTrack = true
+                    importMessage = "Плеер остановится после текущего трека"
                 },
                 onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
                 onDownloadTrack = { track ->
@@ -470,6 +491,14 @@ class MainActivity : ComponentActivity() {
                             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
                             override fun onRepeatModeChanged(repeatMode: Int) { repeatEnabled = repeatMode != Player.REPEAT_MODE_OFF }
                             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { queueIndex = player.currentMediaItemIndex }
+                            override fun onPlaybackStateChanged(playbackState: Int) {
+                                if (playbackState == Player.STATE_ENDED && sleepAfterTrack) {
+                                    sleepAfterTrack = false
+                                    player.pause()
+                                    player.seekTo(0L)
+                                    importMessage = "Таймер сна: воспроизведение остановлено после трека"
+                                }
+                            }
                             override fun onMediaMetadataChanged(metadata: MediaMetadata) {
                                 nowPlaying = metadata.title?.toString() ?: "Без названия"
                                 nowPlayingArtist = metadata.artist?.toString().orEmpty()
@@ -480,6 +509,15 @@ class MainActivity : ComponentActivity() {
                                 controller?.let { activePlayer ->
                                     positionMs = activePlayer.currentPosition.coerceAtLeast(0L)
                                     durationMs = activePlayer.duration.takeIf { it > 0L } ?: 0L
+                                    if (sleepDeadlineMillis > 0L) {
+                                        val remaining = ((sleepDeadlineMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+                                        sleepRemainingSeconds = remaining
+                                        if (remaining == 0L) {
+                                            sleepDeadlineMillis = 0L
+                                            activePlayer.pause()
+                                            importMessage = "Таймер сна: воспроизведение остановлено"
+                                        }
+                                    }
                                 }
                                 delay(400)
                             }
@@ -676,7 +714,11 @@ private fun PlaylistPlayerApp(
                         onYandexDisconnect = onYandexDisconnect,
                         onImportYandexAccount = onImportYandexAccount,
                          offlineStorageBytes = offlineStorageBytes,
-                         onClearOfflineDownloads = onClearOfflineDownloads
+                         onClearOfflineDownloads = onClearOfflineDownloads,
+                         sleepRemainingSeconds = sleepRemainingSeconds,
+                         sleepAfterTrack = sleepAfterTrack,
+                         onSetSleepTimer = onSetSleepTimer,
+                         onSleepAfterTrack = onSleepAfterTrack
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -1115,7 +1157,11 @@ private fun SettingsScreen(
     onYandexDisconnect: () -> Unit,
     onImportYandexAccount: () -> Unit,
     offlineStorageBytes: Long,
-    onClearOfflineDownloads: () -> Unit
+    onClearOfflineDownloads: () -> Unit,
+    sleepRemainingSeconds: Long,
+    sleepAfterTrack: Boolean,
+    onSetSleepTimer: (Int?) -> Unit,
+    onSleepAfterTrack: () -> Unit
 ) {
     var showClearOfflineDialog by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1177,6 +1223,28 @@ private fun SettingsScreen(
                 Text("Занято загруженными аудиофайлами приложения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { showClearOfflineDialog = true }, enabled = offlineStorageBytes > 0L) {
                     Text("Очистить офлайн-копии", color = Color(0xFFFF8B9A))
+                }
+            }
+        }
+        Text("Таймер сна", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    when {
+                        sleepRemainingSeconds > 0L -> "Остановка через ${sleepRemainingSeconds / 60}:${(sleepRemainingSeconds % 60).toString().padStart(2, '0')}"
+                        sleepAfterTrack -> "Остановка после текущего трека"
+                        else -> "Таймер не активен"
+                    }, color = Color.White, fontWeight = FontWeight.SemiBold
+                )
+                Text("Выбери время или остановку по завершении текущей композиции.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(15, 30, 45, 60).forEach { minutes ->
+                        TextButton(onClick = { onSetSleepTimer(minutes) }, modifier = Modifier.weight(1f)) { Text("${minutes}м", color = Pink) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = onSleepAfterTrack) { Text("После трека", color = Pink) }
+                    TextButton(onClick = { onSetSleepTimer(null) }, enabled = sleepRemainingSeconds > 0L || sleepAfterTrack) { Text("Отключить", color = Color(0xFFFF8B9A)) }
                 }
             }
         }
