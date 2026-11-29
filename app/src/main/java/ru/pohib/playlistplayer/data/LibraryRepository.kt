@@ -362,6 +362,115 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         ImportResult(1, merged.count { it.vkAudioId !in previousById }, emptyList())
     }
 
+    suspend fun linkVkAudio(track: TrackEntity, rawUrl: String): TrackEntity = withContext(Dispatchers.IO) {
+        require(track.source != TrackSource.APPLE_MUSIC) {
+            "Треки Apple Music нельзя связывать с аудио других источников."
+        }
+        val linked = VkClient().importTrack(rawUrl)
+        val updated = track.copy(
+            vkAudioId = linked.vkAudioId,
+            localUri = null,
+            localFilename = null,
+            offlineDownload = false,
+            durationMs = if (track.durationMs > 0L) track.durationMs else linked.durationMs,
+            coverUrl = track.coverUrl ?: linked.coverUrl,
+            coverPath = null
+        )
+        removeManagedAudio(track)
+        dao.upsertTracks(listOf(updated))
+        updated
+    }
+
+    suspend fun linkLocalAudio(track: TrackEntity, uri: Uri): TrackEntity = withContext(Dispatchers.IO) {
+        require(track.source != TrackSource.APPLE_MUSIC) {
+            "Треки Apple Music нельзя связывать с локальными аудиофайлами."
+        }
+        val directory = File(context.filesDir, "audio/${track.playlistId}").apply { mkdirs() }
+        val id = UUID.randomUUID().toString()
+        val extension = displayName(uri).substringAfterLast('.', "audio").lowercase()
+            .takeIf { it in audioExtensions } ?: "audio"
+        val filename = "$id.$extension"
+        val destination = File(directory, filename)
+        var coverPath: String? = null
+        try {
+            val input = context.contentResolver.openInputStream(uri)
+                ?: throw IllegalArgumentException("Не удалось открыть выбранный аудиофайл.")
+            input.use { source -> destination.outputStream().buffered().use(source::copyTo) }
+            require(destination.length() > 1024L) { "Файл пустой или слишком маленький." }
+
+            val retriever = MediaMetadataRetriever()
+            val duration: Long
+            try {
+                retriever.setDataSource(destination.absolutePath)
+                duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    ?.toLongOrNull() ?: 0L
+                val mime = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
+                require(duration > 0L || mime?.startsWith("audio/", ignoreCase = true) == true) {
+                    "Выбранный файл не распознан как аудио."
+                }
+                retriever.embeddedPicture?.let { bytes ->
+                    val cover = File(directory, "$id.cover")
+                    cover.writeBytes(bytes)
+                    coverPath = cover.absolutePath
+                }
+            } finally {
+                retriever.release()
+            }
+
+            val updated = track.copy(
+                localUri = Uri.fromFile(destination).toString(),
+                localFilename = filename,
+                coverPath = coverPath,
+                durationMs = if (track.durationMs > 0L) track.durationMs else duration,
+                offlineDownload = false
+            )
+            removeManagedAudio(track)
+            dao.upsertTracks(listOf(updated))
+            updated
+        } catch (error: Throwable) {
+            destination.delete()
+            coverPath?.let { File(it).delete() }
+            throw error
+        }
+    }
+
+    suspend fun unlinkLocalAudio(track: TrackEntity): TrackEntity = withContext(Dispatchers.IO) {
+        require(track.source != TrackSource.LOCAL) {
+            "Локальный трек нельзя отвязать от собственного аудиофайла."
+        }
+        require(!track.offlineDownload) {
+            "Для скачанного трека используй действие «Удалить скачанный файл»."
+        }
+        val updated = track.copy(localUri = null, localFilename = null, coverPath = null)
+        removeManagedAudio(track)
+        dao.upsertTracks(listOf(updated))
+        updated
+    }
+
+    private fun removeManagedAudio(track: TrackEntity) {
+        if (track.offlineDownload) {
+            track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
+        } else {
+            val rawUri = track.localUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            if (rawUri?.scheme == "file") {
+                val file = rawUri.path?.let(::File)
+                val root = File(context.filesDir, "audio").canonicalFile
+                if (file != null) {
+                    val canonical = runCatching { file.canonicalFile }.getOrNull()
+                    if (canonical != null && canonical.path.startsWith(root.path + File.separator)) {
+                        canonical.delete()
+                    }
+                }
+            }
+        }
+        track.coverPath?.let { path ->
+            val file = File(path)
+            val root = File(context.filesDir, "audio").canonicalFile
+            val canonical = runCatching { file.canonicalFile }.getOrNull()
+            if (canonical != null && canonical.path.startsWith(root.path + File.separator)) canonical.delete()
+        }
+    }
+
     suspend fun toggleFavorite(track: TrackEntity) = withContext(Dispatchers.IO) {
         val favorites = dao.getPlaylist(LibraryIds.FAVORITES) ?: PlaylistEntity(
             id = LibraryIds.FAVORITES,
