@@ -7,11 +7,74 @@ import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.util.UUID
 
 data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<String>)
 
 class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
+
+    suspend fun downloadOffline(track: TrackEntity, onProgress: (Long, Long) -> Unit = {}) = withContext(Dispatchers.IO) {
+        require(track.source != TrackSource.LOCAL) { "Локальный трек уже доступен офлайн." }
+        val url = when (track.source) {
+            TrackSource.VK -> VkClient().resolveAudioUrl(track)
+            TrackSource.YANDEX -> YandexMusicClient(context).resolveAudioUrl(track)
+            TrackSource.LOCAL -> error("Локальный трек уже доступен офлайн.")
+        }
+        val uri = Uri.parse(url)
+        require(uri.scheme == "https" && !uri.host.isNullOrBlank()) { "Источник вернул небезопасную ссылку." }
+        val directory = File(context.filesDir, "offline").apply { mkdirs() }
+        val extension = when {
+            url.substringBefore('?').endsWith(".m4a", true) -> "m4a"
+            url.substringBefore('?').endsWith(".aac", true) -> "aac"
+            else -> "mp3"
+        }
+        val destination = File(directory, "${track.id}.$extension")
+        val temporary = File(directory, "${track.id}.$extension.part")
+        try {
+            val request = Request.Builder().url(url)
+                .header("User-Agent", "PlaylistPlayer-Android")
+                .get().build()
+            OkHttpClient().newCall(request).execute().use { response ->
+                if (!response.isSuccessful) throw IllegalStateException("Не удалось скачать трек (HTTP ${response.code}).")
+                val body = response.body ?: throw IllegalStateException("Источник вернул пустой аудиофайл.")
+                val total = body.contentLength().coerceAtLeast(0L)
+                body.byteStream().use { input ->
+                    temporary.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var received = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                            received += count
+                            onProgress(received, total)
+                        }
+                    }
+                }
+                if (temporary.length() < 1024L) throw IllegalStateException("Полученный файл слишком мал или пуст.")
+            }
+            if (destination.exists()) destination.delete()
+            check(temporary.renameTo(destination)) { "Не удалось сохранить аудиофайл." }
+            val updated = track.copy(
+                localUri = Uri.fromFile(destination).toString(),
+                localFilename = destination.name,
+                offlineDownload = true
+            )
+            dao.upsertTracks(listOf(updated))
+            updated
+        } catch (error: Throwable) {
+            temporary.delete()
+            throw error
+        }
+    }
+
+    suspend fun removeOffline(track: TrackEntity) = withContext(Dispatchers.IO) {
+        if (!track.offlineDownload) return@withContext
+        track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
+        dao.upsertTracks(listOf(track.copy(localUri = null, localFilename = null, offlineDownload = false)))
+    }
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
 
     suspend fun importYandexLink(url: String): ImportResult = withContext(Dispatchers.IO) {
