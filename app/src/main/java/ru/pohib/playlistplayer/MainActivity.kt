@@ -1499,8 +1499,12 @@ private fun ColumnScope.LibraryScreen(
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     shape = RoundedCornerShape(18.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.LibraryMusic, null, tint = AccentColor)
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val playlistArtwork = playlist.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
+                            ?: tracks.firstOrNull { it.playlistId == playlist.id }?.let { track ->
+                                track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl
+                            }
+                        TrackArtwork(playlistArtwork, Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)))
                         Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
                         if (editingPlaylists) {
                             if (playlist.id != LibraryIds.FAVORITES) {
