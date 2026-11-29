@@ -22,6 +22,12 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -976,13 +982,58 @@ private fun PlaylistPlayerApp(
     val trackList by tracks.collectAsState(initial = emptyList())
     val favoriteList by favoriteTracks.collectAsState(initial = emptyList())
     val favoriteKeys = remember(favoriteList) { favoriteList.map { it.favoriteKey }.toSet() }
-    MaterialTheme {
+    var showMainMenu by remember { mutableStateOf(false) }
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = AccentColor,
+            secondary = AccentColor,
+            background = Night,
+            surface = Panel,
+            onPrimary = Color.White,
+            onSecondary = Color.White,
+            onBackground = Color.White,
+            onSurface = Color.White,
+            surfaceVariant = Color(0xFF30304B),
+            onSurfaceVariant = Color(0xFFD0CDE4)
+        )
+    ) {
         Scaffold(
-            containerColor = Night,
+            modifier = Modifier.fillMaxSize().background(
+                Brush.linearGradient(listOf(Color(0xFF090916), Color(0xFF17152D), Color(0xFF26143D)))
+            ),
+            containerColor = Color.Transparent,
             bottomBar = {
-                NavigationBar(containerColor = Panel) {
-                    NavigationBarItem(selected == 0, { selected = 0 }, icon = { Icon(Icons.Default.LibraryMusic, null) }, label = { Text("Библиотека") })
-                    NavigationBarItem(selected == 1, { selected = 1 }, icon = { Icon(Icons.Default.Settings, null) }, label = { Text("Настройки") })
+                NavigationBar(
+                    containerColor = Color(0xF21B1A31),
+                    contentColor = Color.White,
+                    tonalElevation = 0.dp
+                ) {
+                    NavigationBarItem(
+                        selected = selected == 0,
+                        onClick = { selected = 0 },
+                        icon = { Icon(Icons.Default.LibraryMusic, null, tint = if (selected == 0) Color.White else Color(0xFFB9B7CF)) },
+                        label = { Text("Библиотека", color = if (selected == 0) Color.White else Color(0xFFB9B7CF)) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            unselectedIconColor = Color(0xFFB9B7CF),
+                            unselectedTextColor = Color(0xFFB9B7CF),
+                            indicatorColor = AccentColor.copy(alpha = 0.62f)
+                        )
+                    )
+                    NavigationBarItem(
+                        selected = selected == 1,
+                        onClick = { selected = 1 },
+                        icon = { Icon(Icons.Default.Settings, null, tint = if (selected == 1) Color.White else Color(0xFFB9B7CF)) },
+                        label = { Text("Настройки", color = if (selected == 1) Color.White else Color(0xFFB9B7CF)) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.White,
+                            selectedTextColor = Color.White,
+                            unselectedIconColor = Color(0xFFB9B7CF),
+                            unselectedTextColor = Color(0xFFB9B7CF),
+                            indicatorColor = AccentColor.copy(alpha = 0.62f)
+                        )
+                    )
                 }
             }
         ) { padding ->
@@ -995,7 +1046,25 @@ private fun PlaylistPlayerApp(
                         Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("VK · Яндекс Музыка · Apple Music · Локальная библиотека", color = Color.LightGray)
                     }
-                    IconButton(onClick = {}) { Icon(Icons.Default.MoreHoriz, null, tint = Color.White) }
+                    Box {
+                        IconButton(onClick = { showMainMenu = true }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.White) }
+                        DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Настройки") },
+                                onClick = { selected = 1; showMainMenu = false }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Развернуть плеер") },
+                                onClick = { showFullPlayer = true; showMainMenu = false }
+                            )
+                            if (selectedPlaylistId != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Ко всем плейлистам") },
+                                    onClick = { onBackToLibrary(); showMainMenu = false }
+                                )
+                            }
+                        }
+                    }
                 }
                 if (selected == 0) {
                     if (selectedPlaylistId == null) {
@@ -1005,6 +1074,7 @@ private fun PlaylistPlayerApp(
                     }
                 } else {
                     SettingsScreen(
+                        modifier = Modifier.weight(1f),
                         yandexConnected = yandexConnected,
                         yandexLoginCode = yandexLoginCode,
                         yandexAuthMessage = yandexAuthMessage,
@@ -1041,7 +1111,7 @@ private fun PlaylistPlayerApp(
                          onSpectrumToggle = onSpectrumToggle
                     )
                 }
-                Spacer(Modifier.weight(1f))
+                if (selected == 0) Spacer(Modifier.weight(1f))
                 MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
             }
         }
@@ -1526,6 +1596,7 @@ private fun ColumnScope.PlaylistDetailScreen(
 
 @Composable
 private fun SettingsScreen(
+    modifier: Modifier = Modifier,
     yandexConnected: Boolean,
     yandexLoginCode: String?,
     yandexAuthMessage: String?,
@@ -1564,7 +1635,10 @@ private fun SettingsScreen(
     var showClearOfflineDialog by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var appleTokenDraft by remember(appleMusicDeveloperToken) { mutableStateOf(appleMusicDeveloperToken) }
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(
+        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
         Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
