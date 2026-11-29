@@ -52,8 +52,30 @@ enum VKURL {
     /// Обычная «Скопировать ссылку» возвращает audio_playlistOWNER_ID_PLAYLIST_ID без ключа.
     /// Такой URL нельзя надёжно импортировать анонимно — просим пользователя создать ссылку через «Поделиться через…».
     static func isUnsupportedPlaylistLink(_ raw: String) -> Bool {
-        guard let ref = match([#"audio_playlist(-?\d+)_(\d+)"#], in: raw) else { return false }
-        return ref.key == nil
+        // Evaluated while typing/pasting: keep this path lightweight and avoid
+        // URLComponents/NSRegularExpression work on every SwiftUI update.
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.count <= 4096,
+              let schemeRange = value.range(of: "://") else { return false }
+        let afterScheme = value[schemeRange.upperBound...]
+        guard let slash = afterScheme.firstIndex(of: "/") else { return false }
+        let host = afterScheme[..<slash].lowercased()
+        guard host == "vk.ru" || host == "www.vk.ru" || host == "vk.com" || host == "www.vk.com" else {
+            return false
+        }
+        let path = afterScheme[slash...]
+        guard let marker = path.range(of: "audio_playlist", options: [.caseInsensitive]) else { return false }
+        var suffix = path[marker.upperBound...]
+        if suffix.first == "-" { suffix = suffix.dropFirst() }
+        let ownerDigits = suffix.prefix(while: { $0.isNumber })
+        guard !ownerDigits.isEmpty else { return false }
+        suffix = suffix.dropFirst(ownerDigits.count)
+        guard suffix.first == "_" else { return false }
+        suffix = suffix.dropFirst()
+        let playlistDigits = suffix.prefix(while: { $0.isNumber })
+        guard !playlistDigits.isEmpty else { return false }
+        suffix = suffix.dropFirst(playlistDigits.count)
+        return suffix.isEmpty || suffix.first == "?" || suffix.first == "#" || suffix.first == "&"
     }
 
     static func parseTrack(_ raw: String) -> Ref? {
