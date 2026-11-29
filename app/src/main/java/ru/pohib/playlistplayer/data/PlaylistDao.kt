@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface PlaylistDao {
+    @Query("SELECT * FROM playlists WHERE isSinglesBucket = 1 LIMIT 1")
+    suspend fun findSinglesBucket(): PlaylistEntity?
+
     @Query("SELECT * FROM playlists ORDER BY sortOrder, title")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
