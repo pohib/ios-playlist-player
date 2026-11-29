@@ -22,6 +22,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -1272,7 +1273,7 @@ private fun ColumnScope.LibraryScreen(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(26.dp)) {
                 Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.padding(12.dp).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(AccentColor, Violet))).padding(30.dp)) {
+                    Box(Modifier.padding(12.dp).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))).padding(30.dp)) {
                         Icon(Icons.Default.LibraryMusic, null, tint = Color.White)
                     }
                     Text("Твоя музыка начинается здесь", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -1290,8 +1291,12 @@ private fun ColumnScope.LibraryScreen(
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             items(playlists, key = { it.id }) { playlist ->
                 Card(
-                    modifier = Modifier.fillMaxWidth().clickable { onOpenPlaylist(playlist.id) },
-                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xEE302B50), Color(0xDD1B1A32), AccentColor.copy(alpha = 0.10f))))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
+                        .clickable { onOpenPlaylist(playlist.id) },
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1640,7 +1645,7 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Цвет акцента", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Цвет кнопок, индикаторов и активных элементов интерфейса", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -1650,7 +1655,11 @@ private fun SettingsScreen(
                             Modifier.size(36.dp).clip(CircleShape).background(color).clickable { onAccentColorChange(name) },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (accentColorName == name) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                            if (accentColorName == name) {
+                                Box(Modifier.fillMaxSize().border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                                    Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
                 }
@@ -1706,7 +1715,7 @@ private fun SettingsScreen(
                 )
             }
         }
-        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Apple Music", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Импорт публичных песен и плейлистов по ссылке. Для каталога нужен Developer Token; приватный ключ Apple сюда не добавляй.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -1726,7 +1735,7 @@ private fun SettingsScreen(
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(formatStorageSize(offlineStorageBytes), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("Занято загруженными аудиофайлами приложения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -1736,7 +1745,7 @@ private fun SettingsScreen(
             }
         }
         Text("Поведение приложения", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -1762,7 +1771,7 @@ private fun SettingsScreen(
             }
         }
         Text("Таймер сна", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     when {
@@ -1784,7 +1793,7 @@ private fun SettingsScreen(
             }
         }
         Text("Звук", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -2009,7 +2018,7 @@ private fun SpectrumHeatmap(history: List<List<Float>>, modifier: Modifier = Mod
 @Composable
 private fun TrackArtwork(imageUri: String?, modifier: Modifier = Modifier) {
     Box(
-        modifier.background(Brush.linearGradient(listOf(AccentColor, Violet, Color(0xFF30234B)))),
+        modifier.background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.65f), Color(0xFF30234B)))),
         contentAlignment = Alignment.Center
     ) {
         if (!imageUri.isNullOrBlank()) {
@@ -2128,7 +2137,7 @@ private fun FullPlayerDialog(
                 Box(
                     Modifier.fillMaxWidth().weight(1f).padding(vertical = 24.dp)
                         .clip(RoundedCornerShape(28.dp))
-                        .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.85f), Violet, Color(0xFF30234B)))),
+                        .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.95f), AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))),
                     contentAlignment = Alignment.Center
                 ) {
                     TrackArtwork(artworkUri, Modifier.fillMaxSize().graphicsLayer { scaleX = coverScale; scaleY = coverScale })
@@ -2164,7 +2173,7 @@ private fun FullPlayerDialog(
                         TextButton(onClick = onShuffle) { Text("Перемешать", color = if (shuffle) AccentColor else Color.LightGray) }
                         IconButton(onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
                         IconButton(onClick = onToggle, modifier = Modifier.background(
-                            Brush.linearGradient(listOf(AccentColor, Violet)), CircleShape
+                            Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f))), CircleShape
                         )) {
                             Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null,
                                 tint = Color.White, modifier = Modifier.padding(12.dp))
