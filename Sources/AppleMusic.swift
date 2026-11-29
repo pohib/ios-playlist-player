@@ -9,26 +9,26 @@ enum AppleMusicURL {
 
     static func parse(_ raw: String) -> Kind? {
         var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let match = value.range(of: , options: .regularExpression) {
+        if let match = value.range(of: #"https?://music\.apple\.com/\S+"#, options: .regularExpression) {
             value = String(value[match])
         }
-        value = value.trimmingCharacters(in: CharacterSet(charactersIn: ))
-        if !value.lowercased().hasPrefix() { value =  + value }
+        value = value.trimmingCharacters(in: CharacterSet(charactersIn: ".,;)>\"'"))
+        if !value.lowercased().hasPrefix("http") { value = "https://" + value }
         guard let components = URLComponents(string: value),
               let host = components.host?.lowercased(),
-              host ==  || host.hasSuffix() else { return nil }
+              host == "music.apple.com" || host.hasSuffix(".music.apple.com") else { return nil }
 
-        let parts = components.path.split(separator: ).map(String.init)
-        if let index = parts.firstIndex(of: ), parts.count > index + 1 {
-            let id = parts.last ?? 
+        let parts = components.path.split(separator: "/").map(String.init)
+        if let index = parts.firstIndex(of: "playlist"), parts.count > index + 1 {
+            let id = parts.last ?? ""
             return id.isEmpty ? nil : .playlist(id: id)
         }
-        if let queryID = components.queryItems?.first(where: { $0.name ==  })?.value,
+        if let queryID = components.queryItems?.first(where: { $0.name == "i" })?.value,
            !queryID.isEmpty {
             return .song(id: queryID)
         }
-        if let index = parts.firstIndex(of: ), parts.count > index + 1 {
-            let id = parts.last ?? 
+        if let index = parts.firstIndex(of: "song"), parts.count > index + 1 {
+            let id = parts.last ?? ""
             return id.isEmpty ? nil : .song(id: id)
         }
         return nil
@@ -58,8 +58,8 @@ struct AppleMusicImportedPlaylist {
     let tracks: [Track]
 }
 
-
-
+/// Импортирует только разрешённые MusicKit метаданные. Аудиофайлы Apple Music
+/// не извлекаются и не копируются в локальную библиотеку приложения.
 @MainActor
 final class AppleMusicClient {
     static let shared = AppleMusicClient()
@@ -74,7 +74,7 @@ final class AppleMusicClient {
             status = await MusicAuthorization.request()
         }
         guard status == .authorized else {
-            throw AppError(message: )
+            throw AppError(message: "Нет доступа к Apple Music. Разреши доступ в настройках iPhone и повтори импорт.")
         }
     }
 
@@ -114,7 +114,7 @@ final class AppleMusicClient {
 
     func fetchPlaylist(url rawURL: String) async throws -> AppleMusicImportedPlaylist {
         guard case .playlist(let id) = AppleMusicURL.parse(rawURL) else {
-            throw AppError(message: )
+            throw AppError(message: "Не удалось распознать ссылку на плейлист Apple Music.")
         }
         return try await fetchCatalogPlaylist(id: id, fallbackURL: rawURL)
     }
@@ -154,14 +154,14 @@ final class AppleMusicClient {
         )
         catalogRequest.limit = 1
         guard let song = try await catalogRequest.response().items.first else {
-            throw AppError(message: )
+            throw AppError(message: "Apple Music не нашёл трек или он недоступен в регионе аккаунта.")
         }
         return song
     }
 
     func fetchSong(url rawURL: String) async throws -> Track {
         guard case .song(let id) = AppleMusicURL.parse(rawURL) else {
-            throw AppError(message: )
+            throw AppError(message: "Не удалось распознать ссылку на трек Apple Music.")
         }
         try await requestAuthorization()
         var request = MusicCatalogResourceRequest<MusicKit.Song>(
@@ -170,7 +170,7 @@ final class AppleMusicClient {
         )
         request.limit = 1
         guard let song = try await request.response().items.first else {
-            throw AppError(message: )
+            throw AppError(message: "Apple Music не вернул этот трек. Проверь ссылку и доступность в регионе аккаунта.")
         }
         return makeTrack(song, fallbackURL: rawURL)
     }
@@ -183,7 +183,7 @@ final class AppleMusicClient {
         )
         request.limit = 1
         guard let item = try await request.response().items.first else {
-            throw AppError(message: )
+            throw AppError(message: "Apple Music не нашёл плейлист. Возможно, он закрыт или недоступен в регионе аккаунта.")
         }
         let playlist = try await item.with([.tracks])
         let tracks = try await collectTracks(playlist.tracks)
