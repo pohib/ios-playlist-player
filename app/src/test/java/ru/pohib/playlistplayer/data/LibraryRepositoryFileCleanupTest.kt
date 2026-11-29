@@ -1,0 +1,115 @@
+package ru.pohib.playlistplayer.data
+
+import android.net.Uri
+import androidx.room.Room
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class LibraryRepositoryFileCleanupTest {
+    private lateinit var database: AppDatabase
+    private lateinit var repository: LibraryRepository
+    private lateinit var audioDirectory: File
+
+    @Before
+    fun setUp() {
+        val context = RuntimeEnvironment.getApplication<android.app.Application>()
+        database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        repository = LibraryRepository(context, database.playlistDao())
+        audioDirectory = File(context.filesDir, "audio").apply { mkdirs() }
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun deleteTrackRemovesUnreferencedManagedAudio() = runBlocking {
+        val audio = File(audioDirectory, "single.mp3").apply { writeBytes(ByteArray(2048)) }
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "playlist", title = "Playlist"))
+        database.playlistDao().upsertTracks(listOf(track("track", "playlist", audio)))
+
+        repository.deleteTrack("track")
+
+        assertFalse("Unreferenced managed audio must be removed", audio.exists())
+        assertTrue(database.playlistDao().getTrack("track") == null)
+    }
+
+    @Test
+    fun deleteTrackPreservesAudioReferencedByAnotherLibraryEntry() = runBlocking {
+        val audio = File(audioDirectory, "shared.mp3").apply { writeBytes(ByteArray(2048)) }
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "playlist", title = "Playlist"))
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = LibraryIds.FAVORITES, title = "Избранное"))
+        database.playlistDao().upsertTracks(listOf(
+            track("original", "playlist", audio),
+            track("favorite-copy", LibraryIds.FAVORITES, audio)
+        ))
+
+        repository.deleteTrack("original")
+
+        assertTrue("Shared audio must remain available", audio.exists())
+        assertTrue(database.playlistDao().getTrack("favorite-copy") != null)
+    }
+
+    @Test
+    fun deletePlaylistPreservesAudioUsedOutsidePlaylist() = runBlocking {
+        val audio = File(audioDirectory, "favorite.mp3").apply { writeBytes(ByteArray(2048)) }
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "source", title = "Source"))
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = LibraryIds.FAVORITES, title = "Избранное"))
+        database.playlistDao().upsertTracks(listOf(
+            track("source-track", "source", audio),
+            track("favorite-copy", LibraryIds.FAVORITES, audio)
+        ))
+
+        repository.deletePlaylist("source")
+
+        assertTrue("Deleting a playlist must not break a favorite copy", audio.exists())
+        assertTrue(database.playlistDao().getTrack("favorite-copy") != null)
+        assertTrue(database.playlistDao().getPlaylist("source") == null)
+    }
+
+    @Test
+    fun deleteTrackDoesNotDeleteFilesOutsideManagedAudioDirectory() = runBlocking {
+        val context = RuntimeEnvironment.getApplication<android.app.Application>()
+        val external = File(context.filesDir, "user-owned.mp3").apply { writeBytes(ByteArray(2048)) }
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "playlist", title = "Playlist"))
+        database.playlistDao().upsertTracks(listOf(
+            TrackEntity(
+                id = "external-track",
+                playlistId = "playlist",
+                source = TrackSource.YANDEX,
+                artist = "Artist",
+                title = "Track",
+                localUri = Uri.fromFile(external).toString(),
+                localFilename = external.name
+            )
+        ))
+
+        repository.deleteTrack("external-track")
+
+        assertTrue("Repository cleanup must stay inside its managed audio directory", external.exists())
+    }
+
+    private fun track(id: String, playlistId: String, audio: File) = TrackEntity(
+        id = id,
+        playlistId = playlistId,
+        source = TrackSource.YANDEX,
+        artist = "Artist",
+        title = id,
+        localUri = Uri.fromFile(audio).toString(),
+        localFilename = audio.name
+    )
+}
