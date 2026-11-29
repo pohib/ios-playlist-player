@@ -109,6 +109,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import ru.pohib.playlistplayer.data.AppDatabase
+import ru.pohib.playlistplayer.data.AppleMusicClient
 import ru.pohib.playlistplayer.data.LibraryRepository
 import ru.pohib.playlistplayer.data.YandexOAuthClient
 import ru.pohib.playlistplayer.data.YandexTokenStore
@@ -930,7 +931,7 @@ private fun PlaylistPlayerApp(
                     }
                     Column(Modifier.weight(1f)) {
                         Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("VK · Яндекс Музыка · Локальная библиотека", color = Color.LightGray)
+                        Text("VK · Яндекс Музыка · Apple Music · Локальная библиотека", color = Color.LightGray)
                     }
                     IconButton(onClick = {}) { Icon(Icons.Default.MoreHoriz, null, tint = Color.White) }
                 }
@@ -1281,7 +1282,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                 TextButton(onClick = onCancelOfflineDownload) {
                     Text("Отменить", color = Color(0xFFFF8B9A))
                 }
-            } else if (tracks.any { it.source != ru.pohib.playlistplayer.data.TrackSource.LOCAL && !it.offlineDownload }) {
+            } else if (tracks.any { it.source in setOf(ru.pohib.playlistplayer.data.TrackSource.VK, ru.pohib.playlistplayer.data.TrackSource.YANDEX) && !it.offlineDownload }) {
                 TextButton(onClick = { onDownloadPlaylist(currentPlaylistId.orEmpty()) }) {
                     Icon(Icons.Default.Download, null, tint = Pink)
                     Spacer(Modifier.width(4.dp))
@@ -1376,7 +1377,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                                 TextButton(onClick = { onReorderTrack(track, 1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↓", color = Color.LightGray) }
                             }
                         }
-                        if (!selectionMode && track.source != ru.pohib.playlistplayer.data.TrackSource.LOCAL) {
+                        if (!selectionMode && track.source in setOf(ru.pohib.playlistplayer.data.TrackSource.VK, ru.pohib.playlistplayer.data.TrackSource.YANDEX)) {
                             IconButton(
                                 onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track) }
                             ) {
