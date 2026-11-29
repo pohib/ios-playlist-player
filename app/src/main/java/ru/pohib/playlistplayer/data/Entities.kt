@@ -1,0 +1,49 @@
+package ru.pohib.playlistplayer.data
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+enum class TrackSource { VK, LOCAL, YANDEX }
+
+@Entity(tableName = "playlists")
+data class PlaylistEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val sourceUrl: String? = null,
+    val lastSyncedAt: Long? = null,
+    val removeMissingOnSync: Boolean = false,
+    val customCoverPath: String? = null,
+    val isSinglesBucket: Boolean = false,
+    val sortOrder: Int = 0
+)
+
+@Entity(tableName = "tracks")
+data class TrackEntity(
+    @PrimaryKey val id: String,
+    val playlistId: String,
+    val source: TrackSource,
+    val artist: String,
+    val title: String,
+    val durationMs: Long = 0,
+    val coverUrl: String? = null,
+    val vkAudioId: String? = null,
+    val localUri: String? = null,
+    val localFilename: String? = null,
+    val coverPath: String? = null,
+    val offlineDownload: Boolean = false,
+    val addedManually: Boolean = false,
+    val yandexId: String? = null,
+    val yandexUrl: String? = null,
+    val sortOrder: Int = 0
+) {
+    val isPlayable: Boolean get() = localUri != null || localFilename != null ||
+        vkAudioId != null || (source == TrackSource.YANDEX && yandexId != null)
+    val favoriteKey: String get() = vkAudioId?.let { "vk:$it" }
+        ?: yandexId?.let { "ym:$it" }
+        ?: "meta:${artist.lowercase()}|${title.lowercase()}|${durationMs}"
+}
+
+data class PlaylistWithTracks(
+    val playlist: PlaylistEntity,
+    val tracks: List<TrackEntity>
+)

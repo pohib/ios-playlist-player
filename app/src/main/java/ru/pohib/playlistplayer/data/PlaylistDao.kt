@@ -1,0 +1,39 @@
+package ru.pohib.playlistplayer.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface PlaylistDao {
+    @Query("SELECT * FROM playlists ORDER BY sortOrder, title")
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+
+    @Query("SELECT * FROM tracks WHERE playlistId = :playlistId ORDER BY sortOrder")
+    fun observeTracks(playlistId: String): Flow<List<TrackEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlaylist(playlist: PlaylistEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTracks(tracks: List<TrackEntity>)
+
+    @Query("DELETE FROM tracks WHERE id = :trackId")
+    suspend fun deleteTrack(trackId: String)
+
+    @Query("DELETE FROM tracks WHERE playlistId = :playlistId")
+    suspend fun deleteTracks(playlistId: String)
+
+    @Query("DELETE FROM playlists WHERE id = :playlistId")
+    suspend fun deletePlaylist(playlistId: String)
+
+    @Transaction
+    suspend fun replacePlaylist(playlist: PlaylistEntity, tracks: List<TrackEntity>) {
+        upsertPlaylist(playlist)
+        deleteTracks(playlist.id)
+        upsertTracks(tracks)
+    }
+}
