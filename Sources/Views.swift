@@ -1548,30 +1548,59 @@ struct TrackRow: View {
     let isCurrent: Bool
     let isPlaying: Bool
 
+    private var offlineAvailable: Bool {
+        track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex)
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            TrackCover(track: track, size: 48)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(spacing: 11) {
+            ZStack(alignment: .bottomTrailing) {
+                TrackCover(track: track, size: 48)
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
+                if isCurrent {
+                    RoundedRectangle(cornerRadius: 5)
+                        .fill(Theme.accentGradient)
+                        .frame(width: 19, height: 19)
+                        .overlay {
+                            Image(systemName: isPlaying ? "waveform" : "pause.fill")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .offset(x: 4, y: 4)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
                 Text(track.title).lineLimit(1)
+                    .font(.subheadline.weight(isCurrent ? .bold : .semibold))
                     .foregroundStyle(isCurrent ? Theme.accentA : Color.primary)
                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 5) {
+                    if offlineAvailable {
+                        Label("Офлайн", systemImage: "arrow.down.circle.fill")
+                            .foregroundStyle(Color.green)
+                    } else if !track.isPlayable {
+                        Label("Нужен звук", systemImage: "link.badge.plus")
+                            .foregroundStyle(Color.orange)
+                    } else if track.source == .yandex {
+                        Label("Яндекс", systemImage: "music.note")
+                            .foregroundStyle(Theme.accentB)
+                    }
+                }
+                .font(.system(size: 9, weight: .semibold, design: .rounded))
+                .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            if isCurrent {
-                Image(systemName: "waveform")
-                    .foregroundStyle(Theme.accentA)
-                    .symbolEffect(.variableColor.iterative, isActive: isPlaying)
-            }
-            if !track.isPlayable {
-                Image(systemName: "link.badge.plus").font(.caption).foregroundStyle(.orange)
-            } else if track.localFilename != nil {
-                Image(systemName: track.vkAudioId != nil ? "arrow.down.circle.fill" : "internaldrive")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Text(formatTime(Double(track.duration))).font(.caption).foregroundStyle(.secondary)
+            Spacer(minLength: 4)
+            Text(formatTime(Double(track.duration)))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 4)
+                .background(Color.white.opacity(0.055), in: Capsule())
         }
-        .padding(.vertical, 2)
-        .opacity(track.isPlayable ? 1 : 0.6)
+        .padding(.vertical, 5)
+        .contentShape(Rectangle())
+        .opacity(track.isPlayable ? 1 : 0.78)
     }
 }
 
