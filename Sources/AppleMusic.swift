@@ -137,6 +137,28 @@ final class AppleMusicClient {
         return try await fetchCatalogPlaylist(id: id, fallbackURL: nil)
     }
 
+    func fetchPlayableSong(id: String) async throws -> MusicKit.Song {
+        try await requestAuthorization()
+        let musicID = MusicItemID(rawValue: id)
+
+        var libraryRequest = MusicLibraryRequest<MusicKit.Song>()
+        libraryRequest.filter(matching: \.id, equalTo: musicID)
+        libraryRequest.limit = 1
+        if let song = try await libraryRequest.response().items.first {
+            return song
+        }
+
+        var catalogRequest = MusicCatalogResourceRequest<MusicKit.Song>(
+            matching: \.id,
+            equalTo: musicID
+        )
+        catalogRequest.limit = 1
+        guard let song = try await catalogRequest.response().items.first else {
+            throw AppError(message: "Apple Music не нашёл трек или он недоступен в регионе аккаунта.")
+        }
+        return song
+    }
+
     func fetchSong(url rawURL: String) async throws -> Track {
         guard case .song(let id) = AppleMusicURL.parse(rawURL) else {
             throw AppError(message: "Не удалось распознать ссылку на трек Apple Music.")
