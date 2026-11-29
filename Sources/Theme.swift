@@ -11,7 +11,7 @@ enum Theme {
         LinearGradient(colors: [accentA, accentB], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    
+    /// Стабильный градиент по строке: заглушки обложек выглядят по-разному, но всегда одинаково для одного трека
     static func gradient(for seed: String) -> LinearGradient {
         var h: UInt64 = 1469598103934665603
         for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
@@ -40,11 +40,11 @@ enum Theme {
 
 enum AppPreferences {
     static var hapticsEnabled: Bool {
-        UserDefaults.standard.object(forKey: ) as? Bool ?? true
+        UserDefaults.standard.object(forKey: "app.haptics.enabled") as? Bool ?? true
     }
 
     static var coverAnimationEnabled: Bool {
-        UserDefaults.standard.object(forKey: ) as? Bool ?? true
+        UserDefaults.standard.object(forKey: "app.coverAnimation.enabled") as? Bool ?? true
     }
 
 }
@@ -93,7 +93,7 @@ struct SoftButtonStyle: ButtonStyle {
     }
 }
 
-
+/// Мягкое «вдавливание» карточек плейлистов при нажатии
 struct CardPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -103,7 +103,7 @@ struct CardPressStyle: ButtonStyle {
 }
 
 extension View {
-    
+    /// Матовая «стеклянная» панель с тонкой рамкой
     func glassCard(corner: CGFloat = 22) -> some View {
         background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
@@ -111,7 +111,7 @@ extension View {
     }
 }
 
-
+// MARK: - Обложки
 
 enum LocalImageCache {
     private static let cache = NSCache<NSString, UIImage>()
@@ -152,21 +152,21 @@ struct TrackCover: View {
                 placeholder(t.artist + t.title)
             }
         } else {
-            placeholder()
+            placeholder("empty")
         }
     }
 
     private func placeholder(_ seed: String) -> some View {
         ZStack {
             Theme.gradient(for: seed)
-            Image(systemName: )
+            Image(systemName: "music.note")
                 .font(.system(size: size * 0.35, weight: .semibold))
                 .foregroundStyle(Color.white.opacity(0.85))
         }
     }
 }
 
-
+/// Квадратная обложка плейлиста: мозаика 2×2 из обложек треков
 struct PlaylistCover: View {
     let playlist: Playlist
 
@@ -193,7 +193,7 @@ struct PlaylistCover: View {
                 } else {
                     ZStack {
                         Theme.gradient(for: playlist.title)
-                        Image(systemName: playlist.id == LibraryStore.favoritesID ?  : )
+                        Image(systemName: playlist.id == LibraryStore.favoritesID ? "heart.fill" : "music.note.list")
                             .font(.system(size: side * 0.3, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.85))
                     }
@@ -207,7 +207,7 @@ struct PlaylistCover: View {
 }
 
 
-
+/// Поле ввода в общей стеклянной стилистике приложения.
 struct GlassTextFieldStyle: TextFieldStyle {
     func _body(configuration: TextField<Self._Label>) -> some View {
         configuration
