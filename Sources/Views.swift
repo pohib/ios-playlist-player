@@ -1066,7 +1066,7 @@ struct YandexSettingsView: View {
                         Label("Яндекс подключён", systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
                         Button("Выйти из Яндекса", role: .destructive) {
-                            YandexCredentials.token = nil
+                            YandexCredentials.clear()
                             status = "Выход выполнен. Для повторного входа нажми кнопку выше."
                             userCode = nil
                             verificationURL = nil
