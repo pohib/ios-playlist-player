@@ -192,7 +192,8 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             removeMissingOnSync = existing?.removeMissingOnSync ?: false,
             customCoverPath = existing?.customCoverPath,
             isSinglesBucket = false,
-            sortOrder = existing?.sortOrder ?: 0
+            sortOrder = existing?.sortOrder ?: 0,
+            isPinned = existing?.isPinned ?: false
         )
         val previous = existing?.let { dao.getTracks(playlistId) }.orEmpty()
         val previousById = previous.filter { it.appleMusicId != null }.associateBy { it.appleMusicId }
@@ -266,7 +267,8 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             removeMissingOnSync = existing?.removeMissingOnSync ?: false,
             customCoverPath = existing?.customCoverPath,
             isSinglesBucket = false,
-            sortOrder = existing?.sortOrder ?: 0
+            sortOrder = existing?.sortOrder ?: 0,
+            isPinned = existing?.isPinned ?: false
         )
         val previousTracks = existing?.let { dao.getTracks(playlistId) }.orEmpty()
         val previousByYandexId = previousTracks.filter { it.yandexId != null }.associateBy { it.yandexId }
@@ -338,7 +340,8 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             removeMissingOnSync = existing?.removeMissingOnSync ?: false,
             customCoverPath = existing?.customCoverPath,
             isSinglesBucket = false,
-            sortOrder = existing?.sortOrder ?: 0
+            sortOrder = existing?.sortOrder ?: 0,
+            isPinned = existing?.isPinned ?: false
         )
         val previous = existing?.let { dao.getTracks(playlistId) }.orEmpty()
         val previousById = previous.filter { it.vkAudioId != null }.associateBy { it.vkAudioId }
