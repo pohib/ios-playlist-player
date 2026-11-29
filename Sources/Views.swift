@@ -1006,25 +1006,31 @@ struct TrackLinkSheet: View {
 
 struct YandexSettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var clientID = YandexCredentials.clientID ?? ""
     @State private var isSigningIn = false
     @State private var status: String?
+    @State private var userCode: String?
+    @State private var verificationURL: URL?
     @State private var login = YandexOAuthLogin()
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Вход в Яндекс ID") {
-                    TextField("Client ID приложения", text: $clientID)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                Section("Вход в Яндекс Музыку") {
                     Button {
                         isSigningIn = true
                         status = nil
+                        userCode = nil
+                        verificationURL = nil
                         Task {
                             do {
-                                try await login.signIn(clientID: clientID)
-                                status = "Вход выполнен. Доступ сохранён в Keychain этого устройства."
+                                try await login.signIn { code, url in
+                                    userCode = code
+                                    verificationURL = url
+                                    status = "Открой страницу Яндекса и подтверди вход кодом ниже."
+                                }
+                                status = "Вход выполнен. Авторизация сохранена в Keychain этого устройства."
+                            } catch is CancellationError {
+                                status = "Вход отменён."
                             } catch {
                                 status = error.localizedDescription
                             }
@@ -1033,10 +1039,28 @@ struct YandexSettingsView: View {
                     } label: {
                         HStack {
                             if isSigningIn { ProgressView() }
-                            Label(isSigningIn ? "Выполняется вход…" : "Войти через Яндекс", systemImage: "person.crop.circle.badge.checkmark")
+                            Label(isSigningIn ? "Ожидаем подтверждение…" : "Войти через Яндекс",
+                                  systemImage: "person.crop.circle.badge.checkmark")
                         }
                     }
-                    .disabled(isSigningIn || clientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isSigningIn)
+
+                    if let userCode {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Код подтверждения").font(.caption).foregroundStyle(.secondary)
+                            Text(userCode)
+                                .font(.system(size: 28, weight: .bold, design: .rounded).monospaced())
+                                .textSelection(.enabled)
+                            if let verificationURL {
+                                Link(destination: verificationURL) {
+                                    Label("Открыть страницу Яндекса", systemImage: "safari")
+                                }
+                            }
+                            Text("Введи этот код на странице Яндекса. Приложение автоматически завершит вход после подтверждения.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                    }
 
                     if YandexCredentials.token != nil {
                         Label("Яндекс подключён", systemImage: "checkmark.circle.fill")
@@ -1044,26 +1068,27 @@ struct YandexSettingsView: View {
                         Button("Выйти из Яндекса", role: .destructive) {
                             YandexCredentials.token = nil
                             status = "Выход выполнен. Для повторного входа нажми кнопку выше."
+                            userCode = nil
+                            verificationURL = nil
                         }
                     }
                     if let status {
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Section("Первичная настройка") {
-                    Text("Один раз создай приложение типа «Для авторизации пользователей», включи платформу «Веб-сервисы» и задай Redirect URI: playlistplayer://yandex-auth. Вставь сюда выданный Client ID. После этого вход будет открываться в системном окне Яндекс ID — пароль приложение не получает, токен сохраняется автоматически.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Link("Открыть Яндекс OAuth", destination: URL(string: "https://oauth.yandex.ru/client/new/id/")!)
-                }
                 Section {
-                    Text("Вход нужен для полного воспроизведения и офлайн-загрузки треков. Сам OAuth-токен не нужно искать или копировать: приложение получает его после входа и хранит в Keychain.")
+                    Text("Client ID и client secret встроены в механизм Device Flow — создавать OAuth-приложение и вводить параметры вручную не нужно. Пароль вводится только на странице Яндекса. Токен хранится в Keychain.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Text("Яндекс Музыка использует неофициально документированный API. Яндекс может изменить или ограничить этот способ входа. Полное воспроизведение и офлайн-загрузка дополнительно зависят от прав аккаунта и доступности аудиопотока.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("Яндекс Музыка")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
             }
         }
         .preferredColorScheme(.dark)
