@@ -1,6 +1,7 @@
 package ru.pohib.playlistplayer.data
 
 import android.content.Context
+import android.util.Xml
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -8,6 +9,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.util.UUID
+import java.security.MessageDigest
+import org.xmlpull.v1.XmlPullParser
 import java.util.concurrent.TimeUnit
 
 data class YandexAccountPlaylist(val id: String, val title: String, val url: String, val trackCount: Int, val coverUrl: String?)
@@ -109,6 +112,54 @@ class YandexMusicClient(private val context: Context? = null) {
         }
         val title = result.optString("title").trim().ifBlank { "Плейлист Яндекс Музыки" }
         return YandexPlaylistImport(title, ref.canonicalUrl, imported)
+    }
+
+    suspend fun resolveAudioUrl(track: TrackEntity): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val id = track.yandexId?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("У трека нет ID Яндекс Музыки.")
+        val variants = get("/tracks/$id/download-info").optJSONArray("result") ?: JSONArray()
+        var best: JSONObject? = null
+        for (index in 0 until variants.length()) {
+            val item = variants.optJSONObject(index) ?: continue
+            if (item.optBoolean("preview", false)) continue
+            if (!item.optString("codec").equals("mp3", ignoreCase = true)) continue
+            if (best == null || item.optInt("bitrateInKbps") > best!!.optInt("bitrateInKbps")) best = item
+        }
+        val infoUrl = best?.optString("downloadInfoUrl")?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Яндекс не предоставил полный аудиопоток. Проверь подписку и доступ к треку.")
+        val request = Request.Builder().url(infoUrl)
+            .header("User-Agent", "Yandex-Music-API")
+            .get().build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Не удалось получить аудиопоток Яндекс Музыки (HTTP ${response.code}).")
+            val parser = Xml.newPullParser()
+            parser.setInput(response.body?.charStream(), "UTF-8")
+            var host: String? = null
+            var path: String? = null
+            var ts: String? = null
+            var salt: String? = null
+            var event = parser.eventType
+            while (event != XmlPullParser.END_DOCUMENT) {
+                if (event == XmlPullParser.START_TAG) {
+                    when (parser.name) {
+                        "host" -> host = parser.nextText()
+                        "path" -> path = parser.nextText()
+                        "ts" -> ts = parser.nextText()
+                        "s" -> salt = parser.nextText()
+                    }
+                }
+                event = parser.next()
+            }
+            val safeHost = host?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("Яндекс вернул некорректный адрес аудио.")
+            val safePath = path?.takeIf { it.startsWith("/") } ?: throw IllegalStateException("Яндекс вернул некорректный путь аудио.")
+            val safeTs = ts?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("Яндекс не вернул временную метку потока.")
+            val safeSalt = salt?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("Яндекс не вернул подпись потока.")
+            val input = "XGRlBW9FXlekgbPrRHuSi" + safePath.drop(1) + safeSalt
+            val signature = MessageDigest.getInstance("MD5")
+                .digest(input.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+            "https://$safeHost/get-mp3/$signature/$safeTs$safePath"
+        }
     }
 
     fun fetchAccountPlaylists(): List<YandexAccountPlaylist> {
