@@ -140,7 +140,7 @@ class AppleMusicClient(private val developerToken: String) {
                 val detail = runCatching {
                     JSONObject(body).optJSONArray("errors")?.optJSONObject(0)?.let { error ->
                         sequenceOf(error.optString("detail"), error.optString("title"), error.optString("code"))
-                            .map(String::trim)
+                            .map { it.trim() }
                             .firstOrNull { it.isNotBlank() && it != "null" }
                     }
                 }.getOrNull()
