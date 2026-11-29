@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.net.Uri
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
+import android.view.WindowManager
 import java.util.UUID
 import java.io.File
 import androidx.activity.ComponentActivity
@@ -148,6 +150,8 @@ class MainActivity : ComponentActivity() {
     private var eqPresetName by mutableStateOf<String?>("Плоский")
     private var eqUserPresets by mutableStateOf<Map<String, List<Float>>>(emptyMap())
     private var spectrumEnabled by mutableStateOf(false)
+    private var hapticsEnabled by mutableStateOf(true)
+    private var keepScreenAwake by mutableStateOf(false)
     private var spectrumHistory by mutableStateOf<List<List<Float>>>(emptyList())
     private val audioEffects by lazy { AudioEffectsController() }
     private var spectrumCapture: AudioSpectrumCapture? = null
@@ -201,6 +205,10 @@ class MainActivity : ComponentActivity() {
         repository = LibraryRepository(this, dao)
         yandexConnected = YandexTokenStore.read(this) != null
         loadEqualizerSettings()
+        getSharedPreferences("app-preferences", MODE_PRIVATE).also { prefs ->
+            hapticsEnabled = prefs.getBoolean("haptics_enabled", true)
+            keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
+        }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         lifecycleScope.launch {
             dao.upsertPlaylist(PlaylistEntity(
@@ -220,6 +228,18 @@ class MainActivity : ComponentActivity() {
                 offlineStorageBytes = offlineStorageBytes,
                 spectrumEnabled = spectrumEnabled,
                 spectrumHistory = spectrumHistory,
+                hapticsEnabled = hapticsEnabled,
+                keepScreenAwake = keepScreenAwake,
+                onHapticsChange = { enabled ->
+                    hapticsEnabled = enabled
+                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("haptics_enabled", enabled).apply()
+                    if (enabled) window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                },
+                onKeepScreenAwakeChange = { enabled ->
+                    keepScreenAwake = enabled
+                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("keep_screen_awake", enabled).apply()
+                    updateKeepScreenAwake()
+                },
                 offlineBatchRunning = offlineBatchRunning,
                 nowPlaying = nowPlaying,
                 nowPlayingArtist = nowPlayingArtist,
@@ -561,7 +581,7 @@ class MainActivity : ComponentActivity() {
                 runCatching {
                     controller = future.get().also { player ->
                         player.addListener(object : Player.Listener {
-                            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
+                            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; updateKeepScreenAwake() }
                             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
                             override fun onRepeatModeChanged(repeatMode: Int) { repeatEnabled = repeatMode != Player.REPEAT_MODE_OFF }
                             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { queueIndex = player.currentMediaItemIndex }
@@ -671,11 +691,18 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun updateKeepScreenAwake() {
+        if (keepScreenAwake && isPlaying) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
     private fun togglePlayback() {
+        if (hapticsEnabled) window.decorView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         controller?.let { if (it.isPlaying) it.pause() else it.play() }
     }
 
     override fun onDestroy() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         spectrumCapture?.stop()
         spectrumCapture = null
         audioEffects.release()
@@ -770,6 +797,10 @@ private fun PlaylistPlayerApp(
     offlineStorageBytes: Long,
     spectrumEnabled: Boolean,
     spectrumHistory: List<List<Float>>,
+    hapticsEnabled: Boolean,
+    keepScreenAwake: Boolean,
+    onHapticsChange: (Boolean) -> Unit,
+    onKeepScreenAwakeChange: (Boolean) -> Unit,
     offlineBatchRunning: Boolean,
     nowPlaying: String,
     nowPlayingArtist: String,
@@ -890,6 +921,10 @@ private fun PlaylistPlayerApp(
                          eqPresetName = eqPresetName,
                          eqUserPresets = eqUserPresets,
                          spectrumEnabled = spectrumEnabled,
+                         hapticsEnabled = hapticsEnabled,
+                         keepScreenAwake = keepScreenAwake,
+                         onHapticsChange = onHapticsChange,
+                         onKeepScreenAwakeChange = onKeepScreenAwakeChange,
                          onEqEnabledChange = onEqEnabledChange,
                          onEqGainChange = onEqGainChange,
                          onApplyEqPreset = onApplyEqPreset,
@@ -1346,6 +1381,10 @@ private fun SettingsScreen(
     eqPresetName: String?,
     eqUserPresets: Map<String, List<Float>>,
     spectrumEnabled: Boolean,
+    hapticsEnabled: Boolean,
+    keepScreenAwake: Boolean,
+    onHapticsChange: (Boolean) -> Unit,
+    onKeepScreenAwakeChange: (Boolean) -> Unit,
     onEqEnabledChange: (Boolean) -> Unit,
     onEqGainChange: (Int, Float) -> Unit,
     onApplyEqPreset: (String) -> Unit,
@@ -1414,6 +1453,25 @@ private fun SettingsScreen(
                 Text("Занято загруженными аудиофайлами приложения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { showClearOfflineDialog = true }, enabled = offlineStorageBytes > 0L) {
                     Text("Очистить офлайн-копии", color = Color(0xFFFF8B9A))
+                }
+            }
+        }
+        Text("Поведение приложения", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Тактильный отклик", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Лёгкая вибрация при основных действиях", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = hapticsEnabled, onCheckedChange = onHapticsChange)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Не выключать экран", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Пока приложение воспроизводит музыку", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = keepScreenAwake, onCheckedChange = onKeepScreenAwakeChange)
                 }
             }
         }
