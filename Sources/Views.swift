@@ -6,6 +6,56 @@ struct Notice: Identifiable {
     let id = UUID()
     let title: String
     let text: String
+
+    var isError: Bool {
+        ["Ошибка", "Нет звука", "Нет аудио", "Сначала войди в Яндекс"].contains(title)
+    }
+}
+
+/// Ненавязчивое подтверждение действий в стилистике приложения.
+struct NoticeToast: View {
+    let notice: Notice
+    let onDismiss: () -> Void
+
+    private var tint: Color { notice.isError ? .orange : Color.green }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: notice.isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(notice.isError ? Color.orange : Color.green)
+                .frame(width: 38, height: 38)
+                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(notice.title)
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.primary)
+                Text(notice.text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(4)
+            }
+            Spacer(minLength: 4)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .background(Color.white.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Закрыть уведомление")
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+            .stroke(notice.isError ? Color.orange.opacity(0.32) : Color.green.opacity(0.24), lineWidth: 1))
+        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
 }
 
 struct IDBox: Identifiable {
@@ -169,11 +219,29 @@ struct PlaylistsView: View {
         }
         .alert("Новый плейлист", isPresented: $showNewLocal) {
             TextField("Название", text: $newTitle)
-            Button("Создать") { library.createLocalPlaylist(title: newTitle) }
+            Button("Создать") {
+                let name = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty else { return }
+                _ = library.createLocalPlaylist(title: name)
+                notice = Notice(title: "Готово", text: "Плейлист «\(name)» создан.")
+            }
             Button("Отмена", role: .cancel) {}
         }
-        .alert(item: $notice) { n in
-            Alert(title: Text(n.title), message: Text(n.text), dismissButton: .default(Text("OK")))
+        .overlay(alignment: .top) {
+            if let notice {
+                NoticeToast(notice: notice) {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { self.notice = nil }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .zIndex(20)
+            }
+        }
+        .task(id: notice?.id) {
+            guard notice != nil else { return }
+            try? await Task.sleep(nanoseconds: 4_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) { notice = nil }
         }
     }
 
@@ -196,7 +264,9 @@ struct PlaylistsView: View {
                 .contextMenu {
                     Button("Название и обложка", systemImage: "pencil") { editing = IDBox(id: playlist.id) }
                     Button("Дублировать", systemImage: "plus.square.on.square") {
-                        library.duplicatePlaylist(id: playlist.id)
+                        let copyID = library.duplicatePlaylist(id: playlist.id)
+                        let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
+                        notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
                     }
                     Button("Удалить", systemImage: "trash", role: .destructive) {
                         library.deletePlaylist(id: playlist.id)
@@ -286,8 +356,15 @@ struct PlaylistsView: View {
         }
         isImporting = true
         Task {
-            do { try await library.importLink(link) }
-            catch { notice = Notice(title: "Ошибка", text: error.localizedDescription) }
+            do {
+                let importedID = try await library.importLink(link)
+                let imported = library.playlist(id: importedID)
+                let title = imported?.title ?? "Импорт завершён"
+                let count = imported?.tracks.count ?? 0
+                notice = Notice(title: "Готово", text: "«\(title)»: добавлено треков — \(count).")
+            } catch {
+                notice = Notice(title: "Ошибка", text: error.localizedDescription)
+            }
             isImporting = false
         }
     }
@@ -451,7 +528,9 @@ struct PlaylistPickerSheet: View {
             .alert("Новый плейлист", isPresented: $showNew) {
                 TextField("Название", text: $newTitle)
                 Button("Создать") {
-                    let id = library.createLocalPlaylist(title: newTitle)
+                    let name = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !name.isEmpty else { return }
+                    let id = library.createLocalPlaylist(title: name)
                     onPick(id)
                     dismiss()
                 }
@@ -516,6 +595,7 @@ struct PlaylistDetailView: View {
         let deleteAction: ((IndexSet) -> Void)? = isEditing ? nil : { offsets in
             let ids = Set(offsets.map { visible[$0].id })
             library.deleteTracks(ids: ids, in: playlistID)
+            notice = Notice(title: "Готово", text: "Удалено треков: \(ids.count).")
         }
 
         return List {
@@ -633,10 +713,10 @@ struct PlaylistDetailView: View {
         Menu {
             Button("Название и обложка", systemImage: "photo") { showEditSheet = true }
             Menu("Сортировка", systemImage: "arrow.up.arrow.down") {
-                Button("По названию") { library.sortTracks(in: playlistID, by: .title) }
-                Button("По исполнителю") { library.sortTracks(in: playlistID, by: .artist) }
-                Button("По длительности") { library.sortTracks(in: playlistID, by: .duration) }
-                Button("В обратном порядке") { library.sortTracks(in: playlistID, by: .reverse) }
+                Button("По названию") { sortTracks(by: .title, label: "по названию") }
+                Button("По исполнителю") { sortTracks(by: .artist, label: "по исполнителю") }
+                Button("По длительности") { sortTracks(by: .duration, label: "по длительности") }
+                Button("В обратном порядке") { sortTracks(by: .reverse, label: "в обратном порядке") }
             }
             Divider()
             Button("Добавить трек по ссылке", systemImage: "link") {
@@ -673,8 +753,9 @@ struct PlaylistDetailView: View {
                 Label("Поделиться списком треков", systemImage: "square.and.arrow.up")
             }
             Button("Дублировать плейлист", systemImage: "plus.square.on.square") {
-                library.duplicatePlaylist(id: playlistID)
-                notice = Notice(title: "Готово", text: "Копия плейлиста создана.")
+                let copyID = library.duplicatePlaylist(id: playlistID)
+                let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
+                notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
             }
             Button("Удалить плейлист", systemImage: "trash", role: .destructive) {
                 library.deletePlaylist(id: playlistID)
@@ -724,6 +805,7 @@ struct PlaylistDetailView: View {
             }
             Button("Удалить из плейлиста", systemImage: "trash", role: .destructive) {
                 library.deleteTracks(ids: [track.id], in: playlistID)
+                notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
             }
         }
         .listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
@@ -848,6 +930,11 @@ struct PlaylistDetailView: View {
     private func openImporter(_ kind: ImporterKind) {
         importerKind = kind
         showImporter = true
+    }
+
+    private func sortTracks(by sort: TrackSort, label: String) {
+        library.sortTracks(in: playlistID, by: sort)
+        notice = Notice(title: "Готово", text: "Треки отсортированы \(label).")
     }
 
     private func autoMatch() {
