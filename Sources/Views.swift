@@ -33,7 +33,6 @@ struct RootView: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var library: LibraryStore
     @State private var showPlayer = false
-    @State private var showYandexSettings = false
 
     var body: some View {
         NavigationStack {
@@ -84,6 +83,7 @@ struct PlaylistsView: View {
     @State private var showNewLocal = false
     @State private var showFolderImporter = false
     @State private var showEQ = false
+    @State private var showYandexSettings = false
     @State private var linkText = ""
     @State private var newTitle = ""
     @State private var isImporting = false

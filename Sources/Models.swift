@@ -46,7 +46,7 @@ struct Track: Identifiable, Codable {
     }
 
     /// Есть чем играть: файл на устройстве или трек VK
-    var isPlayable: Bool { localFilename != nil || vkAudioId != nil }
+    var isPlayable: Bool { localFilename != nil || vkAudioId != nil || (source == .yandex && ymId != nil) }
 
     /// Ключ избранного: один и тот же трек в разных плейлистах — одно избранное
     var favoriteKey: String {
