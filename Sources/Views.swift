@@ -1080,7 +1080,7 @@ struct PlaylistDetailView: View {
                 Text(playlist.title).font(.title2.bold()).multilineTextAlignment(.center)
                 Text(playlist.summary).font(.subheadline).foregroundStyle(.secondary)
                 if let date = playlist.lastSyncedAt {
-                    Text("Обновлён \(date.formatted(date: .abbreviated, time: .shortened))")
+                    Text("Последнее обновление: \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: "ru_RU"))))")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
