@@ -988,6 +988,8 @@ private fun PlaylistPlayerApp(
     val favoriteKeys = remember(favoriteList) { favoriteList.map { it.favoriteKey }.toSet() }
     var showMainMenu by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
+    var showGlobalImportDialog by remember { mutableStateOf(false) }
+    var globalImportLink by remember { mutableStateOf("") }
     var editingPlaylists by remember { mutableStateOf(false) }
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -1075,6 +1077,9 @@ private fun PlaylistPlayerApp(
                                 DropdownMenuItem(text = { Text("Добавить аудиофайлы") }, onClick = {
                                     onPickAudio(); showAddMenu = false
                                 })
+                                DropdownMenuItem(text = { Text("Импортировать по ссылке") }, onClick = {
+                                    showGlobalImportDialog = true; showAddMenu = false
+                                })
                                 DropdownMenuItem(text = { Text("Импортировать папку") }, onClick = {
                                     onPickFolder(); showAddMenu = false
                                 })
@@ -1149,6 +1154,32 @@ private fun PlaylistPlayerApp(
                 if (selected == 0) Spacer(Modifier.weight(1f))
                 MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
             }
+        }
+        if (showGlobalImportDialog) {
+            AlertDialog(
+                onDismissRequest = { showGlobalImportDialog = false },
+                title = { Text("Импорт музыки по ссылке") },
+                text = {
+                    OutlinedTextField(
+                        value = globalImportLink,
+                        onValueChange = { globalImportLink = it },
+                        label = { Text("Ссылка на плейлист или трек") },
+                        placeholder = { Text("VK, Яндекс Музыка или Apple Music") },
+                        singleLine = true
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onImportLink(globalImportLink.trim())
+                            globalImportLink = ""
+                            showGlobalImportDialog = false
+                        },
+                        enabled = globalImportLink.isNotBlank()
+                    ) { Text("Импортировать") }
+                },
+                dismissButton = { TextButton(onClick = { showGlobalImportDialog = false }) { Text("Отмена") } }
+            )
         }
         if (showFullPlayer) {
             FullPlayerDialog(
@@ -1305,23 +1336,40 @@ private fun ColumnScope.LibraryScreen(
     }
 
     if (playlists.isEmpty()) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(26.dp)) {
-                Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.padding(12.dp).clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))).padding(30.dp)) {
-                        Icon(Icons.Default.LibraryMusic, null, tint = Color.White)
+        Column(
+            Modifier.weight(1f).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.96f)),
+                shape = RoundedCornerShape(26.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        Modifier.padding(8.dp).clip(RoundedCornerShape(30.dp))
+                            .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B))))
+                            .padding(28.dp)
+                    ) {
+                        Icon(Icons.Default.LibraryMusic, null, tint = Color.White, modifier = Modifier.size(38.dp))
                     }
                     Text("Твоя музыка начинается здесь", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Импортируй плейлист VK или Яндекс Музыки либо добавь аудиофайлы с устройства.", color = Color.LightGray)
-                    Spacer(Modifier.height(14.dp))
-                    Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
-                    Button(onClick = onPickAudio) { Text("Добавить аудиофайлы") }
-                    Button(onClick = { importLinkDialog = true }) { Text("Импортировать по ссылке") }
-                    Button(onClick = onPickFolder) { Text("Импортировать папку") }
+                    Text("Импортируй плейлист или все треки по ссылке, добавь аудиофайлы с устройства.", color = Color.LightGray, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(6.dp))
+                    Button(onClick = { createDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Создать плейлист") }
+                    OutlinedButton(onClick = onPickAudio, modifier = Modifier.fillMaxWidth()) { Text("Добавить аудиофайлы") }
+                    OutlinedButton(onClick = { importLinkDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Импортировать по ссылке") }
+                    TextButton(onClick = onPickFolder) { Text("Импортировать папку", color = AccentColor) }
                     OperationStatus(importMessage)
                 }
             }
         }
+
     } else {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
             items(playlists, key = { it.id }) { playlist ->
