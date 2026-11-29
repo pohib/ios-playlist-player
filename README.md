@@ -47,6 +47,7 @@ Android-клиент написан на **Kotlin + Jetpack Compose**. Лока�
 - Android 8.0 (API 26) или новее.
 - Android Studio с поддержкой Kotlin и Jetpack Compose.
 - JDK 17.
+- Gradle 8.9 (в репозитории пока нет Gradle Wrapper).
 - Android SDK Platform 35 для сборки.
 
 ## Сборка
@@ -62,7 +63,7 @@ Android-клиент написан на **Kotlin + Jetpack Compose**. Лока�
 
 Из командной строки при установленном JDK 17 и Android SDK:
 ```bash
-gradle assembleDebug
+gradle :app:assembleDebug
 ```
 APK создаётся в `app/build/outputs/apk/debug/`.
 
