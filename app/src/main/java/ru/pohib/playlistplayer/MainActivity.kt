@@ -259,6 +259,18 @@ class MainActivity : ComponentActivity() {
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
+                onImportLink = { url ->
+                    lifecycleScope.launch {
+                        importMessage = "Импортирую публичный плейлист Яндекс Музыки…"
+                        runCatching { repository.importYandexPlaylist(url) }
+                            .onSuccess { result ->
+                                importMessage = "Импортировано треков: ${result.tracks}"
+                            }
+                            .onFailure { error ->
+                                importMessage = error.message ?: "Не удалось импортировать плейлист."
+                            }
+                    }
+                },
                 onPlayTrack = { list, index -> playQueue(list, index) },
                 onTogglePlayback = { togglePlayback() },
                 onPrevious = { controller?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) } },
@@ -409,6 +421,7 @@ private fun PlaylistPlayerApp(
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
+    onImportLink: (String) -> Unit,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
@@ -450,7 +463,7 @@ private fun PlaylistPlayerApp(
                 }
                 if (selected == 0) {
                     if (selectedPlaylistId == null) {
-                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
+                        LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
                         PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext)
                     }
@@ -497,6 +510,7 @@ private fun ColumnScope.LibraryScreen(
     importMessage: String?,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
+    onImportLink: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
@@ -508,6 +522,35 @@ private fun ColumnScope.LibraryScreen(
     var renameDialog by remember { mutableStateOf(false) }
     var renameTitle by remember { mutableStateOf("") }
     var deleteDialog by remember { mutableStateOf(false) }
+    var importLinkDialog by remember { mutableStateOf(false) }
+    var playlistLink by remember { mutableStateOf("") }
+
+    if (importLinkDialog) {
+        AlertDialog(
+            onDismissRequest = { importLinkDialog = false },
+            title = { Text("Импорт плейлиста") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Вставь ссылку на публичный плейлист Яндекс Музыки.", color = Color.LightGray)
+                    OutlinedTextField(
+                        value = playlistLink,
+                        onValueChange = { playlistLink = it },
+                        label = { Text("Ссылка на плейлист") },
+                        placeholder = { Text("music.yandex.ru/users/.../playlists/...") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onImportLink(playlistLink.trim())
+                    playlistLink = ""
+                    importLinkDialog = false
+                }, enabled = playlistLink.isNotBlank()) { Text("Импортировать") }
+            },
+            dismissButton = { TextButton(onClick = { importLinkDialog = false }) { Text("Отмена") } }
+        )
+    }
 
     if (createDialog) {
         AlertDialog(
@@ -573,7 +616,7 @@ private fun ColumnScope.LibraryScreen(
                     Spacer(Modifier.height(14.dp))
                     Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
                     Button(onClick = onPickAudio) { Text("Добавить аудиофайлы") }
-                    Button(onClick = {}) { Text("Импортировать по ссылке") }
+                    Button(onClick = { importLinkDialog = true }) { Text("Импортировать по ссылке") }
                     Button(onClick = onPickFolder) { Text("Импортировать папку") }
                     importMessage?.let { Text(it, color = if (it.startsWith("Добавлено")) Color(0xFF8BE0B0) else Pink) }
                 }
@@ -605,6 +648,7 @@ private fun ColumnScope.LibraryScreen(
             Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
             Button(onClick = onPickAudio) { Text("Добавить аудио") }
             Button(onClick = onPickFolder) { Text("Импорт папки") }
+            Button(onClick = { importLinkDialog = true }) { Text("Импорт по ссылке") }
         }
         actionPlaylist?.let { playlist ->
             if (!renameDialog && !deleteDialog) {
