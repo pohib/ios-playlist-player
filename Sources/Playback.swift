@@ -1,5 +1,7 @@
 import Foundation
 import AVFoundation
+import MediaToolbox
+import AudioToolbox
 
 /// Общий интерфейс двух способов воспроизведения:
 /// EngineBackend — локальный файл через AVAudioEngine (эквалайзер + спектр),
@@ -160,6 +162,101 @@ final class EngineBackend: PlaybackBackend {
     }
 }
 
+/// Captures decoded AVPlayer audio and forwards real PCM frames to the shared FFT analyzer.
+private final class StreamSpectrumTapContext {
+    private let analyzer = SpectrumAnalyzer(bars: SpectrumModel.barCount)
+    private weak var spectrum: SpectrumModel?
+    private var format: AVAudioFormat?
+
+    init(spectrum: SpectrumModel) {
+        self.spectrum = spectrum
+    }
+
+    func prepare(_ description: UnsafePointer<AudioStreamBasicDescription>) {
+        format = AVAudioFormat(streamDescription: description)
+    }
+
+    func unprepare() {
+        format = nil
+    }
+
+    func consume(_ sourceList: UnsafeMutablePointer<AudioBufferList>, frameCount: CMItemCount) {
+        guard frameCount > 0,
+              let format,
+              let pcm = AVAudioPCMBuffer(pcmFormat: format,
+                                         frameCapacity: AVAudioFrameCount(min(frameCount, 8192))) else { return }
+
+        let source = UnsafeMutableAudioBufferListPointer(sourceList)
+        let destination = UnsafeMutableAudioBufferListPointer(pcm.mutableAudioBufferList)
+        guard source.count == destination.count else { return }
+
+        for index in 0..<source.count {
+            guard let sourceData = source[index].mData,
+                  let destinationData = destination[index].mData else { return }
+            let byteCount = min(Int(source[index].mDataByteSize), Int(destination[index].mDataByteSize))
+            guard byteCount > 0 else { continue }
+            memcpy(destinationData, sourceData, byteCount)
+            destination[index].mDataByteSize = UInt32(byteCount)
+        }
+
+        pcm.frameLength = AVAudioFrameCount(min(frameCount, 8192))
+        guard let values = analyzer.analyze(pcm) else { return }
+        DispatchQueue.main.async { [weak spectrum] in
+            spectrum?.push(values)
+        }
+    }
+}
+
+private enum StreamSpectrumTap {
+    private static func context(for tap: MTAudioProcessingTap) -> StreamSpectrumTapContext {
+        Unmanaged<StreamSpectrumTapContext>
+            .fromOpaque(MTAudioProcessingTapGetStorage(tap))
+            .takeUnretainedValue()
+    }
+
+    static func make(spectrum: SpectrumModel) -> MTAudioProcessingTap? {
+        let retainedContext = Unmanaged.passRetained(StreamSpectrumTapContext(spectrum: spectrum))
+        var callbacks = MTAudioProcessingTapCallbacks(
+            version: kMTAudioProcessingTapCallbacksVersion_0,
+            clientInfo: retainedContext.toOpaque(),
+            init: { _, clientInfo, storageOut in
+                storageOut.pointee = clientInfo
+            },
+            finalize: { tap in
+                Unmanaged<StreamSpectrumTapContext>
+                    .fromOpaque(MTAudioProcessingTapGetStorage(tap))
+                    .release()
+            },
+            prepare: { tap, _, processingFormat in
+                context(for: tap).prepare(processingFormat)
+            },
+            unprepare: { tap in
+                context(for: tap).unprepare()
+            },
+            process: { tap, requestedFrames, _, bufferList, framesOut, flagsOut in
+                let status = MTAudioProcessingTapGetSourceAudio(
+                    tap, requestedFrames, bufferList, flagsOut, nil, framesOut
+                )
+                guard status == noErr else { return }
+                context(for: tap).consume(bufferList, frameCount: framesOut.pointee)
+            }
+        )
+
+        var unmanagedTap: Unmanaged<MTAudioProcessingTap>?
+        let status = MTAudioProcessingTapCreate(
+            kCFAllocatorDefault,
+            &callbacks,
+            kMTAudioProcessingTapCreationFlag_PostEffects,
+            &unmanagedTap
+        )
+        guard status == noErr, let unmanagedTap else {
+            retainedContext.release()
+            return nil
+        }
+        return unmanagedTap.takeRetainedValue()
+    }
+}
+
 final class StreamBackend: PlaybackBackend {
     var onEnded: (() -> Void)?
     var onFailed: ((String) -> Void)?
@@ -174,6 +271,8 @@ final class StreamBackend: PlaybackBackend {
     private let player = AVPlayer()
     private var endObserver: NSObjectProtocol?
     private var statusObserver: NSKeyValueObservation?
+    private var spectrumMix: AVAudioMix?
+    private var tapSetupTask: Task<Void, Never>?
 
     var isPlaying: Bool { player.timeControlStatus != .paused }
 
@@ -184,6 +283,8 @@ final class StreamBackend: PlaybackBackend {
 
     func load(url: URL, headers: [String: String]) {
         let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        tapSetupTask?.cancel()
+        spectrumMix = nil
         let item = AVPlayerItem(asset: asset)
         duration = 0
         if let o = endObserver { NotificationCenter.default.removeObserver(o) }
@@ -201,6 +302,31 @@ final class StreamBackend: PlaybackBackend {
             }
         }
         player.replaceCurrentItem(with: item)
+        tapSetupTask = Task { [weak self] in
+            await self?.installSpectrumTap(on: item, asset: asset)
+        }
+    }
+
+    private func installSpectrumTap(on item: AVPlayerItem, asset: AVAsset) async {
+        let parameters: AVMutableAudioMixInputParameters
+        if #available(iOS 26.0, *) {
+            // iOS 26 supports tapping the combined output of every AVPlayerItem,
+            // including HLS items that expose no ordinary AVAssetTrack.
+            parameters = AVMutableAudioMixInputParameters(track: nil)
+            parameters.trackID = AVAudioMixInputParametersTrackID.mixID.rawValue
+        } else {
+            // Older iOS versions can tap ordinary asset audio tracks, but not HLS mixes.
+            guard let tracks = try? await asset.loadTracks(withMediaType: .audio),
+                  let audioTrack = tracks.first else { return }
+            parameters = AVMutableAudioMixInputParameters(track: audioTrack)
+        }
+
+        guard let tap = StreamSpectrumTap.make(spectrum: SpectrumModel.shared) else { return }
+        parameters.audioTapProcessor = tap
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = [parameters]
+        item.audioMix = mix
+        spectrumMix = mix
     }
 
     func play() { player.play() }
@@ -211,7 +337,10 @@ final class StreamBackend: PlaybackBackend {
     }
 
     func stop() {
+        tapSetupTask?.cancel()
+        tapSetupTask = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
+        spectrumMix = nil
     }
 }
