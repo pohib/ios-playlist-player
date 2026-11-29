@@ -129,7 +129,7 @@ private fun PlaylistPlayerApp(
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit
 ) {
-    var selected by mutableIntStateOf(0)
+    var selected by remember { mutableIntStateOf(0) }
     val library by playlists.collectAsState(initial = emptyList())
     MaterialTheme {
         Scaffold(
