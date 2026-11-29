@@ -206,6 +206,38 @@ struct TrackCover: View {
 }
 
 
+struct AnimatedTrackCover: View {
+    @EnvironmentObject private var player: PlayerManager
+    @AppStorage("app.coverAnimation.enabled") private var animationEnabled = true
+    let track: Track?
+    let size: CGFloat
+    @State private var rotation = 0.0
+
+    var body: some View {
+        TrackCover(track: track, size: size)
+            .rotationEffect(.degrees(rotation))
+            .onAppear(perform: updateAnimation)
+            .onChange(of: player.isPlaying) { _, _ in updateAnimation() }
+            .onChange(of: animationEnabled) { _, _ in updateAnimation() }
+            .onChange(of: track?.id) { _, _ in
+                rotation = 0
+                updateAnimation()
+            }
+    }
+
+    private func updateAnimation() {
+        guard animationEnabled, player.isPlaying else {
+            withAnimation(.easeOut(duration: 0.35)) { rotation = 0 }
+            return
+        }
+        rotation = 0
+        withAnimation(.linear(duration: 24).repeatForever(autoreverses: false)) {
+            rotation = 360
+        }
+    }
+}
+
+
 struct PlaylistCover: View {
     let playlist: Playlist
 
