@@ -25,7 +25,8 @@ data class PlaylistEntity(
     val removeMissingOnSync: Boolean = false,
     val customCoverPath: String? = null,
     val isSinglesBucket: Boolean = false,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val isPinned: Boolean = false
 )
 
 @Entity(tableName = "tracks")
