@@ -7,7 +7,7 @@ enum TrackSource: String, Codable {
     case yandex
     /// Метаданные каталога Apple Music; аудиопоток не извлекается.
     case appleMusic
-    /// Метаданные плейлистов из пользовательского Spotify data export; аудио не извлекается.
+    /// Метаданные аккаунта Spotify; аудиопоток не извлекается.
     case spotify
 }
 
