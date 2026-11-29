@@ -9,11 +9,14 @@ final class EqualizerModel: ObservableObject {
 
     static let frequencies: [Float] = [60, 230, 910, 3600, 14000]
     static let labels = ["60", "230", "910", "3.6k", "14k"]
-    struct Preset: Identifiable {
+    static let maxGain: Float = 12
+
+    struct Preset: Identifiable, Codable {
         let name: String
         let gains: [Float]
         var id: String { name }
     }
+
     static let presets: [Preset] = [
         Preset(name: "Плоский", gains: [0, 0, 0, 0, 0]),
         Preset(name: "Бас", gains: [6, 4, 0, -1, -2]),
@@ -24,12 +27,12 @@ final class EqualizerModel: ObservableObject {
         Preset(name: "Электроника", gains: [5, 2, -1, 3, 4]),
         Preset(name: "Классика", gains: [3, 2, -1, 2, 3])
     ]
-    static let maxGain: Float = 12
 
     let unit = AVAudioUnitEQ(numberOfBands: 5)
     @Published var enabled: Bool { didSet { apply(); save() } }
     @Published var gains: [Float] { didSet { apply(); save() } }
     @Published var presetName: String?
+    @Published private(set) var userPresets: [Preset] = []
 
     init() {
         let d = UserDefaults.standard
@@ -40,9 +43,16 @@ final class EqualizerModel: ObservableObject {
             gains = [0, 0, 0, 0, 0]
         }
         presetName = d.string(forKey: "eq.preset")
+        if let data = d.data(forKey: "eq.user"),
+           let decoded = try? JSONDecoder().decode([Preset].self, from: data) {
+            userPresets = decoded
+        }
         configureBands()
         apply()
     }
+
+    var allPresets: [Preset] { Self.presets + userPresets }
+    func isUserPreset(_ name: String) -> Bool { userPresets.contains { $0.name == name } }
 
     private func configureBands() {
         for (i, band) in unit.bands.enumerated() {
@@ -76,10 +86,37 @@ final class EqualizerModel: ObservableObject {
         gains[band] = clamped
     }
 
+    func nudge(_ band: Int, by delta: Float) {
+        guard gains.indices.contains(band) else { return }
+        setGain(band, value: gains[band] + delta)
+    }
+
     func apply(preset name: String) {
-        guard let p = Self.presets.first(where: { $0.name == name }) else { return }
+        guard let p = allPresets.first(where: { $0.name == name }) else { return }
         presetName = name
         gains = p.gains
+    }
+
+    func saveUserPreset(named raw: String) {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !Self.presets.contains(where: { $0.name == name }) else { return }
+        userPresets.removeAll { $0.name == name }
+        userPresets.append(Preset(name: name, gains: gains))
+        presetName = name
+        persistUserPresets()
+        save()
+    }
+
+    func deleteUserPreset(_ name: String) {
+        userPresets.removeAll { $0.name == name }
+        if presetName == name { presetName = nil; save() }
+        persistUserPresets()
+    }
+
+    private func persistUserPresets() {
+        if let data = try? JSONEncoder().encode(userPresets) {
+            UserDefaults.standard.set(data, forKey: "eq.user")
+        }
     }
 }
 
@@ -90,17 +127,25 @@ final class SpectrumModel: ObservableObject {
     static let barCount = 40
 
     @Published var bars: [Float] = Array(repeating: 0, count: SpectrumModel.barCount)
+    /// «Прилипающие» пики над столбиками
+    @Published var peaks: [Float] = Array(repeating: 0, count: SpectrumModel.barCount)
 
     /// Вызывать только с главного потока
     func push(_ new: [Float]) {
         var out = bars
-        for i in 0..<min(out.count, new.count) { out[i] = max(new[i], out[i] * 0.82) }
+        var pk = peaks
+        for i in 0..<min(out.count, new.count) {
+            out[i] = max(new[i], out[i] * 0.82)
+            pk[i] = max(out[i], pk[i] - 0.012)
+        }
         bars = out
+        peaks = pk
     }
 
     func decay() {
-        guard bars.contains(where: { $0 > 0 }) else { return }
+        guard bars.contains(where: { $0 > 0 }) || peaks.contains(where: { $0 > 0 }) else { return }
         bars = bars.map { $0 < 0.01 ? 0 : $0 * 0.8 }
+        peaks = peaks.map { $0 < 0.01 ? 0 : $0 - 0.03 }
     }
 }
 
@@ -203,12 +248,16 @@ struct EqualizerView: View {
     @EnvironmentObject var spectrum: SpectrumModel
     @EnvironmentObject var player: PlayerManager
     @Environment(\.dismiss) private var dismiss
-    @State private var activeBand: Int?
+    @State private var selected = 2
+    @State private var dragging = false
+    @State private var lastStep = 0
+    @State private var showSave = false
+    @State private var presetName = ""
 
     // Геометрия графика
-    private let insetX: CGFloat = 16
-    private let top: CGFloat = 24
-    private let bottom: CGFloat = 30
+    private let insetX: CGFloat = 18
+    private let top: CGFloat = 34
+    private let bottom: CGFloat = 32
     private let fLow: Double = 30
     private let fHigh: Double = 16000
 
@@ -216,50 +265,48 @@ struct EqualizerView: View {
         ZStack {
             AppBackground()
             ScrollView {
-                VStack(spacing: 20) {
-                    HStack {
-                        Text("Эквалайзер").font(.title2.bold())
-                        Spacer()
-                        Toggle("", isOn: $eq.enabled).labelsHidden().tint(Theme.accentA)
-                        Button("Готово") { dismiss() }.padding(.leading, 8)
-                    }
-
-                    graph
-                        .frame(height: 280)
-                        .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                        .opacity(eq.enabled ? 1 : 0.5)
-
-                    if !player.fxAvailable {
-                        Text("Для текущего трека эквалайзер и спектр недоступны (поток HLS).")
-                            .font(.caption).foregroundStyle(.orange).multilineTextAlignment(.center)
-                    }
-
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(EqualizerModel.presets) { preset in
-                                Button(preset.name) { eq.apply(preset: preset.name); Theme.haptic() }
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(Color.white)
-                                    .padding(.vertical, 9).padding(.horizontal, 14)
-                                    .background(
-                                        Capsule().fill(eq.presetName == preset.name
-                                                       ? AnyShapeStyle(Theme.accentGradient)
-                                                       : AnyShapeStyle(Color.white.opacity(0.12))))
-                            }
-                        }
-                    }
-
-                    Text("Тяни точки вверх и вниз. Спектр показывает, что звучит сейчас.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                VStack(spacing: 18) {
+                    header
+                    graphCard
+                    bandSelector
+                    fineTune
+                    presetsSection
+                    Text("Тяни точки по графику или выбери полосу и подстрой кнопками ±0.5 дБ.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(20)
             }
         }
         .preferredColorScheme(.dark)
         .presentationDragIndicator(.visible)
+        .alert("Свой пресет", isPresented: $showSave) {
+            TextField("Название", text: $presetName)
+            Button("Сохранить") { eq.saveUserPreset(named: presetName) }
+            Button("Отмена", role: .cancel) {}
+        } message: {
+            Text("Текущие настройки будут сохранены в список пресетов")
+        }
     }
 
-    // MARK: график
+    // MARK: Шапка
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Эквалайзер").font(.title2.bold())
+                Text(eq.presetName ?? "Свои настройки")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.accentA)
+            }
+            Spacer()
+            Toggle("", isOn: $eq.enabled).labelsHidden().tint(Theme.accentA)
+            Button { dismiss() } label: {
+                Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    // MARK: График
 
     private func x(for frequency: Double, width: CGFloat) -> CGFloat {
         let t = (log10(frequency) - log10(fLow)) / (log10(fHigh) - log10(fLow))
@@ -273,100 +320,254 @@ struct EqualizerView: View {
 
     private func gain(forY yPos: CGFloat, height: CGFloat) -> Float {
         let t = (yPos - top) / (height - top - bottom)
-        let g = Float(0.5 - t) * 2 * EqualizerModel.maxGain
-        return (g * 2).rounded() / 2
+        var g = Float(0.5 - t) * 2 * EqualizerModel.maxGain
+        g = (g * 2).rounded() / 2
+        return abs(g) < 0.5 ? 0 : g           // «примагничивание» к нулю
     }
 
-    private var graph: some View {
+    private var graphCard: some View {
         GeometryReader { geo in
             Canvas { ctx, size in
-                let plotBottom = size.height - bottom
-                let plotHeight = size.height - top - bottom
-
-                // Сетка по дБ
-                for g in [-12, -6, 0, 6, 12] {
-                    let yy = y(for: Float(g), height: size.height)
-                    var line = Path()
-                    line.move(to: CGPoint(x: insetX, y: yy))
-                    line.addLine(to: CGPoint(x: size.width - insetX, y: yy))
-                    ctx.stroke(line, with: .color(Color.white.opacity(g == 0 ? 0.25 : 0.08)), lineWidth: 1)
-                    ctx.draw(Text(g > 0 ? "+\(g)" : "\(g)").font(.system(size: 9)).foregroundColor(.secondary),
-                             at: CGPoint(x: 4, y: yy), anchor: .leading)
-                }
-
-                // Спектр на фоне
-                let n = max(spectrum.bars.count, 1)
-                let gap: CGFloat = 2
-                let span = size.width - insetX * 2
-                let w = (span - gap * CGFloat(n - 1)) / CGFloat(n)
-                for (i, v) in spectrum.bars.enumerated() {
-                    let h = max(1.5, plotHeight * CGFloat(v))
-                    let rect = CGRect(x: insetX + CGFloat(i) * (w + gap), y: plotBottom - h, width: w, height: h)
-                    ctx.fill(Path(roundedRect: rect, cornerRadius: w / 2),
-                             with: .color(Theme.accentB.opacity(0.55)))
-                }
-
-                // Кривая через 5 точек
-                let pts: [CGPoint] = (0..<5).map { i in
-                    CGPoint(x: x(for: Double(EqualizerModel.frequencies[i]), width: size.width),
-                            y: y(for: eq.gains[i], height: size.height))
-                }
-                var curve = Path()
-                curve.move(to: pts[0])
-                for i in 0..<4 {
-                    let a = pts[i], b = pts[i + 1]
-                    let dx = (b.x - a.x) / 2
-                    curve.addCurve(to: b, control1: CGPoint(x: a.x + dx, y: a.y),
-                                   control2: CGPoint(x: b.x - dx, y: b.y))
-                }
-                var fill = curve
-                let zeroY = y(for: 0, height: size.height)
-                fill.addLine(to: CGPoint(x: pts[4].x, y: zeroY))
-                fill.addLine(to: CGPoint(x: pts[0].x, y: zeroY))
-                fill.closeSubpath()
-                ctx.fill(fill, with: .color(Theme.accentA.opacity(0.16)))
-                ctx.stroke(curve, with: .linearGradient(
-                    Gradient(colors: [Theme.accentA, Theme.accentB]),
-                    startPoint: CGPoint(x: 0, y: 0), endPoint: CGPoint(x: size.width, y: 0)),
-                           lineWidth: 3.5)
-
-                // Точки и подписи
-                for i in 0..<5 {
-                    let p = pts[i]
-                    let isActive = activeBand == i
-                    let r: CGFloat = isActive ? 15 : 12
-                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)),
-                             with: .color(.white))
-                    let inner = r - 4
-                    ctx.fill(Path(ellipseIn: CGRect(x: p.x - inner, y: p.y - inner, width: inner * 2, height: inner * 2)),
-                             with: .linearGradient(Gradient(colors: [Theme.accentA, Theme.accentB]),
-                                                   startPoint: CGPoint(x: p.x - inner, y: p.y - inner),
-                                                   endPoint: CGPoint(x: p.x + inner, y: p.y + inner)))
-                    let g = eq.gains[i]
-                    let label = (g > 0 ? "+" : "") + String(format: "%.1f", g)
-                    ctx.draw(Text(label).font(.system(size: isActive ? 12 : 10, weight: .bold)).foregroundColor(.white),
-                             at: CGPoint(x: p.x, y: p.y - r - 9))
-                    ctx.draw(Text(EqualizerModel.labels[i] + " Гц").font(.system(size: 10)).foregroundColor(.secondary),
-                             at: CGPoint(x: p.x, y: size.height - 11))
-                }
+                drawGraph(ctx, size)
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onChanged { v in
                         let size = geo.size
-                        if activeBand == nil {
+                        if !dragging {
+                            dragging = true
                             let xs = (0..<5).map { x(for: Double(EqualizerModel.frequencies[$0]), width: size.width) }
-                            activeBand = xs.enumerated()
-                                .min(by: { abs($0.element - v.startLocation.x) < abs($1.element - v.startLocation.x) })?.offset
+                            selected = xs.enumerated()
+                                .min(by: { abs($0.element - v.startLocation.x) < abs($1.element - v.startLocation.x) })?.offset ?? selected
                             Theme.haptic(.soft)
                         }
-                        if let band = activeBand {
-                            eq.setGain(band, value: gain(forY: v.location.y, height: size.height))
+                        let g = gain(forY: v.location.y, height: size.height)
+                        let step = Int((g * 2).rounded())
+                        if step != lastStep { lastStep = step; Theme.haptic(.rigid) }   // тик на каждый 0.5 дБ
+                        eq.setGain(selected, value: g)
+                    }
+                    .onEnded { _ in dragging = false }
+            )
+        }
+        .frame(height: 310)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(LinearGradient(colors: [Color.white.opacity(0.08), Color.white.opacity(0.03)],
+                                     startPoint: .top, endPoint: .bottom)))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Color.white.opacity(0.08)))
+        .opacity(eq.enabled ? 1 : 0.45)
+    }
+
+    private func drawGraph(_ ctx: GraphicsContext, _ size: CGSize) {
+        var ctx = ctx
+        let plotBottom = size.height - bottom
+        let plotHeight = size.height - top - bottom
+        let accent = Gradient(colors: [Theme.accentA, Theme.accentB])
+
+        // Горизонтальная сетка по дБ
+        for g in [-12, -6, 0, 6, 12] {
+            let yy = y(for: Float(g), height: size.height)
+            var line = Path()
+            line.move(to: CGPoint(x: insetX, y: yy))
+            line.addLine(to: CGPoint(x: size.width - insetX, y: yy))
+            ctx.stroke(line, with: .color(Color.white.opacity(g == 0 ? 0.28 : 0.07)),
+                       style: StrokeStyle(lineWidth: 1, dash: g == 0 ? [] : [3, 4]))
+            ctx.draw(Text(g > 0 ? "+\(g)" : "\(g)").font(.system(size: 9)).foregroundColor(.secondary),
+                     at: CGPoint(x: 5, y: yy), anchor: .leading)
+        }
+
+        // Вертикальные направляющие полос
+        for i in 0..<5 {
+            let xx = x(for: Double(EqualizerModel.frequencies[i]), width: size.width)
+            var line = Path()
+            line.move(to: CGPoint(x: xx, y: top - 6))
+            line.addLine(to: CGPoint(x: xx, y: plotBottom))
+            ctx.stroke(line, with: .color(Color.white.opacity(selected == i ? 0.22 : 0.06)),
+                       style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+        }
+
+        // Спектр: градиентные столбики + пики
+        let n = max(spectrum.bars.count, 1)
+        let gap: CGFloat = 2
+        let span = size.width - insetX * 2
+        let w = (span - gap * CGFloat(n - 1)) / CGFloat(n)
+        let barShading = GraphicsContext.Shading.linearGradient(
+            Gradient(colors: [Theme.accentB.opacity(0.15), Theme.accentA.opacity(0.65)]),
+            startPoint: CGPoint(x: 0, y: plotBottom), endPoint: CGPoint(x: 0, y: top))
+        for (i, v) in spectrum.bars.enumerated() {
+            let h = max(1.5, plotHeight * CGFloat(v))
+            let xx = insetX + CGFloat(i) * (w + gap)
+            ctx.fill(Path(roundedRect: CGRect(x: xx, y: plotBottom - h, width: w, height: h), cornerRadius: w / 2),
+                     with: barShading)
+            if i < spectrum.peaks.count, spectrum.peaks[i] > 0.03 {
+                let py = plotBottom - plotHeight * CGFloat(spectrum.peaks[i])
+                ctx.fill(Path(roundedRect: CGRect(x: xx, y: py - 2, width: w, height: 2), cornerRadius: 1),
+                         with: .color(Color.white.opacity(0.7)))
+            }
+        }
+
+        // Кривая через 5 точек
+        let pts: [CGPoint] = (0..<5).map { i in
+            CGPoint(x: x(for: Double(EqualizerModel.frequencies[i]), width: size.width),
+                    y: y(for: eq.gains[i], height: size.height))
+        }
+        var curve = Path()
+        curve.move(to: CGPoint(x: insetX, y: pts[0].y))
+        curve.addLine(to: pts[0])
+        for i in 0..<4 {
+            let a = pts[i], b = pts[i + 1]
+            let dx = (b.x - a.x) / 2
+            curve.addCurve(to: b, control1: CGPoint(x: a.x + dx, y: a.y), control2: CGPoint(x: b.x - dx, y: b.y))
+        }
+        curve.addLine(to: CGPoint(x: size.width - insetX, y: pts[4].y))
+
+        var fill = curve
+        let zeroY = y(for: 0, height: size.height)
+        fill.addLine(to: CGPoint(x: size.width - insetX, y: zeroY))
+        fill.addLine(to: CGPoint(x: insetX, y: zeroY))
+        fill.closeSubpath()
+        ctx.fill(fill, with: .linearGradient(Gradient(colors: [Theme.accentA.opacity(0.30), Theme.accentB.opacity(0.02)]),
+                                             startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: plotBottom)))
+
+        // Свечение + сама линия
+        ctx.drawLayer { layer in
+            layer.addFilter(.blur(radius: 9))
+            layer.stroke(curve, with: .color(Theme.accentA.opacity(0.8)), lineWidth: 8)
+        }
+        ctx.stroke(curve, with: .linearGradient(accent, startPoint: CGPoint(x: 0, y: 0),
+                                                endPoint: CGPoint(x: size.width, y: 0)),
+                   style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+
+        // Точки, подписи частот
+        for i in 0..<5 {
+            let p = pts[i]
+            let isSel = selected == i
+            if isSel {
+                let halo: CGFloat = dragging ? 26 : 20
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - halo, y: p.y - halo, width: halo * 2, height: halo * 2)),
+                         with: .color(Theme.accentA.opacity(0.25)))
+            }
+            let r: CGFloat = isSel ? 13 : 10
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(.white))
+            let inner = r - 4
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - inner, y: p.y - inner, width: inner * 2, height: inner * 2)),
+                     with: .linearGradient(accent, startPoint: CGPoint(x: p.x - inner, y: p.y - inner),
+                                           endPoint: CGPoint(x: p.x + inner, y: p.y + inner)))
+            ctx.draw(Text(EqualizerModel.labels[i] + " Гц")
+                        .font(.system(size: 10, weight: isSel ? .bold : .regular))
+                        .foregroundColor(isSel ? .white : .secondary),
+                     at: CGPoint(x: p.x, y: size.height - 12))
+        }
+
+        // Подсказка у выбранной точки
+        let sp = pts[selected]
+        let g = eq.gains[selected]
+        let tip = (g > 0 ? "+" : "") + String(format: "%.1f дБ", g)
+        let tipW: CGFloat = 64, tipH: CGFloat = 22
+        let tipX = min(max(sp.x - tipW / 2, 4), size.width - tipW - 4)
+        let tipY = max(sp.y - 46, 4)
+        ctx.fill(Path(roundedRect: CGRect(x: tipX, y: tipY, width: tipW, height: tipH), cornerRadius: 11),
+                 with: .color(Color.black.opacity(0.65)))
+        ctx.draw(Text(tip).font(.system(size: 11, weight: .bold)).foregroundColor(.white),
+                 at: CGPoint(x: tipX + tipW / 2, y: tipY + tipH / 2))
+    }
+
+    // MARK: Выбор полосы и точная подстройка
+
+    private var bandSelector: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<5, id: \.self) { i in
+                let g = eq.gains[i]
+                Button {
+                    selected = i
+                    Theme.haptic(.soft)
+                } label: {
+                    VStack(spacing: 2) {
+                        Text(EqualizerModel.labels[i]).font(.subheadline.weight(.bold))
+                        Text((g > 0 ? "+" : "") + String(format: "%.1f", g))
+                            .font(.caption2).foregroundStyle(selected == i ? Color.white : Color.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 9)
+                    .background(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(selected == i ? AnyShapeStyle(Theme.accentGradient)
+                                                : AnyShapeStyle(Color.white.opacity(0.08))))
+                    .foregroundStyle(Color.white)
+                }
+            }
+        }
+    }
+
+    private var fineTune: some View {
+        HStack(spacing: 16) {
+            roundButton("minus") { eq.nudge(selected, by: -0.5); Theme.haptic(.rigid) }
+            VStack(spacing: 2) {
+                Text("\(EqualizerModel.labels[selected]) Гц").font(.caption).foregroundStyle(.secondary)
+                let g = eq.gains[selected]
+                Text((g > 0 ? "+" : "") + String(format: "%.1f дБ", g)).font(.title2.bold().monospacedDigit())
+            }
+            .frame(maxWidth: .infinity)
+            roundButton("plus") { eq.nudge(selected, by: 0.5); Theme.haptic(.rigid) }
+        }
+        .padding(14)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private func roundButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.headline).foregroundStyle(Color.white)
+                .frame(width: 44, height: 44)
+                .background(Color.white.opacity(0.12), in: Circle())
+        }
+    }
+
+    // MARK: Пресеты
+
+    private var presetsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Пресеты").font(.headline)
+                Spacer()
+                Button { eq.apply(preset: "Плоский"); Theme.haptic() } label: {
+                    Label("Сброс", systemImage: "arrow.counterclockwise")
+                }
+                .font(.subheadline).foregroundStyle(Theme.accentA)
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(eq.allPresets) { preset in
+                        Button { eq.apply(preset: preset.name); Theme.haptic() } label: {
+                            Text(preset.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Color.white)
+                                .padding(.vertical, 9).padding(.horizontal, 14)
+                                .background(Capsule().fill(eq.presetName == preset.name
+                                                           ? AnyShapeStyle(Theme.accentGradient)
+                                                           : AnyShapeStyle(Color.white.opacity(0.12))))
+                        }
+                        .contextMenu {
+                            if eq.isUserPreset(preset.name) {
+                                Button("Удалить пресет", systemImage: "trash", role: .destructive) {
+                                    eq.deleteUserPreset(preset.name)
+                                }
+                            }
                         }
                     }
-                    .onEnded { _ in activeBand = nil }
-            )
+                    Button { presetName = ""; showSave = true } label: {
+                        Label("Сохранить", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.white)
+                            .padding(.vertical, 9).padding(.horizontal, 14)
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    }
+                }
+            }
+            if !player.fxAvailable {
+                Text("Для текущего трека эквалайзер и спектр недоступны (поток HLS).")
+                    .font(.caption).foregroundStyle(.orange)
+            }
         }
     }
 }

@@ -3,6 +3,8 @@ import Foundation
 enum TrackSource: String, Codable {
     case vk
     case local
+    /// Метаданные из Яндекс Музыки: звук появляется после привязки трека VK или файла
+    case yandex
 }
 
 struct Track: Identifiable, Codable {
@@ -22,11 +24,33 @@ struct Track: Identifiable, Codable {
     var coverFilename: String?
     /// true — трек добавлен отдельной ссылкой (обновление плейлиста его не удаляет)
     var addedManually: Bool?
+    /// id трека в Яндекс Музыке
+    var ymId: String?
+    /// Страница трека в Яндекс Музыке (чтобы открыть её)
+    var ymURL: String?
 
     /// "owner_id" — по нему плейлист сверяется с VK при обновлении
     var vkKey: String? {
         guard let id = vkAudioId else { return nil }
         return id.split(separator: "_").prefix(2).joined(separator: "_")
+    }
+
+    /// Ключ для сверки с источником при обновлении плейлиста.
+    /// Яндекс-id важнее: трек из Яндекса мог быть привязан к треку VK.
+    var identityKey: String? {
+        if let ym = ymId { return "ym:\(ym)" }
+        if let vk = vkKey { return "vk:\(vk)" }
+        return nil
+    }
+
+    /// Есть чем играть: файл на устройстве или трек VK
+    var isPlayable: Bool { localFilename != nil || vkAudioId != nil }
+
+    /// Ключ избранного: один и тот же трек в разных плейлистах — одно избранное
+    var favoriteKey: String {
+        if let vk = vkKey { return "vk:\(vk)" }
+        if let ym = ymId { return "ym:\(ym)" }
+        return "meta:\(artist.lowercased())|\(title.lowercased())|\(duration)"
     }
 }
 
@@ -38,10 +62,16 @@ struct Playlist: Identifiable, Codable {
     var lastSyncedAt: Date?
     /// nil/false — обновление только добавляет треки; true — ещё и удаляет пропавшие из VK
     var removeMissingOnSync: Bool?
+    /// Своя обложка (файл в каталоге плейлиста). Обновление из VK её не трогает
+    var customCoverFilename: String?
+    /// Служебный плейлист для отдельных треков, добавленных по ссылке
+    var isSinglesBucket: Bool?
 }
 
 extension Playlist {
-    var vkTracks: [Track] { tracks.filter { $0.source == .vk } }
+    /// Треки со звуком из VK (их можно скачать для офлайн)
+    var vkTracks: [Track] { tracks.filter { $0.vkAudioId != nil } }
+    var playable: [Track] { tracks.filter { $0.isPlayable } }
     var downloadedVKCount: Int { vkTracks.filter { $0.localFilename != nil }.count }
     var totalSeconds: Int { tracks.reduce(0) { $0 + $1.duration } }
 
@@ -104,6 +134,9 @@ enum AudioPaths {
     }
 
     static func url(for track: Track) -> URL? { resolve(track.localFilename, folder: track.folder) }
+    static func customCoverURL(for playlist: Playlist) -> URL? {
+        playlist.customCoverFilename.map { directory(for: playlist.id).appendingPathComponent($0) }
+    }
     static func coverURL(for track: Track) -> URL? { resolve(track.coverFilename, folder: track.folder) }
 }
 

@@ -11,6 +11,8 @@ enum RepeatMode {
 final class PlaybackClock: ObservableObject {
     @Published var currentTime: Double = 0
     @Published var duration: Double = 0
+    /// Секунды до остановки по таймеру сна (nil — таймер не включён)
+    @Published var sleepRemaining: Double?
 }
 
 @MainActor
@@ -24,6 +26,12 @@ final class PlayerManager: ObservableObject {
     /// false — играет запасной HLS-поток без эквалайзера и спектра
     @Published private(set) var fxAvailable = true
     @Published var errorMessage: String?
+    /// Скорость воспроизведения (0.75–2×)
+    @Published var playbackRate: Float = 1.0 {
+        didSet { active.rate = playbackRate }
+    }
+    /// true — остановиться, когда закончится текущий трек
+    @Published private(set) var sleepAfterTrack = false
     @Published var repeatMode: RepeatMode = .off
     @Published var shuffle = false {
         didSet { if oldValue != shuffle { applyShuffle() } }
@@ -46,6 +54,7 @@ final class PlayerManager: ObservableObject {
     private var artwork: MPMediaItemArtwork?
     private var failureStreak = 0
     private var loaded = false
+    private var sleepDeadline: Date?
 
     init() {
         let engine = EngineBackend(eq: EqualizerModel.shared, spectrum: SpectrumModel.shared)
@@ -136,6 +145,24 @@ final class PlayerManager: ObservableObject {
         active.seek(to: seconds)
         clock.currentTime = seconds
         updateNowPlaying()
+    }
+
+    /// minutes == nil — выключить таймер
+    func setSleepTimer(minutes: Int?) {
+        sleepAfterTrack = false
+        if let m = minutes {
+            sleepDeadline = Date().addingTimeInterval(Double(m) * 60)
+            clock.sleepRemaining = Double(m) * 60
+        } else {
+            sleepDeadline = nil
+            clock.sleepRemaining = nil
+        }
+    }
+
+    func sleepAfterCurrentTrack() {
+        sleepDeadline = nil
+        clock.sleepRemaining = nil
+        sleepAfterTrack = true
     }
 
     func cycleRepeat() {
@@ -233,6 +260,12 @@ final class PlayerManager: ObservableObject {
     }
 
     private func trackEnded() {
+        if sleepAfterTrack {
+            sleepAfterTrack = false
+            pauseNow()
+            seek(to: 0)
+            return
+        }
         if repeatMode == .one {
             seek(to: 0)
             resume()
@@ -286,8 +319,10 @@ final class PlayerManager: ObservableObject {
         if let url = AudioPaths.url(for: track), FileManager.default.fileExists(atPath: url.path) {
             return .file(url)
         }
-        guard track.source == .vk, let id = track.vkAudioId else {
-            throw AppError(message: "Файл не найден на устройстве.")
+        guard let id = track.vkAudioId else {
+            throw AppError(message: track.source == .yandex
+                           ? "Нет звука: привяжи трек VK или файл."
+                           : "Файл не найден на устройстве.")
         }
         // 2. VK: mp3 кэшируется целиком и играет через engine (эквалайзер + спектр)
         let info = try await VKClient.shared.streamInfo(audioId: id)
@@ -309,6 +344,7 @@ final class PlayerManager: ObservableObject {
             streamBackend.load(url: url, headers: ["User-Agent": VKClient.userAgent, "Referer": "https://vk.ru/"])
             fxAvailable = false
         }
+        active.rate = playbackRate
         active.play()
         loaded = true
         isLoading = false
@@ -335,6 +371,16 @@ final class PlayerManager: ObservableObject {
     }
 
     private func tick() {
+        if let deadline = sleepDeadline {
+            let remaining = deadline.timeIntervalSinceNow
+            if remaining <= 0 {
+                sleepDeadline = nil
+                clock.sleepRemaining = nil
+                pauseNow()
+            } else {
+                clock.sleepRemaining = remaining
+            }
+        }
         guard currentTrack != nil else { return }
         let playing = active.isPlaying
         if playing != isPlaying && loaded {

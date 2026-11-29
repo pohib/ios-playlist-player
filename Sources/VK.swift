@@ -3,14 +3,26 @@ import Foundation
 // MARK: - Разбор ссылок
 
 enum VKURL {
-    private static func isVKHost(_ text: String) -> Bool {
-        guard let host = URLComponents(string: text)?.host?.lowercased() else { return false }
-        return host == "vk.com" || host.hasSuffix(".vk.com") || host == "vk.ru" || host.hasSuffix(".vk.ru")
+    typealias Ref = (owner: String, id: String, key: String?)
+
+    /// Достаёт ссылку из произвольного текста («Послушай: vk.ru/...»), добавляет https://, если схемы нет
+    private static func normalize(_ raw: String) -> String {
+        let parts = raw.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        var text = parts.first(where: { $0.lowercased().contains("vk.") })
+            ?? raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "<>\"'«»()"))
+        if !text.lowercased().hasPrefix("http") { text = "https://" + text }
+        return text
     }
 
-    private static func match(_ patterns: [String], in raw: String) -> (owner: String, id: String, key: String?)? {
-        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isVKHost(text) else { return nil }
+    private static func isVKHost(_ host: String) -> Bool {
+        host == "vk.com" || host.hasSuffix(".vk.com") || host == "vk.ru" || host.hasSuffix(".vk.ru")
+    }
+
+    private static func match(_ patterns: [String], in raw: String) -> Ref? {
+        let text = normalize(raw)
+        guard let comps = URLComponents(string: text), let host = comps.host?.lowercased(), isVKHost(host)
+        else { return nil }
         let decoded = text.removingPercentEncoding ?? text
         for pattern in patterns {
             guard let regex = try? NSRegularExpression(pattern: pattern) else { continue }
@@ -21,21 +33,38 @@ enum VKURL {
                 guard r.location != NSNotFound, let rr = Range(r, in: decoded) else { return nil }
                 return String(decoded[rr])
             }
-            if let owner = group(1), let id = group(2) { return (owner, id, group(3)) }
+            guard let owner = group(1), let id = group(2) else { continue }
+            // ключ доступа бывает в пути или в параметре ?access_hash= / ?key=
+            let queryKey = comps.queryItems?.first { ["access_hash", "access_key", "key"].contains($0.name) }?.value
+            return (owner, id, group(3) ?? queryKey)
         }
         return nil
     }
 
-    /// (owner_id, playlist_id, access_key) из ссылки на плейлист VK.
-    static func parsePlaylist(_ raw: String) -> (owner: String, id: String, key: String?)? {
+    /// vk.ru/audio_playlist123_5, vk.com/music/playlist/123_5_key, audio?z=audio_playlist123_5/key и т.п.
+    static func parsePlaylist(_ raw: String) -> Ref? {
         match([#"playlist/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
                #"audio_playlist(-?\d+)_(\d+)(?:[/_]([A-Za-z0-9]+))?"#], in: raw)
     }
 
-    /// (owner_id, audio_id, access_key) из ссылки на отдельный трек VK.
-    static func parseTrack(_ raw: String) -> (owner: String, id: String, key: String?)? {
+    static func parseTrack(_ raw: String) -> Ref? {
         match([#"track/(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#,
                #"audio(-?\d+)_(\d+)(?:_([A-Za-z0-9]+))?"#], in: raw)
+    }
+
+    /// Единая форма ссылки — по ней находятся дубликаты и идёт обновление
+    static func canonicalPlaylist(_ r: Ref) -> String {
+        "https://vk.ru/audio_playlist\(r.owner)_\(r.id)" + (r.key.map { "/\($0)" } ?? "")
+    }
+
+    /// Короткие ссылки vk.cc раскрываются по редиректу
+    static func expandShort(_ raw: String) async -> String {
+        guard let url = URL(string: normalize(raw)), let host = url.host?.lowercased(),
+              host == "vk.cc" || host == "vk.link" else { return raw }
+        var req = URLRequest(url: url)
+        req.setValue(VKClient.userAgent, forHTTPHeaderField: "User-Agent")
+        let result = try? await URLSession.shared.data(for: req)
+        return result?.1.url?.absoluteString ?? raw
     }
 }
 
@@ -189,6 +218,17 @@ final class VKClient {
             start += batchSize
         }
         if tracks.isEmpty { throw AppError(message: "VK не вернул метаданные аудиозаписей.") }
+        // getById может вернуть записи не в порядке запроса: возвращаем порядок плейлиста VK
+        var position: [String: Int] = [:]
+        for (i, id) in audioIds.enumerated() {
+            let key = id.split(separator: "_").prefix(2).joined(separator: "_")
+            if position[key] == nil { position[key] = i }
+        }
+        tracks = tracks.enumerated().sorted { lhs, rhs in
+            let a = position[lhs.element.vkKey ?? ""] ?? Int.max
+            let b = position[rhs.element.vkKey ?? ""] ?? Int.max
+            return a == b ? lhs.offset < rhs.offset : a < b
+        }.map { $0.element }
 
         var titleData = ["owner_id": p.owner, "playlist_id": p.id, "extended": "1"]
         if let k = p.key { titleData["access_key"] = k }

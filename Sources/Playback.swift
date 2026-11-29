@@ -10,6 +10,7 @@ protocol PlaybackBackend: AnyObject {
     var isPlaying: Bool { get }
     var currentTime: Double { get }
     var duration: Double { get }
+    var rate: Float { get set }
     func play()
     func pause()
     func seek(to seconds: Double)
@@ -21,9 +22,12 @@ final class EngineBackend: PlaybackBackend {
     var onFailed: ((String) -> Void)?
     private(set) var isPlaying = false
     private(set) var duration: Double = 0
+    /// Скорость воспроизведения без смены тона
+    var rate: Float = 1 { didSet { timePitch.rate = rate } }
 
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
+    private let timePitch = AVAudioUnitTimePitch()
     private let eq: EqualizerModel
     private let spectrum: SpectrumModel
     private let analyzer = SpectrumAnalyzer(bars: SpectrumModel.barCount)
@@ -37,6 +41,7 @@ final class EngineBackend: PlaybackBackend {
         self.eq = eq
         self.spectrum = spectrum
         engine.attach(node)
+        engine.attach(timePitch)
         engine.attach(eq.unit)
         NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange,
                                                object: engine, queue: .main) { [weak self] _ in
@@ -106,7 +111,8 @@ final class EngineBackend: PlaybackBackend {
         if !same || !engine.isRunning {
             engine.mainMixerNode.removeTap(onBus: 0)
             if engine.isRunning { engine.stop() }
-            engine.connect(node, to: eq.unit, format: format)
+            engine.connect(node, to: timePitch, format: format)
+            engine.connect(timePitch, to: eq.unit, format: format)
             engine.connect(eq.unit, to: engine.mainMixerNode, format: format)
             installTap()
             engine.prepare()
@@ -158,6 +164,12 @@ final class StreamBackend: PlaybackBackend {
     var onEnded: (() -> Void)?
     var onFailed: ((String) -> Void)?
     private(set) var duration: Double = 0
+    var rate: Float = 1 {
+        didSet {
+            player.defaultRate = rate
+            if player.timeControlStatus != .paused { player.rate = rate }
+        }
+    }
 
     private let player = AVPlayer()
     private var endObserver: NSObjectProtocol?

@@ -1,10 +1,30 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 
 struct Notice: Identifiable {
     let id = UUID()
     let title: String
     let text: String
+}
+
+struct IDBox: Identifiable {
+    let id: UUID
+}
+
+/// Отступ снизу под плавающий мини-плеер: последний трек списка прокручивается выше плеера
+struct MiniPlayerInset: ViewModifier {
+    @EnvironmentObject var player: PlayerManager
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: player.currentTrack != nil ? 96 : 0)
+        }
+    }
+}
+
+extension View {
+    func miniPlayerInset() -> some View { modifier(MiniPlayerInset()) }
 }
 
 // MARK: - Корень
@@ -19,7 +39,8 @@ struct RootView: View {
             PlaylistsView()
         }
         .tint(Theme.accentA)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .fontDesign(.rounded)
+        .overlay(alignment: .bottom) {
             if player.currentTrack != nil {
                 MiniPlayer { showPlayer = true }
                     .padding(.horizontal, 12)
@@ -57,6 +78,7 @@ struct BusyCard: View {
 
 struct PlaylistsView: View {
     @EnvironmentObject var library: LibraryStore
+    @EnvironmentObject var player: PlayerManager
     @State private var showImport = false
     @State private var showNewLocal = false
     @State private var showFolderImporter = false
@@ -65,33 +87,26 @@ struct PlaylistsView: View {
     @State private var newTitle = ""
     @State private var isImporting = false
     @State private var notice: Notice?
+    @State private var query = ""
+    @State private var editing: IDBox?
 
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
     var body: some View {
         ScrollView {
-            if library.playlists.isEmpty && !isImporting {
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                searchContent
+            } else if library.playlists.isEmpty && !isImporting {
                 emptyState
             } else {
-                LazyVGrid(columns: columns, spacing: 22) {
-                    ForEach(library.playlists) { playlist in
-                        NavigationLink(value: playlist.id) {
-                            PlaylistCard(playlist: playlist)
-                        }
-                        .buttonStyle(.plain)
-                        .contextMenu {
-                            Button("Удалить", systemImage: "trash", role: .destructive) {
-                                library.deletePlaylist(id: playlist.id)
-                            }
-                        }
-                    }
-                }
-                .padding(16)
+                grid
             }
         }
+        .miniPlayerInset()
         .background { AppBackground() }
         .navigationTitle("Музыка")
         .toolbarBackground(.hidden, for: .navigationBar)
+        .searchable(text: $query, prompt: "Треки и плейлисты")
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -99,7 +114,7 @@ struct PlaylistsView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Импорт из VK", systemImage: "link") { linkText = ""; showImport = true }
+                    Button("Импорт по ссылке (VK, Яндекс Музыка)", systemImage: "link") { linkText = ""; showImport = true }
                     Button("Импортировать папки", systemImage: "folder") { showFolderImporter = true }
                     Button("Новый плейлист", systemImage: "plus.rectangle.on.folder") { newTitle = ""; showNewLocal = true }
                 } label: {
@@ -115,6 +130,7 @@ struct PlaylistsView: View {
             }
         }
         .sheet(isPresented: $showEQ) { EqualizerView() }
+        .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder],
                       allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
@@ -125,14 +141,14 @@ struct PlaylistsView: View {
                     : Notice(title: "Готово", text: "Создано плейлистов: \(r.playlists), треков: \(r.tracks)")
             }
         }
-        .alert("Импорт из VK", isPresented: $showImport) {
+        .alert("Импорт по ссылке", isPresented: $showImport) {
             TextField("Ссылка на плейлист или трек", text: $linkText)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             Button("Импортировать") { startImport() }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Вставь ссылку на публичный плейлист или на трек VK")
+            Text("VK (vk.ru/audio_playlist123_5, vk.com/music/playlist/…) или Яндекс Музыка (music.yandex.ru/users/…/playlists/…)")
         }
         .alert("Новый плейлист", isPresented: $showNewLocal) {
             TextField("Название", text: $newTitle)
@@ -144,15 +160,96 @@ struct PlaylistsView: View {
         }
     }
 
+    private var libraryStats: String {
+        let p = library.playlists.count
+        let t = library.playlists.reduce(0) { $0 + $1.tracks.count }
+        let s = library.playlists.reduce(0) { $0 + $1.totalSeconds }
+        return "Плейлистов: \(p) · \(t) \(trackWord(t))" + (s > 0 ? " · \(formatDuration(s))" : "")
+    }
+
+    private var grid: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(libraryStats).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+        LazyVGrid(columns: columns, spacing: 22) {
+            ForEach(library.orderedPlaylists) { playlist in
+                NavigationLink(value: playlist.id) {
+                    PlaylistCard(playlist: playlist)
+                }
+                .buttonStyle(CardPressStyle())
+                .contextMenu {
+                    Button("Название и обложка", systemImage: "pencil") { editing = IDBox(id: playlist.id) }
+                    Button("Дублировать", systemImage: "plus.square.on.square") {
+                        library.duplicatePlaylist(id: playlist.id)
+                    }
+                    Button("Удалить", systemImage: "trash", role: .destructive) {
+                        library.deletePlaylist(id: playlist.id)
+                    }
+                }
+            }
+        }
+        }
+        .padding(16)
+    }
+
+    private var searchContent: some View {
+        let hits = library.search(query)
+        let matching = library.orderedPlaylists.filter { $0.title.localizedCaseInsensitiveContains(query) }
+        return VStack(alignment: .leading, spacing: 10) {
+            if !matching.isEmpty {
+                Text("Плейлисты").font(.headline).padding(.top, 4)
+                ForEach(matching) { p in
+                    NavigationLink(value: p.id) {
+                        HStack(spacing: 12) {
+                            PlaylistCover(playlist: p).frame(width: 52)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.title).lineLimit(1)
+                                Text(p.summary).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if !hits.isEmpty {
+                Text("Треки").font(.headline).padding(.top, 8)
+                ForEach(hits) { hit in
+                    VStack(alignment: .leading, spacing: 2) {
+                        TrackRow(track: hit.track, isCurrent: false, isPlaying: false)
+                        Text("в плейлисте «\(hit.playlistTitle)»")
+                            .font(.caption2).foregroundStyle(.secondary).padding(.leading, 60)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { play(hit) }
+                }
+            }
+            if matching.isEmpty && hits.isEmpty {
+                Text("Ничего не найдено").foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity).padding(.top, 40)
+            }
+        }
+        .padding(16)
+    }
+
+    private func play(_ hit: SearchHit) {
+        guard let p = library.playlist(id: hit.playlistID) else { return }
+        let list = p.playable
+        if let idx = list.firstIndex(where: { $0.id == hit.track.id }) {
+            player.play(list, startAt: idx)
+        } else {
+            notice = Notice(title: "Нет звука", text: "Открой плейлист и привяжи к треку VK-ссылку или файл.")
+        }
+    }
+
     private var emptyState: some View {
         VStack(spacing: 18) {
             Image(systemName: "music.note.list")
                 .font(.system(size: 64, weight: .semibold))
                 .foregroundStyle(Theme.accentGradient)
             Text("Здесь пока пусто").font(.title3.bold())
-            Text("Импортируй плейлист VK по ссылке или загрузи папки с музыкой с устройства")
+            Text("Импортируй плейлист VK или Яндекс Музыки по ссылке либо загрузи папки с музыкой с устройства")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Импорт из VK") { linkText = ""; showImport = true }
+            Button("Импорт по ссылке") { linkText = ""; showImport = true }
                 .buttonStyle(GradientButtonStyle())
                 .padding(.horizontal, 40)
             Button("Импортировать папки") { showFolderImporter = true }
@@ -167,7 +264,7 @@ struct PlaylistsView: View {
         let link = linkText
         isImporting = true
         Task {
-            do { try await library.importVKLink(link) }
+            do { try await library.importLink(link) }
             catch { notice = Notice(title: "Ошибка", text: error.localizedDescription) }
             isImporting = false
         }
@@ -178,16 +275,23 @@ struct PlaylistCard: View {
     let playlist: Playlist
     @EnvironmentObject var downloads: DownloadManager
 
+    private var sourceLabel: String {
+        guard let url = playlist.sourceURL else { return "" }
+        return YandexURL.isPlaylist(url) ? " · Яндекс" : " · VK"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack(alignment: .bottomTrailing) {
                 PlaylistCover(playlist: playlist)
-                    .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.4), radius: 12, y: 8)
                 badge.padding(8)
             }
             Text(playlist.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                 .multilineTextAlignment(.leading)
-            Text(playlist.summary + (playlist.sourceURL != nil ? " · VK" : ""))
+            Text(playlist.summary + sourceLabel)
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
     }
@@ -203,7 +307,149 @@ struct PlaylistCard: View {
     }
 }
 
+// MARK: - Название и обложка плейлиста
+
+struct PlaylistEditSheet: View {
+    let playlistID: UUID
+    @EnvironmentObject var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                if let playlist = library.playlist(id: playlistID) {
+                    VStack(spacing: 18) {
+                        PlaylistCover(playlist: playlist)
+                            .frame(width: 220)
+                            .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
+
+                        HStack(spacing: 12) {
+                            PhotosPicker(selection: $pickerItem, matching: .images) {
+                                Label("Выбрать обложку", systemImage: "photo")
+                            }
+                            .buttonStyle(SoftButtonStyle())
+                            if playlist.customCoverFilename != nil {
+                                Button { library.removeCover(id: playlistID) } label: {
+                                    Label("Сбросить", systemImage: "arrow.uturn.backward")
+                                }
+                                .buttonStyle(SoftButtonStyle())
+                            }
+                        }
+
+                        TextField("Название плейлиста", text: $title)
+                            .textFieldStyle(.roundedBorder)
+
+                        Text("Название и обложка хранятся только на этом устройстве. Обновление плейлиста из VK или Яндекс Музыки их не меняет.")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+
+                        if let error { Text(error).font(.footnote).foregroundStyle(.red) }
+                    }
+                    .padding(24)
+                }
+            }
+            .background { AppBackground() }
+            .navigationTitle("Изменить плейлист")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") {
+                        library.renamePlaylist(id: playlistID, title: title)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .onAppear { title = library.playlist(id: playlistID)?.title ?? "" }
+            .onChange(of: pickerItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self),
+                       library.setCover(id: playlistID, data: data) {
+                        error = nil
+                    } else {
+                        error = "Не удалось загрузить изображение."
+                    }
+                    pickerItem = nil
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Выбор плейлиста (перенос и копирование)
+
+struct PlaylistPickerSheet: View {
+    let excluding: UUID
+    let title: String
+    let onPick: (UUID) -> Void
+    @EnvironmentObject var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var showNew = false
+    @State private var newTitle = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Button {
+                    newTitle = ""
+                    showNew = true
+                } label: {
+                    Label("Новый плейлист", systemImage: "plus.circle.fill")
+                }
+                .listRowBackground(Color.clear)
+
+                ForEach(library.orderedPlaylists.filter { $0.id != excluding }) { p in
+                    Button {
+                        onPick(p.id)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 12) {
+                            PlaylistCover(playlist: p).frame(width: 48)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.title).foregroundStyle(Color.primary).lineLimit(1)
+                                Text(p.summary).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background { AppBackground() }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Отмена") { dismiss() } }
+            }
+            .alert("Новый плейлист", isPresented: $showNew) {
+                TextField("Название", text: $newTitle)
+                Button("Создать") {
+                    let id = library.createLocalPlaylist(title: newTitle)
+                    onPick(id)
+                    dismiss()
+                }
+                Button("Отмена", role: .cancel) {}
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
 // MARK: - Плейлист
+
+private enum ImporterKind {
+    case files, matchFolder
+}
+
+private enum PickerMode: Int, Identifiable {
+    case move, copy
+    var id: Int { rawValue }
+}
 
 struct PlaylistDetailView: View {
     let playlistID: UUID
@@ -212,9 +458,19 @@ struct PlaylistDetailView: View {
     @EnvironmentObject var downloads: DownloadManager
     @State private var isBusy = false
     @State private var notice: Notice?
-    @State private var showFileImporter = false
+    @State private var showImporter = false
+    @State private var importerKind: ImporterKind = .files
     @State private var showTrackAlert = false
+    @State private var showWizard = false
     @State private var trackLink = ""
+    @State private var isEditing = false
+    @State private var selection = Set<UUID>()
+    @State private var filter = ""
+    @State private var showEditSheet = false
+    @State private var editTrack: Track?
+    @State private var linkTrack: Track?
+    @State private var pickerMode: PickerMode?
+    @State private var confirmDelete = false
 
     var body: some View {
         if let playlist = library.playlist(id: playlistID) {
@@ -225,90 +481,244 @@ struct PlaylistDetailView: View {
     }
 
     private func content(_ playlist: Playlist) -> some View {
-        List {
+        dialogs(chrome(listView(playlist), playlist))
+    }
+
+    private func listView(_ playlist: Playlist) -> some View {
+        let query = filter.trimmingCharacters(in: .whitespaces)
+        let visible = query.isEmpty ? playlist.tracks : playlist.tracks.filter {
+            $0.title.localizedCaseInsensitiveContains(query) || $0.artist.localizedCaseInsensitiveContains(query)
+        }
+        let moveAction: ((IndexSet, Int) -> Void)? = (isEditing && query.isEmpty)
+            ? { library.moveTracks(in: playlistID, from: $0, to: $1) } : nil
+        let deleteAction: ((IndexSet) -> Void)? = isEditing ? nil : { offsets in
+            let ids = Set(offsets.map { visible[$0].id })
+            library.deleteTracks(ids: ids, in: playlistID)
+        }
+
+        return List {
             header(playlist)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
 
-            ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { index, track in
-                let isCurrent = player.currentTrack?.id == track.id
-                TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying)
-                    .contentShape(Rectangle())
-                    .onTapGesture { player.play(playlist.tracks, startAt: index) }
-                    .contextMenu {
-                        Button("Играть следующим", systemImage: "text.insert") { player.playNext(track) }
-                        Button("Добавить в очередь", systemImage: "text.append") { player.enqueue(track) }
-                    }
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
+            ForEach(visible) { track in
+                row(track, playlist: playlist)
             }
-            .onDelete { library.deleteTracks(at: $0, in: playlistID) }
+            .onMove(perform: moveAction)
+            .onDelete(perform: deleteAction)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background { AppBackground() }
+        .environment(\.editMode, .constant(isEditing ? .active : .inactive))
+        .searchable(text: $filter, prompt: "Поиск в плейлисте")
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if isEditing {
+                editBar(playlist)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+            }
+        }
+        .miniPlayerInset()
+        .background {
+            ZStack(alignment: .top) {
+                AppBackground()
+                PlaylistCover(playlist: playlist)
+                    .frame(width: 460, height: 460)
+                    .blur(radius: 70)
+                    .opacity(0.38)
+                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                    .ignoresSafeArea()
+            }
+        }
+    }
+
+    private func chrome<C: View>(_ view: C, _ playlist: Playlist) -> some View {
+        view
         .navigationTitle(playlist.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if isBusy {
-                    ProgressView()
-                } else if playlist.sourceURL != nil {
-                    Button { sync() } label: { Image(systemName: "arrow.triangle.2.circlepath") }
-                }
-                Menu {
-                    if !playlist.vkTracks.isEmpty {
-                        Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
-                            downloads.start(playlistID: playlistID, library: library)
-                        }
-                        if playlist.downloadedVKCount > 0 {
-                            Button("Удалить загрузки", systemImage: "trash", role: .destructive) {
-                                library.removeDownloads(in: playlistID)
-                            }
-                        }
+                if isEditing {
+                    Button("Готово") { isEditing = false; selection = [] }.fontWeight(.semibold)
+                } else {
+                    if isBusy {
+                        ProgressView()
+                    } else if playlist.sourceURL != nil {
+                        Button { sync() } label: { Image(systemName: "arrow.triangle.2.circlepath") }
                     }
-                    Button("Добавить трек VK по ссылке", systemImage: "link") {
-                        trackLink = ""
-                        showTrackAlert = true
-                    }
-                    Button("Добавить локальные файлы", systemImage: "doc.badge.plus") {
-                        showFileImporter = true
-                    }
-                    if playlist.sourceURL != nil {
-                        Toggle("Удалять пропавшие в VK при обновлении", isOn: Binding(
-                            get: { playlist.removeMissingOnSync ?? false },
-                            set: { library.setRemoveMissing($0, id: playlistID) }))
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
+                    menu(playlist)
                 }
             }
         }
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.audio],
+    }
+
+    private func dialogs<C: View>(_ view: C) -> some View {
+        view
+        .fileImporter(isPresented: $showImporter,
+                      allowedContentTypes: importerKind == .matchFolder ? [.folder] : [.audio],
                       allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result else { return }
+            let kind = importerKind
             Task {
-                let n = await library.addLocalFiles(urls, to: playlistID)
-                notice = Notice(title: "Готово", text: "Добавлено файлов: \(n)")
+                if kind == .matchFolder {
+                    let r = await library.matchFolder(urls, to: playlistID)
+                    notice = Notice(title: "Сопоставление",
+                                    text: "Найдено файлов для треков: \(r.matched) из \(r.total)")
+                } else {
+                    let n = await library.addLocalFiles(urls, to: playlistID)
+                    notice = Notice(title: "Готово", text: "Добавлено файлов: \(n)")
+                }
             }
         }
-        .alert("Трек VK", isPresented: $showTrackAlert) {
+        .alert("Трек по ссылке", isPresented: $showTrackAlert) {
             TextField("Ссылка на трек", text: $trackLink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             Button("Добавить") { addTrack() }
             Button("Отмена", role: .cancel) {}
         } message: {
-            Text("Ссылка вида vk.com/audio-123_456_abc")
+            Text("VK: vk.com/audio-123_456_abc · Яндекс: music.yandex.ru/album/…/track/…")
+        }
+        .confirmationDialog("Удалить выбранные треки (\(selection.count))?", isPresented: $confirmDelete,
+                            titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) {
+                library.deleteTracks(ids: selection, in: playlistID)
+                selection = []
+            }
+            Button("Отмена", role: .cancel) {}
         }
         .alert(item: $notice) { n in
             Alert(title: Text(n.title), message: Text(n.text), dismissButton: .default(Text("OK")))
         }
+        .sheet(isPresented: $showEditSheet) { PlaylistEditSheet(playlistID: playlistID) }
+        .sheet(isPresented: $showWizard) { LinkWizardSheet(playlistID: playlistID) }
+        .sheet(item: $editTrack) { TrackEditSheet(playlistID: playlistID, track: $0) }
+        .sheet(item: $linkTrack) { TrackLinkSheet(playlistID: playlistID, track: $0) }
+        .sheet(item: $pickerMode) { mode in
+            PlaylistPickerSheet(excluding: playlistID,
+                                title: mode == .move ? "Переместить в…" : "Копировать в…") { dest in
+                let n = library.transferTracks(ids: selection, from: playlistID, to: dest, move: mode == .move)
+                notice = Notice(title: "Готово", text: (mode == .move ? "Перенесено треков: " : "Скопировано треков: ") + "\(n)")
+                selection = []
+            }
+        }
     }
 
+    // MARK: меню
+
+    private func menu(_ playlist: Playlist) -> some View {
+        Menu {
+            Button("Изменить список", systemImage: "checklist") { isEditing = true }
+            Button("Название и обложка", systemImage: "photo") { showEditSheet = true }
+            Menu("Сортировка", systemImage: "arrow.up.arrow.down") {
+                Button("По названию") { library.sortTracks(in: playlistID, by: .title) }
+                Button("По исполнителю") { library.sortTracks(in: playlistID, by: .artist) }
+                Button("По длительности") { library.sortTracks(in: playlistID, by: .duration) }
+                Button("В обратном порядке") { library.sortTracks(in: playlistID, by: .reverse) }
+            }
+            Divider()
+            if !playlist.vkTracks.isEmpty {
+                Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
+                    downloads.start(playlistID: playlistID, library: library)
+                }
+                if playlist.downloadedVKCount > 0 {
+                    Button("Удалить загрузки", systemImage: "trash", role: .destructive) {
+                        library.removeDownloads(in: playlistID)
+                    }
+                }
+            }
+            Button("Добавить трек по ссылке", systemImage: "link") {
+                trackLink = ""
+                showTrackAlert = true
+            }
+            Button("Добавить локальные файлы", systemImage: "doc.badge.plus") { openImporter(.files) }
+            if playlist.sourceURL != nil {
+                Button("Привести порядок к исходному", systemImage: "list.number") { sync(matchOrder: true) }
+                Toggle("Удалять пропавшие в источнике при обновлении", isOn: Binding(
+                    get: { playlist.removeMissingOnSync ?? false },
+                    set: { library.setRemoveMissing($0, id: playlistID) }))
+            }
+            Divider()
+            ShareLink(item: exportText(playlist)) {
+                Label("Поделиться списком треков", systemImage: "square.and.arrow.up")
+            }
+            Button("Дублировать плейлист", systemImage: "plus.square.on.square") {
+                library.duplicatePlaylist(id: playlistID)
+                notice = Notice(title: "Готово", text: "Копия плейлиста создана.")
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+    }
+
+    private func exportText(_ p: Playlist) -> String {
+        p.title + "\n" + p.tracks.enumerated()
+            .map { "\($0.offset + 1). \($0.element.artist) — \($0.element.title)" }
+            .joined(separator: "\n")
+    }
+
+    // MARK: строки
+
+    @ViewBuilder
+    private func row(_ track: Track, playlist: Playlist) -> some View {
+        let isCurrent = player.currentTrack?.id == track.id
+        HStack(spacing: 10) {
+            if isEditing {
+                Image(systemName: selection.contains(track.id) ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selection.contains(track.id) ? Theme.accentA : Color.secondary)
+            }
+            TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { tap(track, playlist) }
+        .contextMenu {
+            if track.isPlayable {
+                Button("Играть следующим", systemImage: "text.insert") { player.playNext(track) }
+                Button("Добавить в очередь", systemImage: "text.append") { player.enqueue(track) }
+                Button(library.isFavorite(track) ? "Убрать из избранного" : "В избранное",
+                       systemImage: library.isFavorite(track) ? "heart.slash" : "heart") {
+                    library.toggleFavorite(track)
+                }
+            }
+            Button("Изменить название и исполнителя", systemImage: "pencil") { editTrack = track }
+            if track.source == .yandex || !track.isPlayable {
+                Button("Привязать звук (VK или файл)", systemImage: "link.badge.plus") { linkTrack = track }
+            }
+            if let s = track.ymURL, let url = URL(string: s) {
+                Button("Открыть в Яндекс Музыке", systemImage: "arrow.up.forward.app") { UIApplication.shared.open(url) }
+            }
+            Button("Удалить из плейлиста", systemImage: "trash", role: .destructive) {
+                library.deleteTracks(ids: [track.id], in: playlistID)
+            }
+        }
+        .listRowInsets(EdgeInsets(top: 2, leading: 14, bottom: 2, trailing: 14))
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(isCurrent ? Theme.accentA.opacity(0.16) : Color.white.opacity(0.045))
+                .padding(.vertical, 2).padding(.horizontal, 6))
+        .listRowSeparator(.hidden)
+    }
+
+    private func tap(_ track: Track, _ playlist: Playlist) {
+        if isEditing {
+            if selection.contains(track.id) { selection.remove(track.id) } else { selection.insert(track.id) }
+            return
+        }
+        if track.isPlayable {
+            let list = playlist.playable
+            if let idx = list.firstIndex(where: { $0.id == track.id }) { player.play(list, startAt: idx) }
+        } else {
+            linkTrack = track
+        }
+    }
+
+    // MARK: шапка и панель редактирования
+
     private func header(_ playlist: Playlist) -> some View {
-        VStack(spacing: 14) {
+        let missing = playlist.tracks.count - playlist.playable.count
+        return VStack(spacing: 14) {
             PlaylistCover(playlist: playlist)
                 .frame(width: 210)
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 10)
@@ -323,36 +733,88 @@ struct PlaylistDetailView: View {
             HStack(spacing: 12) {
                 Button {
                     player.shuffle = false
-                    player.play(playlist.tracks, startAt: 0)
+                    player.play(playlist.playable, startAt: 0)
                 } label: {
                     Label("Играть", systemImage: "play.fill")
                 }
                 .buttonStyle(GradientButtonStyle())
 
                 Button {
+                    let list = playlist.playable
                     player.shuffle = true
-                    player.play(playlist.tracks, startAt: Int.random(in: 0..<max(playlist.tracks.count, 1)))
+                    player.play(list, startAt: Int.random(in: 0..<max(list.count, 1)))
                 } label: {
                     Image(systemName: "shuffle")
                 }
                 .buttonStyle(SoftButtonStyle())
             }
-            .disabled(playlist.tracks.isEmpty)
+            .disabled(playlist.playable.isEmpty)
 
+            if missing > 0 {
+                VStack(spacing: 10) {
+                    Label("Без звука: \(missing)", systemImage: "speaker.slash")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                    HStack(spacing: 8) {
+                        Button { autoMatch() } label: { Label("Из библиотеки", systemImage: "wand.and.stars") }
+                            .buttonStyle(SoftButtonStyle())
+                        Button { openImporter(.matchFolder) } label: { Label("Из папки", systemImage: "folder") }
+                            .buttonStyle(SoftButtonStyle())
+                    }
+                    Button { showWizard = true } label: { Label("Привязать по ссылкам VK", systemImage: "link") }
+                        .buttonStyle(SoftButtonStyle())
+                    Text("Звук из Яндекс Музыки приложение не скачивает. Подбери такие же треки в своей библиотеке или в папке с твоей музыкой, либо нажми на трек и привяжи ссылку VK. После этого их можно скачать для офлайн.")
+                        .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .padding(14)
+                .glassCard(corner: 18)
+            }
             DownloadPanel(playlist: playlist)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
     }
 
-    private func sync() {
+    private func editBar(_ playlist: Playlist) -> some View {
+        HStack(spacing: 14) {
+            Button(selection.count == playlist.tracks.count && !playlist.tracks.isEmpty ? "Снять всё" : "Все") {
+                selection = selection.count == playlist.tracks.count ? [] : Set(playlist.tracks.map { $0.id })
+            }
+            Text("\(selection.count) выбрано").font(.footnote).foregroundStyle(.secondary)
+            Spacer()
+            Button { pickerMode = .move } label: { Image(systemName: "folder") }
+                .disabled(selection.isEmpty)
+            Button { pickerMode = .copy } label: { Image(systemName: "doc.on.doc") }
+                .disabled(selection.isEmpty)
+            Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") }
+                .disabled(selection.isEmpty)
+        }
+        .font(.title3)
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    // MARK: действия
+
+    private func openImporter(_ kind: ImporterKind) {
+        importerKind = kind
+        showImporter = true
+    }
+
+    private func autoMatch() {
+        let n = library.autoMatchFromLibrary(id: playlistID)
+        notice = Notice(title: "Подбор из библиотеки",
+                        text: n > 0 ? "Найден звук для треков: \(n)" : "Совпадений в других плейлистах не найдено.")
+    }
+
+    private func sync(matchOrder: Bool = false) {
         isBusy = true
         Task {
             do {
-                let r = try await library.syncPlaylist(id: playlistID)
+                let r = try await library.syncPlaylist(id: playlistID, matchSourceOrder: matchOrder)
                 var parts: [String] = []
                 if r.added > 0 { parts.append("Добавлено: \(r.added)") }
                 if r.removed > 0 { parts.append("Удалено: \(r.removed)") }
+                if matchOrder { parts.append("Порядок приведён к исходному") }
                 notice = Notice(title: "Обновление",
                                 text: parts.isEmpty ? "Изменений нет, плейлист актуален" : parts.joined(separator: "\n"))
             } catch {
@@ -367,7 +829,7 @@ struct PlaylistDetailView: View {
         isBusy = true
         Task {
             do {
-                let added = try await library.addVKTrack(url: link, to: playlistID)
+                let added = try await library.addTrackByLink(link, to: playlistID)
                 notice = Notice(title: "Готово", text: added ? "Трек добавлен" : "Этот трек уже есть в плейлисте")
             } catch {
                 notice = Notice(title: "Ошибка", text: error.localizedDescription)
@@ -376,6 +838,137 @@ struct PlaylistDetailView: View {
         }
     }
 }
+
+// MARK: - Правка трека и привязка звука
+
+struct TrackEditSheet: View {
+    let playlistID: UUID
+    let track: Track
+    @EnvironmentObject var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var artist = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Трек") {
+                    TextField("Название", text: $title)
+                    TextField("Исполнитель", text: $artist)
+                }
+                Section {
+                    Text("Правки хранятся на устройстве и не меняются при обновлении плейлиста.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background { AppBackground() }
+            .navigationTitle("Изменить трек")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Сохранить") {
+                        library.updateTrack(track.id, in: playlistID, title: title, artist: artist)
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                    .disabled(title.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear { title = track.title; artist = track.artist }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct TrackLinkSheet: View {
+    let playlistID: UUID
+    let track: Track
+    @EnvironmentObject var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+    @State private var isBusy = false
+    @State private var message: String?
+    @State private var showFile = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    TrackCover(track: track, size: 120)
+                    VStack(spacing: 4) {
+                        Text(track.title).font(.headline).multilineTextAlignment(.center)
+                        Text(track.artist).foregroundStyle(.secondary)
+                    }
+                    Text("У этого трека нет звука. Привяжи ссылку на тот же трек в VK или выбери аудиофайл с устройства. Название и исполнитель останутся как есть.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+
+                    TextField("Ссылка на трек VK", text: $link)
+                        .textFieldStyle(.roundedBorder)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button {
+                        attachVK()
+                    } label: {
+                        Label("Привязать трек VK", systemImage: "link")
+                    }
+                    .buttonStyle(GradientButtonStyle())
+                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
+
+                    Button { showFile = true } label: {
+                        Label("Выбрать аудиофайл", systemImage: "doc.badge.plus")
+                    }
+                    .buttonStyle(SoftButtonStyle())
+
+                    if let s = track.ymURL, let url = URL(string: s) {
+                        Button { UIApplication.shared.open(url) } label: {
+                            Label("Открыть в Яндекс Музыке", systemImage: "arrow.up.forward.app")
+                        }
+                        .buttonStyle(SoftButtonStyle())
+                    }
+                    if isBusy { ProgressView() }
+                    if let message { Text(message).font(.footnote).foregroundStyle(.red) }
+                }
+                .padding(24)
+            }
+            .background { AppBackground() }
+            .navigationTitle("Привязать звук")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { dismiss() } }
+            }
+            .fileImporter(isPresented: $showFile, allowedContentTypes: [.audio],
+                          allowsMultipleSelection: false) { result in
+                guard case .success(let urls) = result, let url = urls.first else { return }
+                isBusy = true
+                Task {
+                    let ok = await library.linkFile(trackID: track.id, in: playlistID, url: url)
+                    isBusy = false
+                    if ok { dismiss() } else { message = "Не удалось добавить файл." }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func attachVK() {
+        isBusy = true
+        message = nil
+        let text = link
+        Task {
+            do {
+                try await library.linkVKTrack(trackID: track.id, in: playlistID, url: text)
+                dismiss()
+            } catch {
+                message = error.localizedDescription
+            }
+            isBusy = false
+        }
+    }
+}
+
+// MARK: - Загрузки
 
 struct DownloadPanel: View {
     let playlist: Playlist
@@ -438,13 +1031,16 @@ struct TrackRow: View {
                     .foregroundStyle(Theme.accentA)
                     .symbolEffect(.variableColor.iterative, isActive: isPlaying)
             }
-            if track.localFilename != nil {
-                Image(systemName: track.source == .vk ? "arrow.down.circle.fill" : "internaldrive")
+            if !track.isPlayable {
+                Image(systemName: "link.badge.plus").font(.caption).foregroundStyle(.orange)
+            } else if track.localFilename != nil {
+                Image(systemName: track.vkAudioId != nil ? "arrow.down.circle.fill" : "internaldrive")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text(formatTime(Double(track.duration))).font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+        .opacity(track.isPlayable ? 1 : 0.6)
     }
 }
 
@@ -491,14 +1087,15 @@ struct MiniPlayer: View {
             GeometryReader { g in
                 let progress = clock.duration > 0 ? min(1, clock.currentTime / clock.duration) : 0
                 Capsule().fill(Theme.accentGradient)
-                    .frame(width: g.size.width * progress, height: 2.5)
+                    .frame(width: g.size.width * progress, height: 3)
             }
-            .frame(height: 2.5)
+            .frame(height: 3)
             .padding(.horizontal, 14)
             .padding(.bottom, 7)
         }
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .stroke(player.isPlaying ? Theme.accentA.opacity(0.55) : Color.white.opacity(0.1), lineWidth: 1))
         .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
@@ -508,10 +1105,15 @@ struct MiniPlayer: View {
 struct FullPlayerView: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var clock: PlaybackClock
+    @EnvironmentObject var library: LibraryStore
     @State private var scrubbing = false
     @State private var scrubValue = 0.0
     @State private var showQueue = false
     @State private var showEQ = false
+
+    private func rateLabel(_ r: Float) -> String {
+        r == 1 ? "Обычная (1×)" : String(format: "%g×", r)
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -523,12 +1125,26 @@ struct FullPlayerView: View {
 
             SpectrumBars(height: 34).padding(.horizontal, 12)
 
-            VStack(spacing: 4) {
-                Text(player.currentTrack?.title ?? "").font(.title3.bold()).lineLimit(2)
-                Text(player.currentTrack?.artist ?? "").foregroundStyle(.secondary).lineLimit(1)
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(player.currentTrack?.title ?? "").font(.title3.bold()).lineLimit(2)
+                    Text(player.currentTrack?.artist ?? "").foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let t = player.currentTrack {
+                    let fav = library.isFavorite(t)
+                    Button {
+                        Theme.haptic()
+                        library.toggleFavorite(t)
+                    } label: {
+                        Image(systemName: fav ? "heart.fill" : "heart")
+                            .font(.title2)
+                            .foregroundStyle(fav ? Theme.accentA : Color.white)
+                    }
+                }
             }
-            .multilineTextAlignment(.center)
 
+            VStack(spacing: 18) {
             VStack(spacing: 2) {
                 Slider(
                     value: Binding(get: { scrubbing ? scrubValue : clock.currentTime },
@@ -559,6 +1175,7 @@ struct FullPlayerView: View {
                 } label: {
                     ZStack {
                         Circle().fill(Theme.accentGradient).frame(width: 76, height: 76)
+                            .shadow(color: Theme.accentA.opacity(0.5), radius: 16, y: 6)
                         if player.isLoading {
                             ProgressView().tint(.white)
                         } else {
@@ -575,14 +1192,48 @@ struct FullPlayerView: View {
             }
             .font(.title2)
             .foregroundStyle(Color.white)
+            }
+            .padding(16)
+            .glassCard()
 
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Button { showEQ = true } label: { Label("Эквалайзер", systemImage: "slider.vertical.3") }
                     .buttonStyle(SoftButtonStyle())
                 Button { showQueue = true } label: { Label("Очередь", systemImage: "list.bullet") }
                     .buttonStyle(SoftButtonStyle())
+                Menu {
+                    Picker("Скорость", selection: $player.playbackRate) {
+                        ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
+                            Text(rateLabel(r)).tag(r)
+                        }
+                    }
+                    Menu("Таймер сна", systemImage: "moon.zzz") {
+                        Button("15 минут") { player.setSleepTimer(minutes: 15) }
+                        Button("30 минут") { player.setSleepTimer(minutes: 30) }
+                        Button("45 минут") { player.setSleepTimer(minutes: 45) }
+                        Button("60 минут") { player.setSleepTimer(minutes: 60) }
+                        Button("После этого трека") { player.sleepAfterCurrentTrack() }
+                        if clock.sleepRemaining != nil || player.sleepAfterTrack {
+                            Button("Выключить таймер", role: .destructive) { player.setSleepTimer(minutes: nil) }
+                        }
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(width: 44, height: 40)
+                        .background(Color.white.opacity(0.12), in: Capsule())
+                }
             }
 
+            if let remaining = clock.sleepRemaining {
+                Text("Таймер сна: \(formatTime(remaining))").font(.caption).foregroundStyle(.secondary)
+            } else if player.sleepAfterTrack {
+                Text("Остановится после этого трека").font(.caption).foregroundStyle(.secondary)
+            }
+            if player.playbackRate != 1 {
+                Text("Скорость \(String(format: "%g×", player.playbackRate))").font(.caption).foregroundStyle(.secondary)
+            }
             if let error = player.errorMessage {
                 Text(error).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center)
             }
@@ -646,5 +1297,115 @@ struct QueueView: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Мастер привязки звука: трек за треком
+
+struct LinkWizardSheet: View {
+    let playlistID: UUID
+    @EnvironmentObject var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var skipped = Set<UUID>()
+    @State private var manual = ""
+    @State private var isBusy = false
+    @State private var message: String?
+
+    private var queue: [Track] {
+        (library.playlist(id: playlistID)?.tracks ?? []).filter { !$0.isPlayable && !skipped.contains($0.id) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if let track = queue.first {
+                        stepView(track)
+                    } else {
+                        VStack(spacing: 12) {
+                            Image(systemName: "checkmark.seal.fill")
+                                .font(.system(size: 56)).foregroundStyle(Theme.accentGradient)
+                            Text("Готово").font(.title3.bold())
+                            Text(skipped.isEmpty
+                                 ? "У всех треков есть звук. Теперь плейлист можно скачать для офлайн."
+                                 : "Пропущено треков: \(skipped.count). Их можно привязать позже.")
+                                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                            Button("Закрыть") { dismiss() }.buttonStyle(GradientButtonStyle())
+                        }
+                        .padding(.top, 40)
+                    }
+                }
+                .padding(24)
+            }
+            .background { AppBackground() }
+            .navigationTitle("Привязка звука")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { dismiss() } }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func stepView(_ track: Track) -> some View {
+        VStack(spacing: 16) {
+            Text("Осталось: \(queue.count)").font(.footnote).foregroundStyle(.secondary)
+            TrackCover(track: track, size: 140)
+                .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
+            VStack(spacing: 4) {
+                Text(track.title).font(.headline).multilineTextAlignment(.center)
+                Text(track.artist).foregroundStyle(.secondary)
+            }
+            Text("1. Нажми «Найти в VK» и скопируй ссылку на нужный трек.\n2. Вернись сюда и нажми «Вставить». Следующий трек откроется сам.")
+                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+
+            Button { openSearch(track) } label: { Label("Найти в VK", systemImage: "magnifyingglass") }
+                .buttonStyle(GradientButtonStyle())
+
+            PasteButton(payloadType: String.self) { strings in
+                if let s = strings.first { attach(s, to: track) }
+            }
+            .buttonBorderShape(.capsule)
+            .tint(Theme.accentA)
+            .disabled(isBusy)
+
+            HStack(spacing: 8) {
+                TextField("или вставь ссылку сюда", text: $manual)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Привязать") { attach(manual, to: track) }
+                    .buttonStyle(SoftButtonStyle())
+                    .disabled(manual.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
+            }
+
+            Button("Пропустить трек") { skipped.insert(track.id); message = nil }
+                .font(.subheadline).foregroundStyle(.secondary)
+
+            if isBusy { ProgressView() }
+            if let message { Text(message).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+        }
+    }
+
+    private func openSearch(_ track: Track) {
+        let query = "\(track.artist) \(track.title)"
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&+=#")
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query
+        if let url = URL(string: "https://vk.ru/audio?q=\(encoded)") { UIApplication.shared.open(url) }
+    }
+
+    private func attach(_ link: String, to track: Track) {
+        isBusy = true
+        message = nil
+        Task {
+            do {
+                try await library.linkVKTrack(trackID: track.id, in: playlistID, url: link)
+                manual = ""
+            } catch {
+                message = error.localizedDescription
+            }
+            isBusy = false
+        }
     }
 }

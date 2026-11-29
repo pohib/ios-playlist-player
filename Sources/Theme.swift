@@ -30,8 +30,14 @@ enum Theme {
 
 struct AppBackground: View {
     var body: some View {
-        LinearGradient(colors: [Theme.bgTop, Theme.bgBottom], startPoint: .top, endPoint: .bottom)
-            .ignoresSafeArea()
+        ZStack {
+            LinearGradient(colors: [Theme.bgTop, Theme.bgBottom], startPoint: .top, endPoint: .bottom)
+            Circle().fill(Theme.accentB.opacity(0.30))
+                .frame(width: 340, height: 340).blur(radius: 90).offset(x: -130, y: -280)
+            Circle().fill(Theme.accentA.opacity(0.18))
+                .frame(width: 320, height: 320).blur(radius: 100).offset(x: 150, y: 320)
+        }
+        .ignoresSafeArea()
     }
 }
 
@@ -44,8 +50,11 @@ struct GradientButtonStyle: ButtonStyle {
             .padding(.horizontal, 20)
             .frame(maxWidth: .infinity)
             .background(Theme.accentGradient, in: Capsule())
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .overlay(Capsule().stroke(Color.white.opacity(0.25), lineWidth: 0.5))
+            .shadow(color: Theme.accentA.opacity(configuration.isPressed ? 0.15 : 0.45), radius: 12, y: 6)
+            .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
     }
 }
 
@@ -57,6 +66,27 @@ struct SoftButtonStyle: ButtonStyle {
             .padding(.vertical, 11)
             .padding(.horizontal, 16)
             .background(Color.white.opacity(configuration.isPressed ? 0.2 : 0.12), in: Capsule())
+            .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 0.5))
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// Мягкое «вдавливание» карточек плейлистов при нажатии
+struct CardPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.spring(response: 0.3, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+extension View {
+    /// Матовая «стеклянная» панель с тонкой рамкой
+    func glassCard(corner: CGFloat = 22) -> some View {
+        background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 0.5))
     }
 }
 
@@ -124,7 +154,9 @@ struct PlaylistCover: View {
             let side = geo.size.width
             let tracks = Array(playlist.tracks.prefix(4))
             Group {
-                if tracks.count >= 4 {
+                if let url = AudioPaths.customCoverURL(for: playlist), let image = LocalImageCache.image(at: url) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else if tracks.count >= 4 {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
                             TrackCover(track: tracks[0], size: side / 2, corner: 0)
@@ -140,7 +172,7 @@ struct PlaylistCover: View {
                 } else {
                     ZStack {
                         Theme.gradient(for: playlist.title)
-                        Image(systemName: "music.note.list")
+                        Image(systemName: playlist.id == LibraryStore.favoritesID ? "heart.fill" : "music.note.list")
                             .font(.system(size: side * 0.3, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.85))
                     }
