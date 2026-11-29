@@ -149,12 +149,12 @@ final class SpotifyOAuthLogin: NSObject, ASWebAuthenticationPresentationContextP
                                 expiresIn: (payload["expires_in"] as? NSNumber)?.doubleValue)
     }
 
-    static func form(_ fields: [String: String]) -> Data {
+    nonisolated static func form(_ fields: [String: String]) -> Data {
         var components = URLComponents()
         components.queryItems = fields.map { URLQueryItem(name: $0.key, value: $0.value) }
         return Data((components.percentEncodedQuery ?? "").utf8)
     }
-    static func errorMessage(_ data: Data, fallback: String) -> String {
+    nonisolated static func errorMessage(_ data: Data, fallback: String) -> String {
         let payload = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         return payload?["error_description"] as? String ?? payload?["error"] as? String ?? fallback
     }
@@ -231,11 +231,12 @@ final class SpotifyClient {
                 guard let id = item["id"] as? String else { return nil }
                 let images = item["images"] as? [[String: Any]]
                 let cover = images?.first?["url"] as? String
+                let items = item["items"] as? [String: Any]
                 let tracks = item["tracks"] as? [String: Any]
                 return SpotifyAccountPlaylist(
                     id: id,
                     title: item["name"] as? String ?? "Spotify playlist",
-                    trackCount: (tracks?["total"] as? NSNumber)?.intValue ?? 0,
+                    trackCount: (items?["total"] as? NSNumber)?.intValue ?? (tracks?["total"] as? NSNumber)?.intValue ?? 0,
                     coverURL: cover
                 )
             }
@@ -249,12 +250,14 @@ final class SpotifyClient {
     func fetchPlaylist(_ playlist: SpotifyAccountPlaylist) async throws -> [Track] {
         var result: [Track] = []
         var offset = 0
-        while offset < playlist.trackCount {
-            let payload = try await get("/playlists/\(playlist.id)/tracks?limit=100&offset=\(offset)")
+        var total = playlist.trackCount
+        while offset < total {
+            let payload = try await get("/playlists/\(playlist.id)/items?limit=50&offset=\(offset)")
             let items = payload["items"] as? [[String: Any]] ?? []
-            for item in items {
-                guard let raw = item["track"] as? [String: Any],
-                      let track = Self.makeTrack(raw) else { continue }
+            total = (payload["total"] as? NSNumber)?.intValue ?? total
+            for entry in items {
+                let raw = entry["item"] as? [String: Any] ?? entry["track"] as? [String: Any]
+                guard let raw, let track = Self.makeTrack(raw) else { continue }
                 result.append(track)
             }
             offset += items.count
