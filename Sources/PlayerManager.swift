@@ -301,6 +301,7 @@ final class PlayerManager: ObservableObject {
 
     private func startCurrent() {
         guard queue.indices.contains(position) else { return }
+        SpectrumModel.shared.reset()
         let track = queue[position]
         loadTask?.cancel()
         currentTrack = track
