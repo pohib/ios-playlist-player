@@ -33,6 +33,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM tracks WHERE playlistId = :playlistId ORDER BY sortOrder")
     fun observeTracks(playlistId: String): Flow<List<TrackEntity>>
 
+    @Query("SELECT * FROM tracks ORDER BY playlistId, sortOrder")
+    fun observeAllTracks(): Flow<List<TrackEntity>>
+
     @Query("SELECT * FROM tracks WHERE playlistId = :playlistId")
     suspend fun getTracks(playlistId: String): List<TrackEntity>
 
