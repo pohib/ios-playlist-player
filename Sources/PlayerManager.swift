@@ -2,6 +2,7 @@ import Foundation
 import AVFoundation
 import MediaPlayer
 import UIKit
+import MusicKit
 
 enum RepeatMode {
     case off, all, one
@@ -28,7 +29,7 @@ final class PlayerManager: ObservableObject {
     @Published var errorMessage: String?
     /// Скорость воспроизведения (0.75–2×)
     @Published var playbackRate: Float = 1.0 {
-        didSet { active.rate = playbackRate }
+        didSet { if !isAppleMusicActive { active.rate = playbackRate } }
     }
     /// true — остановиться, когда закончится текущий трек
     @Published private(set) var sleepAfterTrack = false
@@ -46,6 +47,9 @@ final class PlayerManager: ObservableObject {
 
     private let engineBackend: EngineBackend
     private let streamBackend = StreamBackend()
+    private let appleMusicPlayer = ApplicationMusicPlayer.shared
+    private var isAppleMusicActive = false
+    private var lastApplePlaybackStatus: MusicPlayer.PlaybackStatus = .stopped
     private var active: PlaybackBackend
     private var originalQueue: [Track] = []
     private var loadTask: Task<Void, Never>?
@@ -112,18 +116,36 @@ final class PlayerManager: ObservableObject {
 
     func togglePlay() {
         guard currentTrack != nil else { return }
-        if active.isPlaying { pauseNow() } else { resume() }
+        if isAppleMusicActive {
+            if appleMusicPlayer.state.playbackStatus == .playing { pauseNow() } else { resume() }
+        } else if active.isPlaying { pauseNow() } else { resume() }
     }
 
     private func resume() {
         guard currentTrack != nil else { return }
         if !loaded && !isLoading { startCurrent(); return }
+        if isAppleMusicActive {
+            Task {
+                do {
+                    try await appleMusicPlayer.play()
+                    isPlaying = appleMusicPlayer.state.playbackStatus == .playing
+                    updateNowPlaying()
+                } catch { playbackFailed(error.localizedDescription) }
+            }
+            return
+        }
         active.play()
         isPlaying = active.isPlaying
         updateNowPlaying()
     }
 
     private func pauseNow() {
+        if isAppleMusicActive {
+            appleMusicPlayer.pause()
+            isPlaying = false
+            updateNowPlaying()
+            return
+        }
         active.pause()
         isPlaying = false
         updateNowPlaying()
@@ -156,6 +178,12 @@ final class PlayerManager: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        if isAppleMusicActive {
+            appleMusicPlayer.playbackTime = max(0, seconds)
+            clock.currentTime = max(0, seconds)
+            updateNowPlaying()
+            return
+        }
         active.seek(to: seconds)
         clock.currentTime = seconds
         updateNowPlaying()
@@ -315,10 +343,33 @@ final class PlayerManager: ObservableObject {
 
         loadTask = Task { [weak self] in
             guard let self else { return }
-            // Фон: пока докачивается следующий трек, iOS не должна усыпить приложение
             let bg = UIApplication.shared.beginBackgroundTask(withName: "load-track")
             defer { UIApplication.shared.endBackgroundTask(bg) }
             do {
+                if track.source == .appleMusic {
+                    guard let id = track.appleMusicID else {
+                        throw AppError(message: "У трека Apple Music отсутствует идентификатор каталога.")
+                    }
+                    let song = try await AppleMusicClient.shared.fetchPlayableSong(id: id)
+                    if Task.isCancelled { return }
+                    active.stop()
+                    isAppleMusicActive = true
+                    appleMusicPlayer.queue = ApplicationMusicPlayer.Queue(for: [song])
+                    try await appleMusicPlayer.prepareToPlay()
+                    try await appleMusicPlayer.play()
+                    loaded = true
+                    isLoading = false
+                    isPlaying = appleMusicPlayer.state.playbackStatus == .playing
+                    lastApplePlaybackStatus = appleMusicPlayer.state.playbackStatus
+                    failureStreak = 0
+                    errorMessage = nil
+                    updateNowPlaying()
+                    return
+                }
+                if isAppleMusicActive {
+                    appleMusicPlayer.stop()
+                    isAppleMusicActive = false
+                }
                 let playable = try await self.resolve(track)
                 if Task.isCancelled { return }
                 try self.start(playable)
@@ -349,6 +400,7 @@ final class PlayerManager: ObservableObject {
     }
 
     private func start(_ playable: Playable) throws {
+        isAppleMusicActive = false
         switch playable {
         case .file(let url):
             if active !== engineBackend { active.stop(); active = engineBackend }
@@ -397,6 +449,25 @@ final class PlayerManager: ObservableObject {
             }
         }
         guard currentTrack != nil else { return }
+        if isAppleMusicActive {
+            let status = appleMusicPlayer.state.playbackStatus
+            let playing = status == .playing
+            if playing != isPlaying && loaded {
+                isPlaying = playing
+                updateNowPlaying()
+            }
+            let time = appleMusicPlayer.playbackTime
+            if time.isFinite { clock.currentTime = max(0, time) }
+            if lastApplePlaybackStatus == .playing && status == .stopped && loaded {
+                loaded = false
+                lastApplePlaybackStatus = status
+                trackEnded()
+                return
+            }
+            lastApplePlaybackStatus = status
+            SpectrumModel.shared.decay()
+            return
+        }
         let playing = active.isPlaying
         if playing != isPlaying && loaded {
             isPlaying = playing
