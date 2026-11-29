@@ -8,22 +8,22 @@ struct Notice: Identifiable {
     let text: String
 
     var isError: Bool {
-        ["Ошибка", "Ошибка импорта аудио", "Импорт завершён частично", "Не удалось импортировать", "Нет звука", "Нет аудио", "Сначала войди в Яндекс"].contains(title)
-            || title.localizedCaseInsensitiveContains("ошиб")
-            || title.localizedCaseInsensitiveContains("не удалось")
+        [, , , , , , ].contains(title)
+            || title.localizedCaseInsensitiveContains()
+            || title.localizedCaseInsensitiveContains()
     }
 
     var isWarning: Bool {
-        !isError && (title.localizedCaseInsensitiveContains("не всё")
-            || title.localizedCaseInsensitiveContains("частично")
-            || title.localizedCaseInsensitiveContains("предупреж")
-            || title.localizedCaseInsensitiveContains("сопостав")
-            || title.localizedCaseInsensitiveContains("нет файлов")
-            || title.localizedCaseInsensitiveContains("нет аудио"))
+        !isError && (title.localizedCaseInsensitiveContains()
+            || title.localizedCaseInsensitiveContains()
+            || title.localizedCaseInsensitiveContains()
+            || title.localizedCaseInsensitiveContains()
+            || title.localizedCaseInsensitiveContains()
+            || title.localizedCaseInsensitiveContains())
     }
 }
 
-/// Ненавязчивое подтверждение действий в стилистике приложения.
+
 struct NoticeToast: View {
     let notice: Notice
     let onDismiss: () -> Void
@@ -33,7 +33,7 @@ struct NoticeToast: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: notice.isError || notice.isWarning ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+            Image(systemName: notice.isError || notice.isWarning ?  : )
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(width: 38, height: 38)
@@ -51,14 +51,14 @@ struct NoticeToast: View {
             }
             Spacer(minLength: 4)
             Button(action: onDismiss) {
-                Image(systemName: "xmark")
+                Image(systemName: )
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.78))
                     .frame(width: 26, height: 26)
                     .background(Color.white.opacity(0.10), in: Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Закрыть уведомление")
+            .accessibilityLabel()
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -99,7 +99,7 @@ private enum MainLocalImportKind {
     case folders
 }
 
-/// Отступ снизу под плавающий мини-плеер: последний трек списка прокручивается выше плеера
+
 struct MiniPlayerInset: ViewModifier {
     @EnvironmentObject var player: PlayerManager
 
@@ -114,12 +114,12 @@ extension View {
     func miniPlayerInset() -> some View { modifier(MiniPlayerInset()) }
 }
 
-// MARK: - Корень
+
 
 struct RootView: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var library: LibraryStore
-    @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
+    @AppStorage() private var keepScreenAwake = false
     @State private var showPlayer = false
 
     var body: some View {
@@ -169,7 +169,7 @@ struct BusyCard: View {
     }
 }
 
-// MARK: - Список плейлистов
+
 
 struct PlaylistsView: View {
     @EnvironmentObject var library: LibraryStore
@@ -183,11 +183,11 @@ struct PlaylistsView: View {
     @State private var showYandexPlaylists = false
     @State private var showAppleMusicPlaylists = false
     @State private var showSpotifyPlaylists = false
-    @State private var linkText = ""
-    @State private var newTitle = ""
+    @State private var linkText = 
+    @State private var newTitle = 
     @State private var isImporting = false
     @State private var notice: Notice?
-    @State private var query = ""
+    @State private var query = 
     @State private var editing: IDBox?
 
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
@@ -204,14 +204,14 @@ struct PlaylistsView: View {
         }
         .miniPlayerInset()
         .background { AppBackground() }
-        .navigationTitle("Музыка")
+        .navigationTitle()
         .toolbarBackground(.hidden, for: .navigationBar)
-        .searchable(text: $query, prompt: "Треки и плейлисты")
+        .searchable(text: $query, prompt: )
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
                 Button { showSettings = true } label: {
-                    Image(systemName: "gearshape.fill")
+                    Image(systemName: )
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.accentA)
                         .frame(width: 36, height: 36)
@@ -220,44 +220,44 @@ struct PlaylistsView: View {
                             .stroke(Theme.accentA.opacity(0.28), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Настройки")
+                .accessibilityLabel()
 
                 Button { showEQ = true } label: {
-                    Image(systemName: "slider.vertical.3")
+                    Image(systemName: )
                         .font(.system(size: 17, weight: .semibold))
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Эквалайзер")
+                .accessibilityLabel()
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Добавить трек или плейлист по ссылке", systemImage: "link") { linkText = ""; showImport = true }
+                    Button(, systemImage: ) { linkText = ; showImport = true }
                     if YandexCredentials.token != nil {
-                        Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
+                        Button(, systemImage: ) { showYandexPlaylists = true }
                     }
-                    Button("Плейлисты Apple Music", systemImage: "apple.logo") { showAppleMusicPlaylists = true }
-                    Button("Плейлисты аккаунта Spotify", systemImage: "music.note.list") {
+                    Button(, systemImage: ) { showAppleMusicPlaylists = true }
+                    Button(, systemImage: ) {
                         showSpotifyPlaylists = true
                     }
                     .disabled(!SpotifyCredentials.isConnected)
-                    Button("Добавить аудиофайлы", systemImage: "doc.badge.plus") {
+                    Button(, systemImage: ) {
                         localImporterKind = .audio
                         showLocalImporter = true
                     }
-                    Button("Импортировать папки", systemImage: "folder") {
+                    Button(, systemImage: ) {
                         localImporterKind = .folders
                         showLocalImporter = true
                     }
-                    Button("Новый плейлист", systemImage: "plus.rectangle.on.folder") { newTitle = ""; showNewLocal = true }
+                    Button(, systemImage: ) { newTitle = ; showNewLocal = true }
                 } label: {
-                    Image(systemName: "plus.circle.fill").font(.title3)
+                    Image(systemName: ).font(.title3)
                 }
             }
         }
         .overlay {
             if isImporting {
-                ProgressView("Импорт…")
+                ProgressView()
                     .padding(20)
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
@@ -276,7 +276,7 @@ struct PlaylistsView: View {
             switch result {
             case .success(let urls):
                 guard !urls.isEmpty else {
-                    notice = Notice(title: "Нет файлов", text: "Ничего не выбрано. Выбери аудиофайлы или папки ещё раз.")
+                    notice = Notice(title: , text: )
                     return
                 }
                 Task {
@@ -286,26 +286,26 @@ struct PlaylistsView: View {
                         let failure = library.lastLocalImportError
                         let importTitle: String
                         if count == urls.count {
-                            importTitle = "Готово"
+                            importTitle = 
                         } else if count > 0 {
-                            importTitle = "Импорт завершён частично"
+                            importTitle = 
                         } else {
-                            importTitle = "Ошибка импорта аудио"
+                            importTitle = 
                         }
-                        var importMessage = "Добавлено треков: \\(count) из \\(urls.count)."
+                        var importMessage = 
                         if let failure, !failure.isEmpty {
-                            importMessage += "\\n\\nНе удалось импортировать:\\n\\(failure)"
+                            importMessage += 
                         }
                         notice = Notice(title: importTitle, text: importMessage)
                     case .folders:
                         let result = await library.importFolders(urls)
                         notice = result.tracks == 0
-                            ? Notice(title: "Нет аудио", text: "В выбранных папках не найдено аудиофайлов.")
-                            : Notice(title: "Готово", text: "Создано плейлистов: \\(result.playlists), треков: \\(result.tracks).")
+                            ? Notice(title: , text: )
+                            : Notice(title: , text: )
                     }
                 }
             case .failure(let error):
-                notice = Notice(title: "Ошибка выбора файлов", text: error.localizedDescription)
+                notice = Notice(title: , text: error.localizedDescription)
             }
         }
         .sheet(isPresented: $showImport) {
@@ -314,15 +314,15 @@ struct PlaylistsView: View {
                 startImport(link)
             }
         }
-        .alert("Новый плейлист", isPresented: $showNewLocal) {
-            TextField("Название", text: $newTitle)
-            Button("Создать") {
+        .alert(, isPresented: $showNewLocal) {
+            TextField(, text: $newTitle)
+            Button() {
                 let name = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { return }
                 _ = library.createLocalPlaylist(title: name)
-                notice = Notice(title: "Готово", text: "Плейлист «\(name)» создан.")
+                notice = Notice(title: , text: name)
             }
-            Button("Отмена", role: .cancel) {}
+            Button(, role: .cancel) {}
         }
         .overlay(alignment: .top) {
             if let notice {
@@ -346,7 +346,7 @@ struct PlaylistsView: View {
         let p = library.playlists.count
         let t = library.playlists.reduce(0) { $0 + $1.tracks.count }
         let s = library.playlists.reduce(0) { $0 + $1.totalSeconds }
-        return "Плейлистов: \(p) · \(t) \(trackWord(t))" + (s > 0 ? " · \(formatDuration(s))" : "")
+        return pttrackWord(t) + (s > 0 ? formatDuration(s) : )
     }
 
     private var grid: some View {
@@ -359,16 +359,16 @@ struct PlaylistsView: View {
                 }
                 .buttonStyle(CardPressStyle())
                 .contextMenu {
-                    Button("Название и обложка", systemImage: "pencil") { editing = IDBox(id: playlist.id) }
-                    Button("Дублировать", systemImage: "plus.square.on.square") {
+                    Button(, systemImage: ) { editing = IDBox(id: playlist.id) }
+                    Button(, systemImage: ) {
                         if let copyID = library.duplicatePlaylist(id: playlist.id) {
-                            let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
-                            notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
+                            let copyName = library.playlist(id: copyID)?.title ?? 
+                            notice = Notice(title: , text: copyName)
                         } else {
-                            notice = Notice(title: "Ошибка", text: "Не удалось создать копию плейлиста.")
+                            notice = Notice(title: , text: )
                         }
                     }
-                    Button("Удалить", systemImage: "trash", role: .destructive) {
+                    Button(, systemImage: , role: .destructive) {
                         library.deletePlaylist(id: playlist.id)
                     }
                 }
@@ -383,7 +383,7 @@ struct PlaylistsView: View {
         let matching = library.orderedPlaylists.filter { $0.title.localizedCaseInsensitiveContains(query) }
         return VStack(alignment: .leading, spacing: 10) {
             if !matching.isEmpty {
-                Text("Плейлисты").font(.headline).padding(.top, 4)
+                Text().font(.headline).padding(.top, 4)
                 ForEach(matching) { p in
                     NavigationLink(value: p.id) {
                         HStack(spacing: 12) {
@@ -399,11 +399,11 @@ struct PlaylistsView: View {
                 }
             }
             if !hits.isEmpty {
-                Text("Треки").font(.headline).padding(.top, 8)
+                Text().font(.headline).padding(.top, 8)
                 ForEach(hits) { hit in
                     VStack(alignment: .leading, spacing: 2) {
                         TrackRow(track: hit.track, isCurrent: false, isPlaying: false)
-                        Text("в плейлисте «\(hit.playlistTitle)»")
+                        Text(hit.playlistTitle)
                             .font(.caption2).foregroundStyle(.secondary).padding(.leading, 60)
                     }
                     .contentShape(Rectangle())
@@ -411,7 +411,7 @@ struct PlaylistsView: View {
                 }
             }
             if matching.isEmpty && hits.isEmpty {
-                Text("Ничего не найдено").foregroundStyle(.secondary)
+                Text().foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).padding(.top, 40)
             }
         }
@@ -424,7 +424,7 @@ struct PlaylistsView: View {
         if let idx = list.firstIndex(where: { $0.id == hit.track.id }) {
             player.play(list, startAt: idx)
         } else {
-            notice = Notice(title: "Нет звука", text: "Открой плейлист и привяжи к треку VK-ссылку или файл.")
+            notice = Notice(title: , text: )
         }
     }
 
@@ -443,7 +443,7 @@ struct PlaylistsView: View {
                     ))
                     .frame(width: 126, height: 126)
                     .overlay {
-                        Image(systemName: "music.note.list")
+                        Image(systemName: )
                             .font(.system(size: 54, weight: .medium))
                             .foregroundStyle(Theme.accentGradient)
                     }
@@ -454,10 +454,10 @@ struct PlaylistsView: View {
                     .shadow(color: Theme.accentA.opacity(0.20), radius: 24, y: 12)
             }
             VStack(spacing: 8) {
-                Text("Твоя музыка начинается здесь")
+                Text()
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                Text("Создай библиотеку: добавь отдельные аудиофайлы, импортируй папку или перенеси плейлист из VK и Яндекс Музыки.")
+                Text()
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -466,10 +466,10 @@ struct PlaylistsView: View {
             }
             VStack(spacing: 10) {
                 Button {
-                    linkText = ""
+                    linkText = 
                     showImport = true
                 } label: {
-                    Label("Импортировать по ссылке", systemImage: "link")
+                    Label(, systemImage: )
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(GradientButtonStyle())
@@ -477,7 +477,7 @@ struct PlaylistsView: View {
                     localImporterKind = .audio
                     showLocalImporter = true
                 } label: {
-                    Label("Добавить аудиофайлы", systemImage: "music.note.badge.plus")
+                    Label(, systemImage: )
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SoftButtonStyle())
@@ -485,7 +485,7 @@ struct PlaylistsView: View {
                     localImporterKind = .folders
                     showLocalImporter = true
                 } label: {
-                    Label("Импортировать папку с музыкой", systemImage: "folder.badge.plus")
+                    Label(, systemImage: )
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SoftButtonStyle())
@@ -495,10 +495,10 @@ struct PlaylistsView: View {
             .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(Color.white.opacity(0.10), lineWidth: 1))
             VStack(spacing: 4) {
-                Text("Поддерживаются локальные аудиофайлы")
+                Text()
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
-                Text("После импорта треки появятся в отдельном плейлисте.")
+                Text()
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
             }
@@ -513,7 +513,7 @@ struct PlaylistsView: View {
         let link = rawLink ?? linkText
         let isYandexLink = YandexURL.isPlaylist(link) || YandexURL.isTrack(link)
         guard !isYandexLink || YandexCredentials.token != nil else {
-            notice = Notice(title: "Сначала войди в Яндекс", text: "Подключи аккаунт Яндекса в настройках, затем повтори импорт. Плейлисты VK по-прежнему импортируются без входа.")
+            notice = Notice(title: , text: )
             return
         }
         isImporting = true
@@ -521,11 +521,11 @@ struct PlaylistsView: View {
             do {
                 let importedID = try await library.importLink(link)
                 let imported = library.playlist(id: importedID)
-                let title = imported?.title ?? "Импорт завершён"
+                let title = imported?.title ?? 
                 let count = imported?.tracks.count ?? 0
-                notice = Notice(title: "Готово", text: "«\(title)»: добавлено треков — \(count).")
+                notice = Notice(title: , text: titlecount)
             } catch {
-                notice = Notice(title: "Ошибка", text: error.localizedDescription)
+                notice = Notice(title: , text: error.localizedDescription)
             }
             isImporting = false
         }
@@ -537,12 +537,12 @@ struct PlaylistCard: View {
     @EnvironmentObject var downloads: DownloadManager
 
     private var sourceLabel: String {
-        if playlist.appleMusicID != nil { return " · Apple Music" }
-        if playlist.spotifyID != nil || playlist.tracks.contains(where: { $0.source == .spotify }) { return " · Spotify" }
-        guard let url = playlist.sourceURL else { return "" }
-        if YandexURL.isPlaylist(url) { return " · Яндекс" }
-        if AppleMusicURL.isPlaylist(url) { return " · Apple Music" }
-        return " · VK"
+        if playlist.appleMusicID != nil { return  }
+        if playlist.spotifyID != nil || playlist.tracks.contains(where: { $0.source == .spotify }) { return  }
+        guard let url = playlist.sourceURL else { return  }
+        if YandexURL.isPlaylist(url) { return  }
+        if AppleMusicURL.isPlaylist(url) { return  }
+        return 
     }
 
     var body: some View {
@@ -565,20 +565,20 @@ struct PlaylistCard: View {
         if downloads.isRunning(playlist.id) {
             ProgressView().padding(7).background(.ultraThinMaterial, in: Circle())
         } else if !playlist.vkTracks.isEmpty && playlist.downloadedVKCount == playlist.vkTracks.count {
-            Image(systemName: "arrow.down.circle.fill")
+            Image(systemName: )
                 .foregroundStyle(Color.white)
                 .padding(5).background(Theme.accentGradient, in: Circle())
         }
     }
 }
 
-// MARK: - Название и обложка плейлиста
+
 
 struct PlaylistEditSheet: View {
     let playlistID: UUID
     @EnvironmentObject var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
+    @State private var title = 
     @State private var pickerItem: PhotosPickerItem?
     @State private var error: String?
 
@@ -593,21 +593,21 @@ struct PlaylistEditSheet: View {
 
                         HStack(spacing: 12) {
                             PhotosPicker(selection: $pickerItem, matching: .images) {
-                                Label("Выбрать обложку", systemImage: "photo")
+                                Label(, systemImage: )
                             }
                             .buttonStyle(SoftButtonStyle())
                             if playlist.customCoverFilename != nil {
                                 Button { library.removeCover(id: playlistID) } label: {
-                                    Label("Сбросить", systemImage: "arrow.uturn.backward")
+                                    Label(, systemImage: )
                                 }
                                 .buttonStyle(SoftButtonStyle())
                             }
                         }
 
-                        TextField("Название плейлиста", text: $title)
+                        TextField(, text: $title)
                             .textFieldStyle(GlassTextFieldStyle())
 
-                        Text("Название и обложка хранятся только на этом устройстве. Обновление плейлиста из VK или Яндекс Музыки их не меняет.")
+                        Text()
                             .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
                         if let error { Text(error).font(.footnote).foregroundStyle(.red) }
@@ -616,18 +616,18 @@ struct PlaylistEditSheet: View {
                 }
             }
             .background { AppBackground() }
-            .navigationTitle("Изменить плейлист")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") {
+                    Button() {
                         library.renamePlaylist(id: playlistID, title: title)
                         dismiss()
                     }
                     .fontWeight(.semibold)
                 }
             }
-            .onAppear { title = library.playlist(id: playlistID)?.title ?? "" }
+            .onAppear { title = library.playlist(id: playlistID)?.title ??  }
             .onChange(of: pickerItem) { _, item in
                 guard let item else { return }
                 Task {
@@ -635,7 +635,7 @@ struct PlaylistEditSheet: View {
                        library.setCover(id: playlistID, data: data) {
                         error = nil
                     } else {
-                        error = "Не удалось загрузить изображение."
+                        error = 
                     }
                     pickerItem = nil
                 }
@@ -645,7 +645,7 @@ struct PlaylistEditSheet: View {
     }
 }
 
-// MARK: - Выбор плейлиста (перенос и копирование)
+
 
 struct PlaylistPickerSheet: View {
     let excluding: UUID
@@ -654,28 +654,28 @@ struct PlaylistPickerSheet: View {
     @EnvironmentObject var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
     @State private var showNew = false
-    @State private var newTitle = ""
+    @State private var newTitle = 
 
     var body: some View {
         NavigationStack {
             List {
                 Button {
-                    newTitle = ""
+                    newTitle = 
                     showNew = true
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "plus")
+                        Image(systemName: )
                             .font(.headline.weight(.bold))
                             .foregroundStyle(.white)
                             .frame(width: 46, height: 46)
                             .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Новый плейлист").font(.subheadline.weight(.semibold))
-                            Text("Создать место для выбранных треков")
+                            Text().font(.subheadline.weight(.semibold))
+                            Text()
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                        Image(systemName: ).font(.caption.weight(.bold)).foregroundStyle(.tertiary)
                     }
                     .padding(10)
                     .glassCard(corner: 18)
@@ -698,7 +698,7 @@ struct PlaylistPickerSheet: View {
                                 Text(p.summary).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 4)
-                            Image(systemName: "arrow.right.circle.fill")
+                            Image(systemName: )
                                 .font(.title3).foregroundStyle(Theme.accentA.opacity(0.9))
                         }
                         .padding(10)
@@ -715,25 +715,25 @@ struct PlaylistPickerSheet: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button() { dismiss() } }
             }
-            .alert("Новый плейлист", isPresented: $showNew) {
-                TextField("Название", text: $newTitle)
-                Button("Создать") {
+            .alert(, isPresented: $showNew) {
+                TextField(, text: $newTitle)
+                Button() {
                     let name = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !name.isEmpty else { return }
                     let id = library.createLocalPlaylist(title: name)
                     onPick(id)
                     dismiss()
                 }
-                Button("Отмена", role: .cancel) {}
+                Button(, role: .cancel) {}
             }
         }
         .preferredColorScheme(.dark)
     }
 }
 
-// MARK: - Плейлист
+
 
 private enum ImporterKind {
     case files, matchFolder
@@ -755,10 +755,10 @@ struct PlaylistDetailView: View {
     @State private var importerKind: ImporterKind = .files
     @State private var showTrackAlert = false
     @State private var showWizard = false
-    @State private var trackLink = ""
+    @State private var trackLink = 
     @State private var isEditing = false
     @State private var selection = Set<UUID>()
-    @State private var filter = ""
+    @State private var filter = 
     @State private var showEditSheet = false
     @State private var editTrack: Track?
     @State private var linkTrack: Track?
@@ -769,7 +769,7 @@ struct PlaylistDetailView: View {
         if let playlist = library.playlist(id: playlistID) {
             content(playlist)
         } else {
-            Text("Плейлист удалён").foregroundStyle(.secondary)
+            Text().foregroundStyle(.secondary)
         }
     }
 
@@ -797,7 +797,7 @@ struct PlaylistDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-        .searchable(text: $filter, prompt: "Поиск в плейлисте")
+        .searchable(text: $filter, prompt: )
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if isEditing {
                 editBar(playlist)
@@ -829,19 +829,19 @@ struct PlaylistDetailView: View {
                 if isBusy { ProgressView() }
                 if (playlist.sourceURL != nil || playlist.appleMusicID != nil) && !isEditing {
                     Button { sync() } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Image(systemName: )
                     }
                     .disabled(isBusy)
-                    .accessibilityLabel("Обновить плейлист из источника")
+                    .accessibilityLabel()
                 }
                 editToolsMenu(playlist)
                 if isEditing {
-                    Button("Готово") { isEditing = false; selection = [] }.fontWeight(.semibold)
+                    Button() { isEditing = false; selection = [] }.fontWeight(.semibold)
                 } else {
-                    Button { isEditing = true; selection = []; filter = "" } label: {
-                        Image(systemName: "pencil")
+                    Button { isEditing = true; selection = []; filter =  } label: {
+                        Image(systemName: )
                     }
-                    .accessibilityLabel("Редактировать плейлист")
+                    .accessibilityLabel()
                 }
             }
         }
@@ -858,35 +858,35 @@ struct PlaylistDetailView: View {
                 Task {
                     if kind == .matchFolder {
                         let r = await library.matchFolder(urls, to: playlistID)
-                        notice = Notice(title: "Сопоставление",
-                                        text: "Найдено файлов для треков: \(r.matched) из \(r.total)")
+                        notice = Notice(title: ,
+                                        text: r.matchedr.total)
                     } else {
                         let n = await library.addLocalFiles(urls, to: playlistID)
-                        notice = Notice(title: n > 0 ? "Готово" : "Не удалось импортировать",
-                                        text: n > 0 ? "Добавлено файлов: \(n)"
-                                            : "Не удалось скопировать аудиофайлы. Проверь их доступность и повтори попытку.")
+                        notice = Notice(title: n > 0 ?  : ,
+                                        text: n > 0 ? n
+                                            : )
                     }
                 }
             case .failure(let error):
-                notice = Notice(title: "Ошибка выбора файлов", text: error.localizedDescription)
+                notice = Notice(title: , text: error.localizedDescription)
             }
         }
-        .alert("Трек по ссылке", isPresented: $showTrackAlert) {
-            TextField("Ссылка на трек", text: $trackLink)
+        .alert(, isPresented: $showTrackAlert) {
+            TextField(, text: $trackLink)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            Button("Добавить") { addTrack() }
-            Button("Отмена", role: .cancel) {}
+            Button() { addTrack() }
+            Button(, role: .cancel) {}
         } message: {
-            Text("VK: vk.com/audio-123_456_abc · Яндекс: music.yandex.ru/album/…/track/…")
+            Text()
         }
-        .confirmationDialog("Удалить выбранные треки (\(selection.count))?", isPresented: $confirmDelete,
+        .confirmationDialog(selection.count, isPresented: $confirmDelete,
                             titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
+            Button(, role: .destructive) {
                 library.deleteTracks(ids: selection, in: playlistID)
                 selection = []
             }
-            Button("Отмена", role: .cancel) {}
+            Button(, role: .cancel) {}
         }
         .overlay(alignment: .top) {
             if let notice {
@@ -910,83 +910,83 @@ struct PlaylistDetailView: View {
         .sheet(item: $linkTrack) { TrackLinkSheet(playlistID: playlistID, track: $0) }
         .sheet(item: $pickerMode) { mode in
             PlaylistPickerSheet(excluding: playlistID,
-                                title: mode == .move ? "Переместить в…" : "Копировать в…") { dest in
+                                title: mode == .move ?  : ) { dest in
                 let n = library.transferTracks(ids: selection, from: playlistID, to: dest, move: mode == .move)
-                notice = Notice(title: "Готово", text: (mode == .move ? "Перенесено треков: " : "Скопировано треков: ") + "\(n)")
+                notice = Notice(title: , text: (mode == .move ?  : ) + n)
                 selection = []
             }
         }
     }
 
-    // MARK: действия с плейлистом
+    
 
     private func editToolsMenu(_ playlist: Playlist) -> some View {
         Menu {
-            Button("Название и обложка", systemImage: "photo") { showEditSheet = true }
-            Menu("Сортировка", systemImage: "arrow.up.arrow.down") {
-                Button("По названию") { sortTracks(by: .title, label: "по названию") }
-                Button("По исполнителю") { sortTracks(by: .artist, label: "по исполнителю") }
-                Button("По длительности") { sortTracks(by: .duration, label: "по длительности") }
-                Button("В обратном порядке") { sortTracks(by: .reverse, label: "в обратном порядке") }
+            Button(, systemImage: ) { showEditSheet = true }
+            Menu(, systemImage: ) {
+                Button() { sortTracks(by: .title, label: ) }
+                Button() { sortTracks(by: .artist, label: ) }
+                Button() { sortTracks(by: .duration, label: ) }
+                Button() { sortTracks(by: .reverse, label: ) }
             }
             Divider()
-            Button("Добавить трек по ссылке", systemImage: "link") {
-                trackLink = ""
+            Button(, systemImage: ) {
+                trackLink = 
                 showTrackAlert = true
             }
-            Button("Добавить локальные файлы", systemImage: "doc.badge.plus") { openImporter(.files) }
-            Button("Сопоставить треки с папкой", systemImage: "folder.badge.questionmark") { openImporter(.matchFolder) }
-            Button("Подобрать звук из библиотеки", systemImage: "wand.and.stars") { autoMatch() }
-            Button("Привязать звук по ссылкам VK", systemImage: "link.badge.plus") { showWizard = true }
+            Button(, systemImage: ) { openImporter(.files) }
+            Button(, systemImage: ) { openImporter(.matchFolder) }
+            Button(, systemImage: ) { autoMatch() }
+            Button(, systemImage: ) { showWizard = true }
             if !playlist.downloadableTracks.isEmpty {
                 Divider()
-                Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
+                Button(, systemImage: ) {
                     downloads.start(playlistID: playlistID, library: library)
                 }
             }
             if playlist.sourceURL != nil {
                 Divider()
-                Button("Привести порядок к исходному", systemImage: "list.number") { sync(matchOrder: true) }
+                Button(, systemImage: ) { sync(matchOrder: true) }
                     .disabled(isBusy)
-                Toggle("Удалять пропавшие при обновлении", isOn: Binding(
+                Toggle(, isOn: Binding(
                     get: { playlist.removeMissingOnSync ?? false },
                     set: { library.setRemoveMissing($0, id: playlistID) }))
             }
             Divider()
             ShareLink(item: exportText(playlist)) {
-                Label("Поделиться списком треков", systemImage: "square.and.arrow.up")
+                Label(, systemImage: )
             }
-            Button("Дублировать плейлист", systemImage: "plus.square.on.square") {
+            Button(, systemImage: ) {
                 if let copyID = library.duplicatePlaylist(id: playlistID) {
-                    let copyName = library.playlist(id: copyID)?.title ?? "Копия плейлиста"
-                    notice = Notice(title: "Готово", text: "Создан «\(copyName)».")
+                    let copyName = library.playlist(id: copyID)?.title ?? 
+                    notice = Notice(title: , text: copyName)
                 } else {
-                    notice = Notice(title: "Ошибка", text: "Не удалось создать копию плейлиста.")
+                    notice = Notice(title: , text: )
                 }
             }
-            Button("Удалить плейлист", systemImage: "trash", role: .destructive) {
+            Button(, systemImage: , role: .destructive) {
                 library.deletePlaylist(id: playlistID)
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Image(systemName: )
         }
-        .accessibilityLabel("Действия с плейлистом")
+        .accessibilityLabel()
     }
 
     private func exportText(_ p: Playlist) -> String {
-        p.title + "\n" + p.tracks.enumerated()
-            .map { "\($0.offset + 1). \($0.element.artist) — \($0.element.title)" }
-            .joined(separator: "\n")
+        p.title +  + p.tracks.enumerated()
+            .map { $0.offset + 1$0.element.artist$0.element.title }
+            .joined(separator: )
     }
 
-    // MARK: строки
+    
 
     @ViewBuilder
     private func row(_ track: Track, playlist: Playlist) -> some View {
         let isCurrent = player.currentTrack?.id == track.id
         HStack(spacing: 10) {
             if isEditing {
-                Image(systemName: selection.contains(track.id) ? "checkmark.circle.fill" : "circle")
+                Image(systemName: selection.contains(track.id) ?  : )
                     .font(.title3)
                     .foregroundStyle(selection.contains(track.id) ? Theme.accentA : Color.secondary)
             }
@@ -996,38 +996,38 @@ struct PlaylistDetailView: View {
         .onTapGesture { tap(track, playlist) }
         .contextMenu {
             if track.isPlayable {
-                Button("Играть следующим", systemImage: "text.insert") { player.playNext(track) }
-                Button("Добавить в очередь", systemImage: "text.append") { player.enqueue(track) }
-                Button(library.isFavorite(track) ? "Убрать из избранного" : "В избранное",
-                       systemImage: library.isFavorite(track) ? "heart.slash" : "heart") {
+                Button(, systemImage: ) { player.playNext(track) }
+                Button(, systemImage: ) { player.enqueue(track) }
+                Button(library.isFavorite(track) ?  : ,
+                       systemImage: library.isFavorite(track) ?  : ) {
                     library.toggleFavorite(track)
                 }
             }
-            Button("Изменить название и исполнителя", systemImage: "pencil") { editTrack = track }
+            Button(, systemImage: ) { editTrack = track }
             if track.source == .yandex || (!track.isPlayable && track.source != .appleMusic && track.source != .spotify) {
-                Button("Привязать звук (VK или файл)", systemImage: "link.badge.plus") { linkTrack = track }
+                Button(, systemImage: ) { linkTrack = track }
             }
             if let s = track.ymURL, let url = URL(string: s) {
-                Button("Открыть в Яндекс Музыке", systemImage: "arrow.up.forward.app") { UIApplication.shared.open(url) }
+                Button(, systemImage: ) { UIApplication.shared.open(url) }
             }
             if let s = track.appleMusicURL, let url = URL(string: s) {
-                Button("Открыть в Apple Music", systemImage: "apple.logo") { UIApplication.shared.open(url) }
+                Button(, systemImage: ) { UIApplication.shared.open(url) }
             }
             if let s = track.spotifyURL, let url = URL(string: s) {
-                Button("Открыть в Spotify", systemImage: "music.note") { UIApplication.shared.open(url) }
+                Button(, systemImage: ) { UIApplication.shared.open(url) }
             }
             if track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex || track.source == .spotify) {
-                Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
+                Button(, systemImage: , role: .destructive) {
                     if library.removeDownload(trackID: track.id, in: playlistID) {
-                        notice = Notice(title: "Готово", text: "Офлайн-файл «\(track.title)» удалён. Трек остался в плейлисте.")
+                        notice = Notice(title: , text: track.title)
                     } else {
-                        notice = Notice(title: "Ошибка", text: "Не удалось удалить офлайн-файл.")
+                        notice = Notice(title: , text: )
                     }
                 }
             }
-            Button("Удалить из плейлиста", systemImage: "trash", role: .destructive) {
+            Button(, systemImage: , role: .destructive) {
                 library.deleteTracks(ids: [track.id], in: playlistID)
-                notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
+                notice = Notice(title: , text: track.title)
             }
         }
 .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
@@ -1037,9 +1037,9 @@ struct PlaylistDetailView: View {
             if !isEditing {
                 Button(role: .destructive) {
                     library.deleteTracks(ids: [track.id], in: playlistID)
-                    notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
+                    notice = Notice(title: , text: track.title)
                 } label: {
-                    Label("Удалить", systemImage: "trash")
+                    Label(, systemImage: )
                 }
             }
         }
@@ -1057,7 +1057,7 @@ struct PlaylistDetailView: View {
             if let value = track.appleMusicURL, let url = URL(string: value) {
                 UIApplication.shared.open(url)
             } else {
-                notice = Notice(title: "Apple Music", text: "Для этой песни Apple Music не предоставил ссылку на оригинал.")
+                notice = Notice(title: , text: )
             }
         } else if track.source == .spotify {
             if let value = track.spotifyURL, let url = URL(string: value) {
@@ -1068,7 +1068,7 @@ struct PlaylistDetailView: View {
         }
     }
 
-    // MARK: шапка и панель редактирования
+    
 
     private func header(_ playlist: Playlist) -> some View {
         let missing = playlist.tracks.count - playlist.playable.count
@@ -1080,23 +1080,23 @@ struct PlaylistDetailView: View {
                 Text(playlist.title).font(.title2.bold()).multilineTextAlignment(.center)
                 Text(playlist.summary).font(.subheadline).foregroundStyle(.secondary)
                 if let date = playlist.lastSyncedAt {
-                    Text("Последнее обновление: \(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: "ru_RU"))))")
+                    Text(date.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: ))))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             if isEditing {
-                Label("Режим редактирования", systemImage: "pencil")
+                Label(, systemImage: )
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.accentA)
                 Button {
                     showEditSheet = true
                 } label: {
-                    Label("Название и обложка", systemImage: "photo")
+                    Label(, systemImage: )
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(SoftButtonStyle())
-                .accessibilityHint("Изменить название или изображение плейлиста")
-                Text("Выбирай треки нажатием, перетаскивай их за маркер слева. Другие действия со списком находятся в меню ⋯.")
+                .accessibilityHint()
+                Text()
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
                 HStack(spacing: 12) {
@@ -1104,7 +1104,7 @@ struct PlaylistDetailView: View {
                         player.shuffle = false
                         player.play(playlist.playable, startAt: 0)
                     } label: {
-                        Label("Играть", systemImage: "play.fill")
+                        Label(, systemImage: )
                     }
                     .buttonStyle(GradientButtonStyle())
 
@@ -1113,7 +1113,7 @@ struct PlaylistDetailView: View {
                         player.shuffle = true
                         player.play(list, startAt: Int.random(in: 0..<max(list.count, 1)))
                     } label: {
-                        Image(systemName: "shuffle")
+                        Image(systemName: )
                     }
                     .buttonStyle(SoftButtonStyle())
                 }
@@ -1122,17 +1122,17 @@ struct PlaylistDetailView: View {
 
             if missing > 0 && !isEditing {
                 VStack(spacing: 10) {
-                    Label("Без звука: \(missing)", systemImage: "speaker.slash")
+                    Label(missing, systemImage: )
                         .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
                     HStack(spacing: 8) {
-                        Button { autoMatch() } label: { Label("Из библиотеки", systemImage: "wand.and.stars") }
+                        Button { autoMatch() } label: { Label(, systemImage: ) }
                             .buttonStyle(SoftButtonStyle())
-                        Button { openImporter(.matchFolder) } label: { Label("Из папки", systemImage: "folder") }
+                        Button { openImporter(.matchFolder) } label: { Label(, systemImage: ) }
                             .buttonStyle(SoftButtonStyle())
                     }
-                    Button { showWizard = true } label: { Label("Привязать по ссылкам VK", systemImage: "link") }
+                    Button { showWizard = true } label: { Label(, systemImage: ) }
                         .buttonStyle(SoftButtonStyle())
-                    Text("Для полного доступа войди через Яндекс ID в настройках приложения. Альтернатива — привязать звук VK или локальный файл.")
+                    Text()
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(14)
@@ -1158,7 +1158,7 @@ struct PlaylistDetailView: View {
                 }
                 Theme.haptic()
             } label: {
-                Text(allSelected ? "Снять" : "Все")
+                Text(allSelected ?  : )
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
@@ -1167,13 +1167,13 @@ struct PlaylistDetailView: View {
                     .overlay(Capsule().stroke(Theme.accentA.opacity(0.35), lineWidth: 1))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(allSelected ? "Снять выделение" : "Выбрать все треки")
+            .accessibilityLabel(allSelected ?  : )
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(selection.count)")
+                Text(selection.count)
                     .font(.subheadline.weight(.bold).monospacedDigit())
                     .foregroundStyle(.primary)
-                Text("выбрано")
+                Text()
                     .font(.system(size: 9, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -1183,25 +1183,25 @@ struct PlaylistDetailView: View {
 
             if selection.count == 1, let id = selection.first,
                let track = playlist.tracks.first(where: { $0.id == id }) {
-                editActionButton("pencil", label: "Изменить выбранный трек") { editTrack = track }
+                editActionButton(, label: ) { editTrack = track }
                 if track.source == .yandex || !track.isPlayable {
-                    editActionButton("link", label: "Привязать звук к выбранному треку") { linkTrack = track }
+                    editActionButton(, label: ) { linkTrack = track }
                 }
             }
             if offlineCount > 0 {
-                editActionButton("arrow.down.circle", label: "Удалить офлайн-копии выбранных треков", tint: .orange) {
+                editActionButton(, label: , tint: .orange) {
                     let removed = selectedTracks.reduce(0) { count, track in
                         count + (library.removeDownload(trackID: track.id, in: playlistID) ? 1 : 0)
                     }
-                    notice = Notice(title: removed == offlineCount ? "Готово" : "Не всё удалено",
-                                    text: "Удалено офлайн-файлов: \(removed) из \(offlineCount).")
+                    notice = Notice(title: removed == offlineCount ?  : ,
+                                    text: removedofflineCount)
                 }
             }
-            editActionButton("folder", label: "Переместить выбранные треки") { pickerMode = .move }
+            editActionButton(, label: ) { pickerMode = .move }
                 .disabled(selection.isEmpty)
-            editActionButton("doc.on.doc", label: "Копировать выбранные треки") { pickerMode = .copy }
+            editActionButton(, label: ) { pickerMode = .copy }
                 .disabled(selection.isEmpty)
-            editActionButton("trash", label: "Удалить выбранные треки", tint: .red) { confirmDelete = true }
+            editActionButton(, label: , tint: .red) { confirmDelete = true }
                 .disabled(selection.isEmpty)
         }
         .padding(.horizontal, 11)
@@ -1227,7 +1227,7 @@ struct PlaylistDetailView: View {
         .accessibilityLabel(label)
     }
 
-    // MARK: действия
+    
 
     private func openImporter(_ kind: ImporterKind) {
         importerKind = kind
@@ -1236,13 +1236,13 @@ struct PlaylistDetailView: View {
 
     private func sortTracks(by sort: TrackSort, label: String) {
         library.sortTracks(in: playlistID, by: sort)
-        notice = Notice(title: "Готово", text: "Треки отсортированы \(label).")
+        notice = Notice(title: , text: label)
     }
 
     private func autoMatch() {
         let n = library.autoMatchFromLibrary(id: playlistID)
-        notice = Notice(title: "Подбор из библиотеки",
-                        text: n > 0 ? "Найден звук для треков: \(n)" : "Совпадений в других плейлистах не найдено.")
+        notice = Notice(title: ,
+                        text: n > 0 ? n : )
     }
 
     private func sync(matchOrder: Bool = false) {
@@ -1251,13 +1251,13 @@ struct PlaylistDetailView: View {
             do {
                 let r = try await library.syncPlaylist(id: playlistID, matchSourceOrder: matchOrder)
                 var parts: [String] = []
-                if r.added > 0 { parts.append("Добавлено: \(r.added)") }
-                if r.removed > 0 { parts.append("Удалено: \(r.removed)") }
-                if matchOrder { parts.append("Порядок приведён к исходному") }
-                notice = Notice(title: "Обновление",
-                                text: parts.isEmpty ? "Изменений нет, плейлист актуален" : parts.joined(separator: "\n"))
+                if r.added > 0 { parts.append(r.added) }
+                if r.removed > 0 { parts.append(r.removed) }
+                if matchOrder { parts.append() }
+                notice = Notice(title: ,
+                                text: parts.isEmpty ?  : parts.joined(separator: ))
             } catch {
-                notice = Notice(title: "Ошибка", text: error.localizedDescription)
+                notice = Notice(title: , text: error.localizedDescription)
             }
             isBusy = false
         }
@@ -1269,46 +1269,46 @@ struct PlaylistDetailView: View {
         Task {
             do {
                 let added = try await library.addTrackByLink(link, to: playlistID)
-                notice = Notice(title: "Готово", text: added ? "Трек добавлен" : "Этот трек уже есть в плейлисте")
+                notice = Notice(title: , text: added ?  : )
             } catch {
-                notice = Notice(title: "Ошибка", text: error.localizedDescription)
+                notice = Notice(title: , text: error.localizedDescription)
             }
             isBusy = false
         }
     }
 }
 
-// MARK: - Правка трека и привязка звука
+
 
 struct TrackEditSheet: View {
     let playlistID: UUID
     let track: Track
     @EnvironmentObject var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var artist = ""
+    @State private var title = 
+    @State private var artist = 
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Трек") {
-                    TextField("Название", text: $title)
-                    TextField("Исполнитель", text: $artist)
+                Section() {
+                    TextField(, text: $title)
+                    TextField(, text: $artist)
                 }
                 Section {
-                    Text("Правки хранятся на устройстве и не меняются при обновлении плейлиста.")
+                    Text()
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .textFieldStyle(GlassTextFieldStyle())
             .scrollContentBackground(.hidden)
             .background { AppBackground() }
-            .navigationTitle("Изменить трек")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button() { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Сохранить") {
+                    Button() {
                         library.updateTrack(track.id, in: playlistID, title: title, artist: artist)
                         dismiss()
                     }
@@ -1327,7 +1327,7 @@ struct TrackLinkSheet: View {
     let track: Track
     @EnvironmentObject var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
-    @State private var link = ""
+    @State private var link = 
     @State private var isBusy = false
     @State private var message: String?
     @State private var showFile = false
@@ -1341,29 +1341,29 @@ struct TrackLinkSheet: View {
                         Text(track.title).font(.headline).multilineTextAlignment(.center)
                         Text(track.artist).foregroundStyle(.secondary)
                     }
-                    Text("У этого трека нет звука. Привяжи ссылку на тот же трек в VK или выбери аудиофайл с устройства. Название и исполнитель останутся как есть.")
+                    Text()
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
-                    TextField("Ссылка на трек VK", text: $link)
+                    TextField(, text: $link)
                         .textFieldStyle(GlassTextFieldStyle())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button {
                         attachVK()
                     } label: {
-                        Label("Привязать трек VK", systemImage: "link")
+                        Label(, systemImage: )
                     }
                     .buttonStyle(GradientButtonStyle())
                     .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
 
                     Button { showFile = true } label: {
-                        Label("Выбрать аудиофайл", systemImage: "doc.badge.plus")
+                        Label(, systemImage: )
                     }
                     .buttonStyle(SoftButtonStyle())
 
                     if let s = track.ymURL, let url = URL(string: s) {
                         Button { UIApplication.shared.open(url) } label: {
-                            Label("Открыть в Яндекс Музыке", systemImage: "arrow.up.forward.app")
+                            Label(, systemImage: )
                         }
                         .buttonStyle(SoftButtonStyle())
                     }
@@ -1373,10 +1373,10 @@ struct TrackLinkSheet: View {
                 .padding(24)
             }
             .background { AppBackground() }
-            .navigationTitle("Привязать звук")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button() { dismiss() } }
             }
             .fileImporter(isPresented: $showFile, allowedContentTypes: [.audio],
                           allowsMultipleSelection: false) { result in
@@ -1385,7 +1385,7 @@ struct TrackLinkSheet: View {
                 Task {
                     let ok = await library.linkFile(trackID: track.id, in: playlistID, url: url)
                     isBusy = false
-                    if ok { dismiss() } else { message = "Не удалось добавить файл." }
+                    if ok { dismiss() } else { message =  }
                 }
             }
         }
@@ -1410,12 +1410,12 @@ struct TrackLinkSheet: View {
 
 
 
-// MARK: - Дружелюбный импорт по ссылке
+
 
 struct ImportLinkSheet: View {
     let onImport: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var link = ""
+    @State private var link = 
     @State private var isYandexConnected = YandexCredentials.token != nil
     @State private var showYandexSettings = false
     @FocusState private var isLinkFieldFocused: Bool
@@ -1439,61 +1439,61 @@ struct ImportLinkSheet: View {
                 ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Image(systemName: "link.circle.fill")
+                        Image(systemName: )
                             .font(.system(size: 34))
                             .foregroundStyle(Theme.accentGradient)
-                        Text("Добавить музыку").font(.title2.bold())
-                        Text("Вставь ссылку на плейлист или отдельный трек из VK, Яндекс Музыки или Apple Music — мы добавим его в медиатеку.")
+                        Text().font(.title2.bold())
+                        Text()
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 10) {
-                            Image(systemName: "apple.logo")
+                            Image(systemName: )
                                 .font(.title3)
                                 .foregroundStyle(.white)
                                 .frame(width: 40, height: 40)
                                 .background(Color(red: 0.38, green: 0.34, blue: 0.42), in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Apple Music").font(.headline)
-                                Text("Вход через системное разрешение iOS")
+                                Text().font(.headline)
+                                Text()
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Image(systemName: "checkmark.circle")
+                            Image(systemName: )
                                 .foregroundStyle(.secondary)
                         }
-                        Text("Можно импортировать публичные ссылки на треки и плейлисты, а также выбрать плейлисты из личной медиатеки через кнопку «+».")
+                        Text()
                             .font(.footnote).foregroundStyle(.secondary)
                     }
 
                     VStack(alignment: .leading, spacing: 12) {
                         HStack(spacing: 10) {
-                            Image(systemName: "music.note")
+                            Image(systemName: )
                                 .font(.title3)
                                 .foregroundStyle(Theme.accentA)
                                 .frame(width: 40, height: 40)
                                 .background(Theme.accentA.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Яндекс Музыка").font(.headline)
-                                Text(isYandexConnected ? "Аккаунт подключён" : "Сначала подключи аккаунт")
+                                Text().font(.headline)
+                                Text(isYandexConnected ?  : )
                                     .font(.caption).foregroundStyle(isYandexConnected ? .green : .secondary)
                             }
                             Spacer()
-                            Image(systemName: isYandexConnected ? "checkmark.circle.fill" : "lock.circle")
+                            Image(systemName: isYandexConnected ?  : )
                                 .foregroundStyle(isYandexConnected ? .green : .secondary)
                         }
                         if !isYandexConnected {
-                            Text("Чтобы добавлять треки и плейлисты из Яндекс Музыки, сначала войди в аккаунт.")
+                            Text()
                                 .font(.footnote).foregroundStyle(.secondary)
                             Button {
                                 showYandexSettings = true
                             } label: {
-                                Label("Войти в Яндекс", systemImage: "person.crop.circle.badge.checkmark")
+                                Label(, systemImage: )
                             }
                             .buttonStyle(GradientButtonStyle())
                         } else {
-                            Text("Готово к импорту: вставь ссылку на трек или плейлист Яндекса ниже.")
+                            Text()
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
@@ -1504,27 +1504,27 @@ struct ImportLinkSheet: View {
 
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(spacing: 10) {
-                            Image(systemName: "person.2.fill")
+                            Image(systemName: )
                                 .font(.title3)
                                 .foregroundStyle(.white)
                                 .frame(width: 40, height: 40)
                                 .background(Color.blue.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("ВКонтакте").font(.headline)
-                                Text("Для плейлистов используй ссылку с ключом доступа")
+                                Text().font(.headline)
+                                Text()
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                            Image(systemName: ).foregroundStyle(.green)
                         }
-                        Text("Как скопировать правильную ссылку:")
+                        Text()
                             .font(.subheadline.weight(.semibold))
-                        Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Скопировать».")
+                        Text()
                             .font(.footnote).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Text("Нужный формат:")
+                        Text()
                             .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        Text("https://vk.ru/music/playlist/241688629_5_b8781ccec850436700")
+                        Text()
                             .font(.caption.monospaced())
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1533,22 +1533,22 @@ struct ImportLinkSheet: View {
                     .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Ссылка").font(.subheadline.weight(.semibold))
-                        TextField("Вставь ссылку на плейлист или трек", text: $link)
+                        Text().font(.subheadline.weight(.semibold))
+                        TextField(, text: $link)
                             .textFieldStyle(GlassTextFieldStyle())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
                             .focused($isLinkFieldFocused)
-                            .id("import-link-input")
+                            .id()
                         if isUnsupportedVKPlaylistLink {
-                            Label("Эта ссылка может не сработать без ключа доступа VK.", systemImage: "exclamationmark.triangle.fill")
+                            Label(, systemImage: )
                                 .font(.caption.weight(.medium)).foregroundStyle(.orange)
-                            Text("VK скопировал ссылку вида audio_playlist241688629_71 без ключа доступа. Импорт всё равно будет запущен, но VK может не отдать содержимое. Для лучшего результата скопируй ссылку через «Поделиться» → «Поделиться через…» → «Скопировать» — формат music/playlist/OWNER_ID_PLAYLIST_ID_ACCESS_KEY.")
+                            Text()
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if isYandexLink && !isYandexConnected {
-                            Label("Для этой ссылки нужен вход в Яндекс", systemImage: "info.circle")
+                            Label(, systemImage: )
                                 .font(.caption).foregroundStyle(.orange)
                         }
                     }
@@ -1558,7 +1558,7 @@ struct ImportLinkSheet: View {
                         dismiss()
                         onImport(value)
                     } label: {
-                        Label("Импортировать", systemImage: "arrow.down.circle.fill")
+                        Label(, systemImage: )
                     }
                     .buttonStyle(GradientButtonStyle())
                     .disabled(!canImport)
@@ -1571,17 +1571,17 @@ struct ImportLinkSheet: View {
                     guard focused else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                         withAnimation(.easeOut(duration: 0.22)) {
-                            scrollProxy.scrollTo("import-link-input", anchor: .bottom)
+                            scrollProxy.scrollTo(, anchor: .bottom)
                         }
                     }
                 }
             }
             .background { AppBackground() }
-            .navigationTitle("Импорт")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") { dismiss() }
+                    Button() { dismiss() }
                 }
             }
         }
@@ -1594,7 +1594,7 @@ struct ImportLinkSheet: View {
     }
 }
 
-// MARK: - Выбор плейлистов из аккаунта Яндекс
+
 
 struct YandexAccountPlaylistsSheet: View {
     @EnvironmentObject private var library: LibraryStore
@@ -1618,33 +1618,33 @@ struct YandexAccountPlaylistsSheet: View {
                 if isLoading {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text("Загружаем плейлисты аккаунта…")
+                        Text()
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let errorMessage {
                     ContentUnavailableView {
-                        Label("Не удалось загрузить", systemImage: "exclamationmark.triangle")
+                        Label(, systemImage: )
                     } description: {
                         Text(errorMessage)
                     } actions: {
-                        Button("Повторить") { loadPlaylists() }
+                        Button() { loadPlaylists() }
                             .buttonStyle(GradientButtonStyle())
                     }
                 } else if playlists.isEmpty {
-                    ContentUnavailableView("Плейлистов нет", systemImage: "music.note.list",
-                                           description: Text("В привязанном аккаунте не найдено доступных плейлистов."))
+                    ContentUnavailableView(, systemImage: ,
+                                           description: Text())
                 } else {
                     VStack(spacing: 0) {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Твоя медиатека Яндекс").font(.headline)
-                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                Text().font(.headline)
+                                Text(playlists.countselected.count)
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             if !playlists.isEmpty {
-                                Button(allSelected ? "Снять всё" : "Выбрать все") {
+                                Button(allSelected ?  : ) {
                                     selected = allSelected ? [] : Set(playlists.map(\.id))
                                 }
                                 .font(.subheadline.weight(.semibold))
@@ -1655,7 +1655,7 @@ struct YandexAccountPlaylistsSheet: View {
                         .padding(.vertical, 14)
 
                         Button { importAllSongs() } label: {
-                            Label("Импортировать все песни медиатеки", systemImage: "music.note.list")
+                            Label(, systemImage: )
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(SoftButtonStyle())
@@ -1665,9 +1665,9 @@ struct YandexAccountPlaylistsSheet: View {
 
                         if playlists.isEmpty {
                             ContentUnavailableView(
-                                "Плейлистов нет",
-                                systemImage: "music.note.list",
-                                description: Text("Можно импортировать все песни медиатеки кнопкой выше.")
+                                ,
+                                systemImage: ,
+                                description: Text()
                             )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
@@ -1687,7 +1687,7 @@ struct YandexAccountPlaylistsSheet: View {
                                             } else {
                                                 RoundedRectangle(cornerRadius: 10)
                                                     .fill(Theme.accentA.opacity(0.16))
-                                                    .overlay(Image(systemName: "music.note").foregroundStyle(Theme.accentA))
+                                                    .overlay(Image(systemName: ).foregroundStyle(Theme.accentA))
                                             }
                                         }
                                         .frame(width: 52, height: 52)
@@ -1697,11 +1697,11 @@ struct YandexAccountPlaylistsSheet: View {
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(2)
-                                            Text("\(playlist.trackCount) треков")
+                                            Text(playlist.trackCount)
                                                 .font(.caption).foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 4)
-                                        Image(systemName: selected.contains(playlist.id) ? "checkmark.circle.fill" : "circle")
+                                        Image(systemName: selected.contains(playlist.id) ?  : )
                                             .font(.title2)
                                             .foregroundStyle(selected.contains(playlist.id) ? Theme.accentA : .secondary)
                                     }
@@ -1730,7 +1730,7 @@ struct YandexAccountPlaylistsSheet: View {
                                     ProgressView().tint(.white)
                                         .frame(maxWidth: .infinity)
                                 } else {
-                                    Label("Перенести выбранные · \(selected.count)", systemImage: "arrow.down.to.line")
+                                    Label(selected.count, systemImage: )
                                         .frame(maxWidth: .infinity)
                                 }
                             }
@@ -1743,29 +1743,29 @@ struct YandexAccountPlaylistsSheet: View {
                 }
             }
             .background { AppBackground() }
-            .navigationTitle("Плейлисты Яндекса")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Закрыть") { dismiss() }
+                    Button() { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         loadPlaylists()
                     } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Image(systemName: )
                     }
                     .disabled(isLoading || isImporting)
-                    .accessibilityLabel("Обновить список")
+                    .accessibilityLabel()
                 }
             }
             .overlay {
                 if isImporting {
                     VStack(spacing: 8) {
                         ProgressView(value: Double(completed + failed), total: Double(max(selected.count, 1)))
-                        Text("Переносим плейлисты…")
+                        Text()
                             .font(.subheadline.weight(.medium))
-                        Text("Готово: \(completed + failed) из \(selected.count)")
+                        Text(completed + failedselected.count)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .padding(20)
@@ -1805,7 +1805,7 @@ struct YandexAccountPlaylistsSheet: View {
                 let id = try await library.importAppleMusicLibrarySongs()
                 completed = library.playlist(id: id)?.tracks.count ?? 0
                 failed = 0
-                resultMessage = "Импортировано песен из медиатеки: \(completed)."
+                resultMessage = completed
             } catch {
                 failed = 1
                 resultMessage = error.localizedDescription
@@ -1832,14 +1832,14 @@ struct YandexAccountPlaylistsSheet: View {
             }
             isImporting = false
             resultMessage = failed == 0
-                ? "Готово! Перенесено плейлистов: \(completed)."
-                : "Перенесено: \(completed). Не удалось: \(failed). Неудачные плейлисты можно повторить отдельно."
+                ? completed
+                : completedfailed
             if failed == 0 { selected.removeAll() }
         }
     }
 }
 
-// MARK: - Плейлисты личной медиатеки Apple Music
+
 
 struct AppleMusicAccountPlaylistsSheet: View {
     @EnvironmentObject private var library: LibraryStore
@@ -1863,29 +1863,29 @@ struct AppleMusicAccountPlaylistsSheet: View {
                 if isLoading {
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text("Загружаем медиатеку Apple Music…")
+                        Text()
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let errorMessage {
                     ContentUnavailableView {
-                        Label("Не удалось загрузить", systemImage: "exclamationmark.triangle")
+                        Label(, systemImage: )
                     } description: {
                         Text(errorMessage)
                     } actions: {
-                        Button("Повторить") { loadPlaylists() }
+                        Button() { loadPlaylists() }
                             .buttonStyle(GradientButtonStyle())
                     }
                 } else {
                     VStack(spacing: 0) {
                         HStack {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Твоя медиатека Apple Music").font(.headline)
-                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                Text().font(.headline)
+                                Text(playlists.countselected.count)
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(allSelected ? "Снять всё" : "Выбрать все") {
+                            Button(allSelected ?  : ) {
                                 selected = allSelected ? [] : Set(playlists.map(\.id))
                             }
                             .font(.subheadline.weight(.semibold))
@@ -1904,7 +1904,7 @@ struct AppleMusicAccountPlaylistsSheet: View {
                                     }
                                 } label: {
                                     HStack(spacing: 12) {
-                                        Image(systemName: "music.note.list")
+                                        Image(systemName: )
                                             .font(.title3)
                                             .foregroundStyle(Theme.accentA)
                                             .frame(width: 52, height: 52)
@@ -1914,11 +1914,11 @@ struct AppleMusicAccountPlaylistsSheet: View {
                                                 .font(.subheadline.weight(.semibold))
                                                 .foregroundStyle(.primary)
                                                 .lineLimit(2)
-                                            Text("Плейлист Apple Music")
+                                            Text()
                                                 .font(.caption).foregroundStyle(.secondary)
                                         }
                                         Spacer(minLength: 4)
-                                        Image(systemName: selected.contains(playlist.id) ? "checkmark.circle.fill" : "circle")
+                                        Image(systemName: selected.contains(playlist.id) ?  : )
                                             .font(.title2)
                                             .foregroundStyle(selected.contains(playlist.id) ? Theme.accentA : .secondary)
                                     }
@@ -1943,7 +1943,7 @@ struct AppleMusicAccountPlaylistsSheet: View {
                                 if isImporting {
                                     ProgressView().tint(.white).frame(maxWidth: .infinity)
                                 } else {
-                                    Label("Импортировать · \(selected.count)", systemImage: "arrow.down.to.line")
+                                    Label(selected.count, systemImage: )
                                         .frame(maxWidth: .infinity)
                                 }
                             }
@@ -1956,18 +1956,18 @@ struct AppleMusicAccountPlaylistsSheet: View {
                 }
             }
             .background { AppBackground() }
-            .navigationTitle("Плейлисты Apple Music")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Закрыть") { dismiss() }
+                    Button() { dismiss() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { loadPlaylists() } label: {
-                        Image(systemName: "arrow.clockwise")
+                        Image(systemName: )
                     }
                     .disabled(isLoading || isImporting)
-                    .accessibilityLabel("Обновить список")
+                    .accessibilityLabel()
                 }
             }
             .task { if isLoading { loadPlaylists() } }
@@ -2008,24 +2008,24 @@ struct AppleMusicAccountPlaylistsSheet: View {
             }
             isImporting = false
             resultMessage = failed == 0
-                ? "Готово! Импортировано плейлистов: \(completed)."
-                : "Импортировано: \(completed). Не удалось: \(failed). Повтори импорт неудачных плейлистов отдельно."
+                ? completed
+                : completedfailed
             if failed == 0 { selected.removeAll() }
         }
     }
 }
 
-// MARK: - Доступ к Яндекс Музыке
+
 
 struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var player: PlayerManager
-    @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
-    @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
-    @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
-    @AppStorage("app.spectrum.mini.enabled") private var miniSpectrumEnabled = false
-    @AppStorage("app.spectrum.playlist.enabled") private var playlistSpectrumEnabled = false
-    @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
+    @AppStorage() private var hapticsEnabled = true
+    @AppStorage() private var keepScreenAwake = false
+    @AppStorage() private var coverAnimationEnabled = true
+    @AppStorage() private var miniSpectrumEnabled = false
+    @AppStorage() private var playlistSpectrumEnabled = false
+    @AppStorage() private var fullSpectrumEnabled = true
     @State private var showSleepTimer = false
     @State private var isSigningIn = false
     @State private var status: String?
@@ -2041,7 +2041,7 @@ struct AppSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Вход в Яндекс Музыку") {
+                Section() {
                     Button {
                         isSigningIn = true
                         status = nil
@@ -2052,11 +2052,11 @@ struct AppSettingsView: View {
                                 try await login.signIn { code, url in
                                     userCode = code
                                     verificationURL = url
-                                    status = "Открой страницу Яндекса и подтверди вход кодом ниже."
+                                    status = 
                                 }
-                                status = "Вход выполнен. Авторизация сохранена в Keychain этого устройства."
+                                status = 
                             } catch is CancellationError {
-                                status = "Вход отменён."
+                                status = 
                             } catch {
                                 status = error.localizedDescription
                             }
@@ -2065,35 +2065,35 @@ struct AppSettingsView: View {
                     } label: {
                         HStack {
                             if isSigningIn { ProgressView() }
-                            Label(isSigningIn ? "Ожидаем подтверждение…" : "Войти через Яндекс",
-                                  systemImage: "person.crop.circle.badge.checkmark")
+                            Label(isSigningIn ?  : ,
+                                  systemImage: )
                         }
                     }
                     .disabled(isSigningIn)
 
                     if let userCode {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Код подтверждения").font(.caption).foregroundStyle(.secondary)
+                            Text().font(.caption).foregroundStyle(.secondary)
                             Text(userCode)
                                 .font(.system(size: 28, weight: .bold, design: .rounded).monospaced())
                                 .textSelection(.enabled)
                             if let verificationURL {
                                 Link(destination: verificationURL) {
-                                    Label("Открыть страницу Яндекса", systemImage: "safari")
+                                    Label(, systemImage: )
                                 }
                             }
-                            Text("Введи этот код на странице Яндекса. Приложение автоматически завершит вход после подтверждения.")
+                            Text()
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         .padding(.vertical, 6)
                     }
 
                     if YandexCredentials.token != nil {
-                        Label("Яндекс подключён", systemImage: "checkmark.circle.fill")
+                        Label(, systemImage: )
                             .foregroundStyle(.green)
-                        Button("Выйти из Яндекса", role: .destructive) {
+                        Button(, role: .destructive) {
                             YandexCredentials.clear()
-                            status = "Выход выполнен. Для повторного входа нажми кнопку выше."
+                            status = 
                             userCode = nil
                             verificationURL = nil
                         }
@@ -2102,11 +2102,11 @@ struct AppSettingsView: View {
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                Section("Вход в Spotify") {
-                    TextField("Spotify Client ID", text: $spotifyClientID)
+                Section() {
+                    TextField(, text: $spotifyClientID)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Text("Client ID создаётся в Spotify Developer Dashboard. Redirect URI: \(SpotifyOAuthLogin.redirectURI)")
+                    Text(SpotifyOAuthLogin.redirectURI)
                         .font(.footnote).foregroundStyle(.secondary)
                         .textSelection(.enabled)
                     Button {
@@ -2117,43 +2117,43 @@ struct AppSettingsView: View {
                             do {
                                 try await spotifyLogin.signIn()
                                 spotifyConnected = true
-                                spotifyStatus = "Spotify подключён. Токены сохранены в Keychain."
+                                spotifyStatus = 
                             } catch { spotifyStatus = error.localizedDescription }
                             isSpotifySigningIn = false
                         }
                     } label: {
                         HStack {
                             if isSpotifySigningIn { ProgressView() }
-                            Label(isSpotifySigningIn ? "Выполняется вход…" : (spotifyConnected ? "Переподключить Spotify" : "Войти через Spotify"),
-                                  systemImage: "music.note")
+                            Label(isSpotifySigningIn ?  : (spotifyConnected ?  : ),
+                                  systemImage: )
                         }
                     }
                     .disabled(isSpotifySigningIn || spotifyClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if spotifyConnected {
-                        Label("Spotify подключён", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                        Button("Отключить Spotify", role: .destructive) {
+                        Label(, systemImage: ).foregroundStyle(.green)
+                        Button(, role: .destructive) {
                             SpotifyCredentials.clear()
                             spotifyConnected = false
-                            spotifyStatus = "Аккаунт Spotify отключён."
+                            spotifyStatus = 
                         }
                     }
                     if let spotifyStatus { Text(spotifyStatus).font(.footnote).foregroundStyle(.secondary) }
                 }
-                Section("Воспроизведение") {
-                    Picker("Скорость", selection: $player.playbackRate) {
+                Section() {
+                    Picker(, selection: $player.playbackRate) {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
-                            Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
+                            Text(rate == 1 ?  : String(format: , rate)).tag(rate)
                         }
                     }
                     Button {
                         showSleepTimer = true
                     } label: {
-                        Label("Таймер сна", systemImage: "moon.zzz")
+                        Label(, systemImage: )
                     }
                 }
-                Section("Внешний вид и управление") {
+                Section() {
                     Toggle(isOn: $hapticsEnabled) {
-                        Label("Тактильный отклик", systemImage: "hand.tap")
+                        Label(, systemImage: )
                     }
                     .onChange(of: hapticsEnabled) { _, enabled in
                         if enabled { Theme.haptic(.medium) }
@@ -2161,38 +2161,38 @@ struct AppSettingsView: View {
                     Button {
                         Theme.haptic(.heavy)
                     } label: {
-                        Label("Проверить тактильный отклик", systemImage: "waveform.path")
+                        Label(, systemImage: )
                     }
                     .disabled(!hapticsEnabled)
-                    Text("Проверка должна дать короткую вибрацию. Если её нет, проверь Настройки iOS → Звуки, тактильные сигналы → Системные тактильные сигналы.")
+                    Text()
                         .font(.footnote).foregroundStyle(.secondary)
                     Toggle(isOn: $coverAnimationEnabled) {
-                        Label("Анимация обложки", systemImage: "waveform")
+                        Label(, systemImage: )
                     }
                     
                     Toggle(isOn: $keepScreenAwake) {
-                        Label("Не выключать экран при воспроизведении", systemImage: "sun.max")
+                        Label(, systemImage: )
                     }
-                    Text("Экран останется включённым, пока играет музыка. Настройка не влияет на блокировку вручную.")
+                    Text()
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
                     Toggle(isOn: $miniSpectrumEnabled) {
-                        Label("Спектр в мини-плеере", systemImage: "waveform")
+                        Label(, systemImage: )
                     }
                     Toggle(isOn: $playlistSpectrumEnabled) {
-                        Label("Спектр в списке треков", systemImage: "music.note.list")
+                        Label(, systemImage: )
                     }
                     Toggle(isOn: $fullSpectrumEnabled) {
-                        Label("Спектр в полном плеере", systemImage: "slider.horizontal.3")
+                        Label(, systemImage: )
                     }
-                    Text("Выбирай, где показывать анимированный спектр. Чтобы отключить его везде, выключи все три пункта. По умолчанию он включён только в полном плеере.")
+                    Text()
                         .font(.footnote).foregroundStyle(.secondary)
                 } header: {
-                    Text("Спектр-анализатор")
+                    Text()
                 }
                 Section {
-                    Button("Сбросить настройки приложения", role: .destructive) {
+                    Button(, role: .destructive) {
                         hapticsEnabled = true
                         keepScreenAwake = false
                         coverAnimationEnabled = true
@@ -2202,17 +2202,17 @@ struct AppSettingsView: View {
                         player.playbackRate = 1
                     }
                 }
-                Section("О Яндекс Музыке") {
-                    Text("Полное воспроизведение и офлайн-загрузка зависят от возможностей аккаунта и доступности треков в Яндекс Музыке.")
+                Section() {
+                    Text()
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .textFieldStyle(GlassTextFieldStyle())
-            .navigationTitle("Настройки")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") { dismiss() }
+                    Button() { dismiss() }
                 }
             }
         }
@@ -2221,7 +2221,7 @@ struct AppSettingsView: View {
     }
 }
 
-// MARK: - Загрузки
+
 
 struct DownloadPanel: View {
     let playlist: Playlist
@@ -2246,7 +2246,7 @@ struct DownloadPanel: View {
                                 colors: [Theme.accentA.opacity(0.30), Theme.accentB.opacity(0.16)],
                                 startPoint: .topLeading, endPoint: .bottomTrailing
                             ))
-                        Image(systemName: "arrow.down.to.line.compact")
+                        Image(systemName: )
                             .font(.system(size: 19, weight: .bold))
                             .foregroundStyle(Theme.accentGradient)
                     }
@@ -2254,20 +2254,20 @@ struct DownloadPanel: View {
                     .overlay(RoundedRectangle(cornerRadius: 15).stroke(Theme.accentA.opacity(0.28), lineWidth: 1))
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Офлайн-доступ")
+                        Text()
                             .font(.system(.subheadline, design: .rounded, weight: .bold))
-                        Text("\(done) из \(total) треков скачано")
+                        Text(donetotal)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 8)
                     if done == total {
-                        Image(systemName: "checkmark.seal.fill")
+                        Image(systemName: )
                             .font(.system(size: 21, weight: .semibold))
                             .symbolRenderingMode(.palette)
                             .foregroundStyle(.green, .green.opacity(0.18))
                     } else {
-                        Text("\(Int(Double(done) / Double(max(total, 1)) * 100))%")
+                        Text(Int(Double(done) / Double(max(total, 1)) * 100))
                             .font(.caption.weight(.bold).monospacedDigit())
                             .foregroundStyle(Theme.accentA)
                             .padding(.horizontal, 10)
@@ -2294,17 +2294,17 @@ struct DownloadPanel: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .center, spacing: 8) {
                             VStack(alignment: .leading, spacing: 3) {
-                                Text("Скачивание \(job.done + job.failed) из \(job.total)")
+                                Text(job.done + job.failedjob.total)
                                     .font(.caption.weight(.bold).monospacedDigit())
                                     .foregroundStyle(.primary)
-                                Text(job.current.isEmpty ? "Подготовка файлов…" : job.current)
+                                Text(job.current.isEmpty ?  : job.current)
                                     .font(.caption2)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
                             Spacer(minLength: 4)
                             Button { downloads.cancel(playlist.id) } label: {
-                                Image(systemName: "xmark")
+                                Image(systemName: )
                                     .font(.system(size: 11, weight: .bold))
                                     .foregroundStyle(.primary.opacity(0.78))
                                     .frame(width: 32, height: 32)
@@ -2312,10 +2312,10 @@ struct DownloadPanel: View {
                                     .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Остановить скачивание")
+                            .accessibilityLabel()
                         }
                         if job.failed > 0 {
-                            Label("Не удалось скачать: \(job.failed)", systemImage: "exclamationmark.triangle.fill")
+                            Label(job.failed, systemImage: )
                                 .font(.caption2.weight(.medium))
                                 .foregroundStyle(.orange)
                         }
@@ -2329,9 +2329,9 @@ struct DownloadPanel: View {
                             downloads.start(playlistID: playlist.id, library: library)
                         } label: {
                             HStack(spacing: 7) {
-                                Image(systemName: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                                Image(systemName: done == total ?  : )
                                     .foregroundStyle(Color.white)
-                                Text(done == total ? "Всё скачано" : (done == 0 ? "Скачать все" : "Докачать"))
+                                Text(done == total ?  : (done == 0 ?  : ))
                                     .foregroundStyle(Color.white)
                             }
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
@@ -2351,7 +2351,7 @@ struct DownloadPanel: View {
                             Button(role: .destructive) {
                                 confirmRemove = true
                             } label: {
-                                Image(systemName: "trash")
+                                Image(systemName: )
                                     .font(.system(size: 15, weight: .semibold))
                                     .frame(width: 40, height: 40)
                                     .foregroundStyle(.red.opacity(0.9))
@@ -2359,7 +2359,7 @@ struct DownloadPanel: View {
                                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.red.opacity(0.22), lineWidth: 1))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel("Удалить скачанные файлы")
+                            .accessibilityLabel()
                         }
                     }
                     if let result = downloads.results[playlist.id] {
@@ -2394,14 +2394,14 @@ struct DownloadPanel: View {
                 .shadow(color: Theme.accentA.opacity(0.10), radius: 18, y: 8)
             }
             .padding(.horizontal, 18)
-            .confirmationDialog("Удалить скачанные файлы?", isPresented: $confirmRemove, titleVisibility: .visible) {
-                Button("Удалить \(done) файлов", role: .destructive) {
+            .confirmationDialog(, isPresented: $confirmRemove, titleVisibility: .visible) {
+                Button(done, role: .destructive) {
                     let count = library.removeDownloads(in: playlist.id)
-                    onNotice(Notice(title: "Готово", text: "Удалено офлайн-файлов: \(count). Треки остались в плейлисте."))
+                    onNotice(Notice(title: , text: count))
                 }
-                Button("Отмена", role: .cancel) {}
+                Button(, role: .cancel) {}
             } message: {
-                Text("Будут удалены только локальные аудиокопии. Сами треки останутся в плейлисте и смогут воспроизводиться онлайн.")
+                Text()
             }
         }
     }
@@ -2437,13 +2437,13 @@ private struct AnimatedTrackGradientText: View {
     }
 }
 
-// MARK: - Строка трека
+
 
 struct TrackRow: View {
     let track: Track
     let isCurrent: Bool
     let isPlaying: Bool
-    @AppStorage("app.spectrum.playlist.enabled") private var spectrumEnabled = false
+    @AppStorage() private var spectrumEnabled = false
 
     private var offlineAvailable: Bool {
         track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex)
@@ -2476,17 +2476,17 @@ struct TrackRow: View {
                         .lineLimit(1)
                 }
                 if track.source == .appleMusic {
-                    Label("Apple Music", systemImage: "apple.logo")
+                    Label(, systemImage: )
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.accentB)
                         .lineLimit(1)
                 } else if !track.isPlayable {
-                    Label("Нужен звук", systemImage: "link.badge.plus")
+                    Label(, systemImage: )
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundStyle(Color.orange)
                         .lineLimit(1)
                 } else if track.source == .yandex && !offlineAvailable {
-                    Label("Яндекс", systemImage: "music.note")
+                    Label(, systemImage: )
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundStyle(Theme.accentB)
                         .lineLimit(1)
@@ -2497,17 +2497,17 @@ struct TrackRow: View {
 
             HStack(spacing: 6) {
                 if isCurrent {
-                    Image(systemName: isPlaying ? "waveform" : "play.fill")
+                    Image(systemName: isPlaying ?  : )
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(Theme.accentA)
                         .symbolEffect(.variableColor.iterative, options: .repeating, isActive: isPlaying)
-                        .accessibilityLabel(isPlaying ? "Сейчас играет" : "Воспроизведение приостановлено")
+                        .accessibilityLabel(isPlaying ?  : )
                 }
                 if offlineAvailable {
-                    Image(systemName: "arrow.down.circle.fill")
+                    Image(systemName: )
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.green)
-                        .accessibilityLabel("Трек загружен")
+                        .accessibilityLabel()
                 }
                 Text(formatTime(Double(track.duration)))
                     .font(.caption.monospacedDigit())
@@ -2568,7 +2568,7 @@ struct TrackRow: View {
     }
 }
 
-/// Полноширинный EQ-анализатор: реальные FFT-полосы, а при отсутствии PCM — декоративная анимация.
+
 private struct SpectrumAnalyzerBackground: View {
     let isActive: Bool
 
@@ -2588,7 +2588,7 @@ private struct SpectrumAnalyzerBackground: View {
                 let gap: CGFloat = 2.0
                 let barWidth = max(1, (size.width - CGFloat(count - 1) * gap) / CGFloat(count))
                 let phase = timeline.date.timeIntervalSinceReferenceDate
-                // Read the shared model only on scheduled canvas redraws, not on every FFT publish.
+                
                 let spectrum = SpectrumModel.shared
                 let bars = spectrum.bars
                 let hasRealFrames = !spectrum.history.isEmpty
@@ -2618,12 +2618,12 @@ private struct SpectrumAnalyzerBackground: View {
     }
 }
 
-// MARK: - Плееры
+
 
 struct MiniPlayer: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var clock: PlaybackClock
-    @AppStorage("app.spectrum.mini.enabled") private var spectrumEnabled = false
+    @AppStorage() private var spectrumEnabled = false
     let onTap: () -> Void
 
     var body: some View {
@@ -2633,11 +2633,11 @@ struct MiniPlayer: View {
                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Color.white.opacity(0.14), lineWidth: 0.8))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(player.currentTrack?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(player.currentTrack?.title ?? ).font(.subheadline.weight(.semibold)).lineLimit(1)
                     if let error = player.errorMessage {
                         Text(error).font(.caption2).foregroundStyle(.red).lineLimit(2)
                     } else {
-                        Text(player.currentTrack?.artist ?? "").font(.caption)
+                        Text(player.currentTrack?.artist ?? ).font(.caption)
                             .foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
@@ -2646,10 +2646,10 @@ struct MiniPlayer: View {
                     Theme.haptic(.soft)
                     player.previous()
                 } label: {
-                    Image(systemName: "backward.fill").font(.title3).foregroundStyle(Color.white)
+                    Image(systemName: ).font(.title3).foregroundStyle(Color.white)
                         .frame(width: 34, height: 40)
                 }
-                .accessibilityLabel("Предыдущий трек")
+                .accessibilityLabel()
                 if player.isLoading {
                     ProgressView().frame(width: 40, height: 40)
                 } else {
@@ -2657,7 +2657,7 @@ struct MiniPlayer: View {
                         Theme.haptic()
                         player.togglePlay()
                     } label: {
-                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                        Image(systemName: player.isPlaying ?  : )
                             .font(.headline).foregroundStyle(Color.white)
                             .frame(width: 40, height: 40)
                             .background(Theme.accentGradient, in: Circle())
@@ -2665,10 +2665,10 @@ struct MiniPlayer: View {
                     }
                 }
                 Button { player.next() } label: {
-                    Image(systemName: "forward.fill").font(.title3).foregroundStyle(Color.white)
+                    Image(systemName: ).font(.title3).foregroundStyle(Color.white)
                         .frame(width: 34, height: 40)
                 }
-                .accessibilityLabel("Следующий трек")
+                .accessibilityLabel()
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
@@ -2714,7 +2714,7 @@ struct MiniPlayer: View {
 struct FullPlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var player: PlayerManager
-    @AppStorage("app.spectrum.full.enabled") private var spectrumEnabled = true
+    @AppStorage() private var spectrumEnabled = true
     @EnvironmentObject var clock: PlaybackClock
     @EnvironmentObject var library: LibraryStore
     @State private var scrubbing = false
@@ -2724,7 +2724,7 @@ struct FullPlayerView: View {
     @State private var coverDragOffset: CGFloat = 0
 
     private func rateLabel(_ r: Float) -> String {
-        r == 1 ? "Обычная (1×)" : String(format: "%g×", r)
+        r == 1 ?  : String(format: , r)
     }
 
     private var displayedTime: Double {
@@ -2796,30 +2796,30 @@ struct FullPlayerView: View {
                         Theme.haptic(.soft)
                         player.previousTrack()
                     } label: {
-                        Image(systemName: "chevron.left")
+                        Image(systemName: )
                             .font(.system(size: 25, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.43))
                             .frame(width: 48, height: 72)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Предыдущий трек")
+                    .accessibilityLabel()
                     Spacer(minLength: 0)
                     Button {
                         Theme.haptic(.soft)
                         player.next()
                     } label: {
-                        Image(systemName: "chevron.right")
+                        Image(systemName: )
                             .font(.system(size: 25, weight: .semibold))
                             .foregroundStyle(Color.white.opacity(0.43))
                             .frame(width: 48, height: 72)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Следующий трек")
+                    .accessibilityLabel()
                 }
-                // FullPlayerView has 20 pt horizontal padding. Cancel it here so
-                // the controls span the screen instead of the centered cover width.
+                
+                
                 .padding(.horizontal, -20)
                 .padding(.horizontal, 4)
                 .shadow(color: .black.opacity(0.16), radius: 7)
@@ -2860,7 +2860,7 @@ struct FullPlayerView: View {
                         }
                     }
             )
-            .accessibilityHint("Проведи влево или вправо, чтобы переключить трек")
+            .accessibilityHint()
 
             if spectrumEnabled {
                 SpectrumAnalyzerBackground(isActive: player.isPlaying)
@@ -2870,8 +2870,8 @@ struct FullPlayerView: View {
 
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(player.currentTrack?.title ?? "").font(.title3.bold()).lineLimit(2)
-                    Text(player.currentTrack?.artist ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    Text(player.currentTrack?.title ?? ).font(.title3.bold()).lineLimit(2)
+                    Text(player.currentTrack?.artist ?? ).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let t = player.currentTrack {
@@ -2880,7 +2880,7 @@ struct FullPlayerView: View {
                         Theme.haptic()
                         library.toggleFavorite(t)
                     } label: {
-                        Image(systemName: fav ? "heart.fill" : "heart")
+                        Image(systemName: fav ?  : )
                             .font(.title2)
                             .foregroundStyle(fav ? Theme.accentA : Color.white)
                             .frame(width: 42, height: 42)
@@ -2903,10 +2903,10 @@ struct FullPlayerView: View {
 
                 HStack(spacing: 26) {
                     Button { player.shuffle.toggle() } label: {
-                        Image(systemName: "shuffle")
+                        Image(systemName: )
                             .foregroundStyle(player.shuffle ? Theme.accentA : Color.secondary)
                     }
-                    Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title2) }
+                    Button { player.previous() } label: { Image(systemName: ).font(.title2) }
                     Button {
                         Theme.haptic(.medium)
                         player.togglePlay()
@@ -2917,14 +2917,14 @@ struct FullPlayerView: View {
                             if player.isLoading {
                                 ProgressView().tint(.white)
                             } else {
-                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                Image(systemName: player.isPlaying ?  : )
                                     .font(.system(size: 27)).foregroundStyle(Color.white)
                             }
                         }
                     }
-                    Button { player.next() } label: { Image(systemName: "forward.fill").font(.title2) }
+                    Button { player.next() } label: { Image(systemName: ).font(.title2) }
                     Button { player.cycleRepeat() } label: {
-                        Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                        Image(systemName: player.repeatMode == .one ?  : )
                             .foregroundStyle(player.repeatMode == .off ? Color.secondary : Theme.accentA)
                     }
                 }
@@ -2936,18 +2936,18 @@ struct FullPlayerView: View {
             .glassCard(corner: 22)
 
             HStack(spacing: 10) {
-                Button { showQueue = true } label: { Label("Очередь", systemImage: "list.bullet") }
+                Button { showQueue = true } label: { Label(, systemImage: ) }
                     .buttonStyle(SoftButtonStyle())
-                Button { showSleepTimer = true } label: { Label("Таймер", systemImage: "moon.zzz") }
+                Button { showSleepTimer = true } label: { Label(, systemImage: ) }
                     .buttonStyle(SoftButtonStyle())
                 Menu {
-                    Picker("Скорость", selection: $player.playbackRate) {
+                    Picker(, selection: $player.playbackRate) {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { r in
                             Text(rateLabel(r)).tag(r)
                         }
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
+                    Image(systemName: )
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.white)
                         .frame(width: 44, height: 40)
@@ -2956,12 +2956,12 @@ struct FullPlayerView: View {
             }
 
             if let remaining = clock.sleepRemaining {
-                Text("Таймер сна: \(formatTime(remaining))").font(.caption).foregroundStyle(.secondary)
+                Text(formatTime(remaining)).font(.caption).foregroundStyle(.secondary)
             } else if player.sleepAfterTrack {
-                Text("Остановится после этого трека").font(.caption).foregroundStyle(.secondary)
+                Text().font(.caption).foregroundStyle(.secondary)
             }
             if player.playbackRate != 1 {
-                Text("Скорость \(String(format: "%g×", player.playbackRate))").font(.caption).foregroundStyle(.secondary)
+                Text(String(format: , player.playbackRate)).font(.caption).foregroundStyle(.secondary)
             }
             if let error = player.errorMessage {
                 Text(error).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center)
@@ -3002,7 +3002,7 @@ struct FullPlayerView: View {
     }
 }
 
-// MARK: - Таймер сна
+
 
 struct SleepTimerSheet: View {
     @EnvironmentObject var player: PlayerManager
@@ -3012,29 +3012,29 @@ struct SleepTimerSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Остановить воспроизведение") {
+                Section() {
                     ForEach([15, 30, 45, 60], id: \.self) { minutes in
                         Button {
                             player.setSleepTimer(minutes: minutes)
                             dismiss()
                         } label: {
                             HStack {
-                                Text("\(minutes) минут")
+                                Text(minutes)
                                 Spacer()
                                 if clock.sleepRemaining != nil && abs((clock.sleepRemaining ?? 0) - Double(minutes * 60)) < 2 {
-                                    Image(systemName: "checkmark").foregroundStyle(Theme.accentA)
+                                    Image(systemName: ).foregroundStyle(Theme.accentA)
                                 }
                             }
                         }
                     }
-                    Button("После этого трека") {
+                    Button() {
                         player.sleepAfterCurrentTrack()
                         dismiss()
                     }
                 }
                 if clock.sleepRemaining != nil || player.sleepAfterTrack {
                     Section {
-                        Button("Выключить таймер", role: .destructive) {
+                        Button(, role: .destructive) {
                             player.setSleepTimer(minutes: nil)
                             dismiss()
                         }
@@ -3043,11 +3043,11 @@ struct SleepTimerSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background { AppBackground() }
-            .navigationTitle("Таймер сна")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") { dismiss() }
+                    Button() { dismiss() }
                 }
             }
         }
@@ -3056,7 +3056,7 @@ struct SleepTimerSheet: View {
     }
 }
 
-// MARK: - Очередь
+
 
 struct QueueView: View {
     @EnvironmentObject var player: PlayerManager
@@ -3079,7 +3079,7 @@ struct QueueView: View {
                                 Button(role: .destructive) {
                                     player.removeFromQueue(at: IndexSet(integer: index))
                                 } label: {
-                                    Label("Удалить", systemImage: "trash")
+                                    Label(, systemImage: )
                                 }
                             }
                         }
@@ -3090,21 +3090,21 @@ struct QueueView: View {
             .scrollContentBackground(.hidden)
             .environment(\.editMode, .constant(isEditing ? .active : .inactive))
             .background { AppBackground() }
-            .navigationTitle("Очередь")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button(isEditing ? "Готово" : "Изменить") { isEditing.toggle() }
+                    Button(isEditing ?  : ) { isEditing.toggle() }
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
-                        Button("Очистить очередь", systemImage: "trash", role: .destructive) {
+                        Button(, systemImage: , role: .destructive) {
                             player.clearUpcoming()
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: )
                     }
-                    Button("Готово") { dismiss() }
+                    Button() { dismiss() }
                 }
             }
         }
@@ -3112,14 +3112,14 @@ struct QueueView: View {
     }
 }
 
-// MARK: - Мастер привязки звука: трек за треком
+
 
 struct LinkWizardSheet: View {
     let playlistID: UUID
     @EnvironmentObject var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
     @State private var skipped = Set<UUID>()
-    @State private var manual = ""
+    @State private var manual = 
     @State private var isBusy = false
     @State private var message: String?
 
@@ -3135,14 +3135,14 @@ struct LinkWizardSheet: View {
                         stepView(track)
                     } else {
                         VStack(spacing: 12) {
-                            Image(systemName: "checkmark.seal.fill")
+                            Image(systemName: )
                                 .font(.system(size: 56)).foregroundStyle(Theme.accentGradient)
-                            Text("Готово").font(.title3.bold())
+                            Text().font(.title3.bold())
                             Text(skipped.isEmpty
-                                 ? "У всех треков есть звук. Теперь плейлист можно скачать для офлайн."
-                                 : "Пропущено треков: \(skipped.count). Их можно привязать позже.")
+                                 ? 
+                                 : skipped.count)
                                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                            Button("Закрыть") { dismiss() }.buttonStyle(GradientButtonStyle())
+                            Button() { dismiss() }.buttonStyle(GradientButtonStyle())
                         }
                         .padding(.top, 40)
                     }
@@ -3150,10 +3150,10 @@ struct LinkWizardSheet: View {
                 .padding(24)
             }
             .background { AppBackground() }
-            .navigationTitle("Привязка звука")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button() { dismiss() } }
             }
         }
         .preferredColorScheme(.dark)
@@ -3161,17 +3161,17 @@ struct LinkWizardSheet: View {
 
     private func stepView(_ track: Track) -> some View {
         VStack(spacing: 16) {
-            Text("Осталось: \(queue.count)").font(.footnote).foregroundStyle(.secondary)
+            Text(queue.count).font(.footnote).foregroundStyle(.secondary)
             TrackCover(track: track, size: 140)
                 .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
             VStack(spacing: 4) {
                 Text(track.title).font(.headline).multilineTextAlignment(.center)
                 Text(track.artist).foregroundStyle(.secondary)
             }
-            Text("1. Нажми «Найти в VK» и скопируй ссылку на нужный трек.\n2. Вернись сюда и нажми «Вставить». Следующий трек откроется сам.")
+            Text()
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
 
-            Button { openSearch(track) } label: { Label("Найти в VK", systemImage: "magnifyingglass") }
+            Button { openSearch(track) } label: { Label(, systemImage: ) }
                 .buttonStyle(GradientButtonStyle())
 
             PasteButton(payloadType: String.self) { strings in
@@ -3182,16 +3182,16 @@ struct LinkWizardSheet: View {
             .disabled(isBusy)
 
             HStack(spacing: 8) {
-                TextField("или вставь ссылку сюда", text: $manual)
+                TextField(, text: $manual)
                     .textFieldStyle(GlassTextFieldStyle())
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                Button("Привязать") { attach(manual, to: track) }
+                Button() { attach(manual, to: track) }
                     .buttonStyle(SoftButtonStyle())
                     .disabled(manual.trimmingCharacters(in: .whitespaces).isEmpty || isBusy)
             }
 
-            Button("Пропустить трек") { skipped.insert(track.id); message = nil }
+            Button() { skipped.insert(track.id); message = nil }
                 .font(.subheadline).foregroundStyle(.secondary)
 
             if isBusy { ProgressView() }
@@ -3200,11 +3200,11 @@ struct LinkWizardSheet: View {
     }
 
     private func openSearch(_ track: Track) {
-        let query = "\(track.artist) \(track.title)"
+        let query = track.artisttrack.title
         var allowed = CharacterSet.urlQueryAllowed
-        allowed.remove(charactersIn: "&+=#")
+        allowed.remove(charactersIn: )
         let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed) ?? query
-        if let url = URL(string: "https://vk.ru/audio?q=\(encoded)") { UIApplication.shared.open(url) }
+        if let url = URL(string: encoded) { UIApplication.shared.open(url) }
     }
 
     private func attach(_ link: String, to track: Track) {
@@ -3213,7 +3213,7 @@ struct LinkWizardSheet: View {
         Task {
             do {
                 try await library.linkVKTrack(trackID: track.id, in: playlistID, url: link)
-                manual = ""
+                manual = 
             } catch {
                 message = error.localizedDescription
             }
@@ -3237,28 +3237,28 @@ struct SpotifyAccountPlaylistsSheet: View {
         NavigationStack {
             Group {
                 if isLoading {
-                    ProgressView("Загружаем плейлисты Spotify…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if let errorMessage {
                     ContentUnavailableView {
-                        Label("Не удалось загрузить Spotify", systemImage: "exclamationmark.triangle")
+                        Label(, systemImage: )
                     } description: { Text(errorMessage) } actions: {
-                        Button("Повторить") { load() }.buttonStyle(GradientButtonStyle())
+                        Button() { load() }.buttonStyle(GradientButtonStyle())
                     }
                 } else {
                     VStack(spacing: 0) {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("Медиатека Spotify").font(.headline)
-                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                Text().font(.headline)
+                                Text(playlists.countselected.count)
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(selected.count == playlists.count ? "Снять всё" : "Выбрать все") {
+                            Button(selected.count == playlists.count ?  : ) {
                                 selected = selected.count == playlists.count ? [] : Set(playlists.map(\.id))
                             }
                             .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accentA)
                         }.padding(16)
-                        Toggle("Импортировать сохранённые треки", isOn: $includeSavedTracks)
+                        Toggle(, isOn: $includeSavedTracks)
                             .padding(.horizontal, 18).padding(.bottom, 8)
                         List(playlists) { item in
                             Button {
@@ -3268,15 +3268,15 @@ struct SpotifyAccountPlaylistsSheet: View {
                                 HStack(spacing: 12) {
                                     AsyncImage(url: item.coverURL.flatMap(URL.init(string:))) { phase in
                                         if let image = phase.image { image.resizable().scaledToFill() }
-                                        else { RoundedRectangle(cornerRadius: 9).fill(Theme.accentA.opacity(0.16)).overlay(Image(systemName: "music.note")) }
+                                        else { RoundedRectangle(cornerRadius: 9).fill(Theme.accentA.opacity(0.16)).overlay(Image(systemName: )) }
                                     }
                                     .frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 9))
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(item.title).foregroundStyle(.primary).lineLimit(2)
-                                        Text("\(item.trackCount) треков").font(.caption).foregroundStyle(.secondary)
+                                        Text(item.trackCount).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    Image(systemName: selected.contains(item.id) ? "checkmark.circle.fill" : "circle")
+                                    Image(systemName: selected.contains(item.id) ?  : )
                                         .foregroundStyle(selected.contains(item.id) ? Theme.accentA : .secondary)
                                 }
                             }
@@ -3290,7 +3290,7 @@ struct SpotifyAccountPlaylistsSheet: View {
                         }
                         Button { importSelected() } label: {
                             if isImporting { ProgressView().tint(.white).frame(maxWidth: .infinity) }
-                            else { Label("Импортировать выбранное · \(selected.count)", systemImage: "arrow.down.to.line").frame(maxWidth: .infinity) }
+                            else { Label(selected.count, systemImage: ).frame(maxWidth: .infinity) }
                         }
                         .buttonStyle(GradientButtonStyle())
                         .disabled(isImporting || (selected.isEmpty && !includeSavedTracks))
@@ -3299,12 +3299,12 @@ struct SpotifyAccountPlaylistsSheet: View {
                 }
             }
             .background { AppBackground() }
-            .navigationTitle("Плейлисты Spotify")
+            .navigationTitle()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { Button("Закрыть") { dismiss() } }
+                ToolbarItem(placement: .topBarLeading) { Button() { dismiss() } }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { load() } label: { Image(systemName: "arrow.clockwise") }
+                    Button { load() } label: { Image(systemName: ) }
                         .disabled(isLoading || isImporting)
                 }
             }
@@ -3334,14 +3334,14 @@ struct SpotifyAccountPlaylistsSheet: View {
             var failed: [String] = []
             for item in playlists where selected.contains(item.id) {
                 do { _ = try await library.importSpotifyPlaylist(item); imported += 1 }
-                catch { failed.append("\(item.title): \(error.localizedDescription)") }
+                catch { failed.append(item.titleerror.localizedDescription) }
             }
             if includeSavedTracks {
                 do { _ = try await library.importSpotifySavedTracks() }
-                catch { failed.append("Сохранённые треки: \(error.localizedDescription)") }
+                catch { failed.append(error.localizedDescription) }
             }
-            resultMessage = "Импортировано плейлистов: \(imported). Ошибок: \(failed.count)." +
-                (failed.isEmpty ? "" : "\n" + failed.joined(separator: "\n"))
+            resultMessage = importedfailed.count +
+                (failed.isEmpty ?  :  + failed.joined(separator: ))
             isImporting = false
         }
     }
