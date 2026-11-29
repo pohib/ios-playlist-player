@@ -629,6 +629,7 @@ struct PlaylistDetailView: View {
             Button("Добавить локальные файлы", systemImage: "doc.badge.plus") { openImporter(.files) }
             Button("Сопоставить треки с папкой", systemImage: "folder.badge.questionmark") { openImporter(.matchFolder) }
             Button("Подобрать звук из библиотеки", systemImage: "wand.and.stars") { autoMatch() }
+            Button("Привязать звук по ссылкам VK", systemImage: "link.badge.plus") { showWizard = true }
             if !playlist.downloadableTracks.isEmpty {
                 Divider()
                 Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
