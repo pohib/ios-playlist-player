@@ -210,7 +210,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
                 (!playlist.removeMissingOnSync && old.appleMusicId !in remoteIds)
         }
         dao.replacePlaylist(playlist, (merged + retained).distinctBy { it.id })
-        ImportResult(1, merged.count { it.appleMusicId !in previousById }, emptyList())
+        return ImportResult(1, merged.count { it.appleMusicId !in previousById }, emptyList())
     }
 
     suspend fun importYandexLink(url: String): ImportResult = withContext(Dispatchers.IO) {
