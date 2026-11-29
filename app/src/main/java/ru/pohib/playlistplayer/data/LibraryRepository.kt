@@ -129,7 +129,11 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
 
     suspend fun removeOffline(track: TrackEntity) = withContext(Dispatchers.IO) {
         if (!track.offlineDownload) return@withContext
-        track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
+        track.localFilename?.let { filename ->
+            if (dao.countTracksUsingLocalFilename(filename, track.id) == 0) {
+                File(File(context.filesDir, "offline"), filename).delete()
+            }
+        }
         dao.upsertTracks(listOf(track.copy(localUri = null, localFilename = null, offlineDownload = false)))
     }
 
@@ -449,12 +453,17 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         updated
     }
 
-    private fun removeManagedAudio(track: TrackEntity) {
+    private suspend fun removeManagedAudio(track: TrackEntity) {
         if (track.offlineDownload) {
-            track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
+            track.localFilename?.let { filename ->
+                if (dao.countTracksUsingLocalFilename(filename, track.id) == 0) {
+                    File(File(context.filesDir, "offline"), filename).delete()
+                }
+            }
         } else {
-            val rawUri = track.localUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
-            if (rawUri?.scheme == "file") {
+            val uri = track.localUri
+            val rawUri = uri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+            if (uri != null && dao.countTracksUsingLocalUri(uri, track.id) == 0 && rawUri?.scheme == "file") {
                 val file = rawUri.path?.let(::File)
                 val root = File(context.filesDir, "audio").canonicalFile
                 if (file != null) {
@@ -466,10 +475,12 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             }
         }
         track.coverPath?.let { path ->
-            val file = File(path)
-            val root = File(context.filesDir, "audio").canonicalFile
-            val canonical = runCatching { file.canonicalFile }.getOrNull()
-            if (canonical != null && canonical.path.startsWith(root.path + File.separator)) canonical.delete()
+            if (dao.countTracksUsingCoverPath(path, track.id) == 0) {
+                val file = File(path)
+                val root = File(context.filesDir, "audio").canonicalFile
+                val canonical = runCatching { file.canonicalFile }.getOrNull()
+                if (canonical != null && canonical.path.startsWith(root.path + File.separator)) canonical.delete()
+            }
         }
     }
 
