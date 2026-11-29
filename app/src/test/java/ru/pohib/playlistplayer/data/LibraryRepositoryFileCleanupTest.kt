@@ -23,7 +23,7 @@ class LibraryRepositoryFileCleanupTest {
 
     @Before
     fun setUp() {
-        val context = RuntimeEnvironment.getApplication<android.app.Application>()
+        val context = RuntimeEnvironment.getApplication()
         database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -83,7 +83,7 @@ class LibraryRepositoryFileCleanupTest {
 
     @Test
     fun deleteTrackDoesNotDeleteFilesOutsideManagedAudioDirectory() = runBlocking {
-        val context = RuntimeEnvironment.getApplication<android.app.Application>()
+        val context = RuntimeEnvironment.getApplication()
         val external = File(context.filesDir, "user-owned.mp3").apply { writeBytes(ByteArray(2048)) }
         database.playlistDao().upsertPlaylist(PlaylistEntity(id = "playlist", title = "Playlist"))
         database.playlistDao().upsertTracks(listOf(
