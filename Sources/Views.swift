@@ -1693,7 +1693,7 @@ struct AppSettingsView: View {
                         Label("Проверить тактильный отклик", systemImage: "waveform.path")
                     }
                     .disabled(!hapticsEnabled)
-                    Text("Проверка должна дать короткую вибрацию. Если её нет, проверь системную настройку «Системные тактильные сигналы» и режим беззвучного переключателя на устройстве.")
+                    Text("Проверка должна дать короткую вибрацию. Если её нет, проверь Настройки iOS → Звуки, тактильные сигналы → Системные тактильные сигналы.")
                         .font(.footnote).foregroundStyle(.secondary)
                     Toggle(isOn: $coverAnimationEnabled) {
                         Label("Анимация обложки", systemImage: "waveform")
