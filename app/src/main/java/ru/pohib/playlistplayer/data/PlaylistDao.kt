@@ -15,6 +15,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
     suspend fun getPlaylist(playlistId: String): PlaylistEntity?
 
+    @Query("SELECT * FROM playlists WHERE sourceUrl = :sourceUrl LIMIT 1")
+    suspend fun findPlaylistBySourceUrl(sourceUrl: String): PlaylistEntity?
+
     @Query("SELECT * FROM playlists ORDER BY CASE WHEN id = '00000000-0000-0000-0000-00000000FA70' THEN 0 ELSE 1 END, sortOrder, title")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
