@@ -183,6 +183,7 @@ private final class StreamSpectrumTapContext {
             return
         }
 
+        buffer.frameLength = 8192
         self.format = format
         pcmBuffer = buffer
         bufferCapacities = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
@@ -197,6 +198,7 @@ private final class StreamSpectrumTapContext {
 
     func consume(_ sourceList: UnsafeMutablePointer<AudioBufferList>, frameCount: CMItemCount) {
         guard frameCount > 0, let pcm = pcmBuffer else { return }
+        pcm.frameLength = AVAudioFrameCount(min(frameCount, 8192))
 
         let source = UnsafeMutableAudioBufferListPointer(sourceList)
         let destination = UnsafeMutableAudioBufferListPointer(pcm.mutableAudioBufferList)
@@ -212,7 +214,6 @@ private final class StreamSpectrumTapContext {
             destination[index].mDataByteSize = UInt32(byteCount)
         }
 
-        pcm.frameLength = AVAudioFrameCount(min(frameCount, 8192))
         guard let values = analyzer.analyze(pcm) else { return }
         DispatchQueue.main.async { [weak spectrum = self.spectrum] in
             spectrum?.push(values)
