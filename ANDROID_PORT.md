@@ -1,44 +1,140 @@
-# Android port — feature parity tracker
+# Android port — feature parity roadmap
 
-This branch is the native Android implementation of the iOS Playlist Player. The iOS app remains the behavioral reference; no iOS source files are modified on this branch.
+Android развивается в отдельной ветке `android-port`. Поведенческий и визуальный ориентир — актуальная iOS-версия из `main`. Этот документ фиксирует именно состояние Android-кода: наличие кнопки или пункта меню само по себе не означает, что сценарий полностью реализован и проверен на устройстве.
 
-## Reference capabilities to port
+Обозначения:
+- [x] Реализовано в коде.
+- [~] Реализована основная часть; остаются ограничения или проверки.
+- [ ] Не реализовано / требует переноса.
+- [!] Требует обязательной проверки на физическом устройстве или с реальным аккаунтом.
 
-The reference README and Swift sources describe these capabilities. Each item must be implemented and verified before parity is claimed.
+## 1. Библиотека и плейлисты
 
-- [x] Persistent library and playlists; singles bucket for imported loose tracks; favorites bucket and favorite toggles.
-- [x] Public VK playlist metadata import, VK app share-link parsing with access keys and a non-blocking warning for ordinary links without a key, VK track links, playlist refresh/order reconciliation and optional removal of missing tracks; fresh MP3/HLS stream URL resolution is connected to Media3. Real account/device stream availability remains to be verified.
-- [x] Yandex public playlist import by link, refresh with manual-order preservation and an optional remove-missing switch; Yandex ID Device Flow, encrypted token storage via Android Keystore, account playlist import, individual track-link import and authenticated MP3 stream resolution/playback. [ ] VK/Yandex remote playback validation on a physical device.
-- [x] Local audio import using Storage Access Framework; folder-tree import preserving folder-to-playlist structure and metadata/artwork.
-- [x] Playlist management: create, rename, delete; track delete/favorites; metadata editing; search and sorting; persistent manual track reorder; playlist pinning and persistent manual playlist order; multi-select, duplicate, copy and move.
-- [ ] Media playback for local/VK/Yandex sources, background playback, notification and lock-screen controls, audio focus, headset controls. Local-file playback and Media3 session connection are implemented; VK/Yandex URL resolution is implemented; stream availability and device-level playback validation remain.
-- [x] Queue listing, direct selection, item removal, previous/next, shuffle, repeat-all, seek, play-next and manual queue reorder. [x] Volume and playback speed presets (0.75×, 1×, 1.25×, 1.5×, 2×).
-- [x] Mini-player and full-screen player with live progress/seek. [x] Sleep timer with 15/30/45/60-minute choices, end-of-track mode and cancellation.
-- [~] Per-track offline MP3 downloads for VK/Yandex, progress feedback, local playback fallback and deletion; sequential playlist-wide batch download and cleanup of offline files when deleting a playlist are implemented. Visible cancellation, offline-storage usage display and clearing all offline copies are implemented.
-- [x] Five-band equalizer with iOS-matched preset curves, custom presets and persisted settings (Android audio-session effect; exact effect support depends on device firmware).
-- [x] 40-band FFT spectrogram for the active Media3 audio session with 72-frame history; enabled on demand after Android audio-analysis permission (device/stream support may vary).
-- [x] Persisted app preferences: haptic feedback, keep-screen-awake, animated cover scale and selectable pink/violet/blue/mint accent colors. Accent selection is wired into Material 3 controls, navigation selection and gradient surfaces.
-- [x] iOS-inspired dark gradient UI shell, translucent playlist/settings surfaces, high-contrast bottom navigation, working home overflow menu, scrollable settings screen and branded adaptive Android launcher icon.
-- [x] Share/export playlist track lists through Android's native share sheet. [~] Shared operation-status cards now distinguish success, warnings, errors and in-progress actions across library/playlist screens; Apple Music API errors include clearer HTTP-specific guidance and server detail. Remaining: richer per-operation progress and broader error coverage.
-- [~] **Apple Music catalog link import:** public catalog song and playlist URLs import metadata, artwork, canonical links and source IDs through the Apple Music API; playlist track pagination, duplicate detection and refresh are supported. A Developer Token is configured in Android settings. [ ] Official Apple Music Android SDK integration for user authorization, personal library playlist selection/full-library import and supported playback; Apple distributes the proprietary AAR files separately, so they are not committed to this repository. Never extract, download, re-host or convert protected Apple Music audio; never embed the signing private key in the APK.
+- [x] Локальная библиотека на Room: плейлисты, треки, отдельный контейнер одиночных импортированных композиций и избранное.
+- [x] Создание, переименование и удаление плейлистов.
+- [x] Закрепление плейлистов и сохранение пользовательского порядка.
+- [~] Полный паритет с iOS-экраном управления плейлистами: массовое редактирование порядка, удобное управление закреплёнными элементами и все действия карточки должны быть проверены как единый сценарий.
+- [x] Поиск по библиотеке и фильтрация треков плейлиста.
+- [x] Редактирование названия и исполнителя трека.
+- [x] Сортировка треков по добавлению, названию, исполнителю и длительности.
+- [x] Ручное изменение порядка треков с сохранением в базе.
+- [x] Выбор нескольких треков, копирование, перемещение и удаление.
+- [x] Дублирование треков/плейлистов и добавление трека следующим.
+- [x] Обложки плейлистов из пользовательской обложки или доступной обложки трека.
+- [~] Довести поиск и экран управления библиотекой до актуального iOS UX: компактное градиентное поле поиска, одинаковые состояния пустой выдачи, плавная прокрутка и отсутствие закреплённых элементов там, где iOS прокручивает их вместе с контентом.
 
-## Android architecture
+## 2. Музыкальные сервисы
 
-- Kotlin + Jetpack Compose UI.
-- Room for the local library and playlist metadata.
-- Media3 ExoPlayer + MediaSessionService for playback and background controls.
-- Storage Access Framework for user-selected audio files and folders.
-- Retrofit/OkHttp for VK, Yandex and Apple Music catalog HTTP APIs; Apple Music Developer Tokens must be generated by a trusted token provider, never by shipping a private key in the APK.
-- DataStore for user preferences and credentials; sensitive tokens must use Android Keystore-backed encryption.
-- Coroutines/Flow for asynchronous work and observable state.
+### VK
+- [x] Импорт публичных плейлистов VK и отдельных треков по ссылке.
+- [x] Разбор ссылок, которыми делятся из приложения VK, включая access key; обычная публичная ссылка без ключа должна сопровождаться предупреждением, но не блокировать импорт.
+- [x] Обновление плейлиста с сохранением пользовательского порядка и опциональным удалением отсутствующих в источнике треков.
+- [x] Получение URL аудиопотока для передачи в Media3.
+- [~] Привязка VK-аудио к существующему треку из мастера/редактора библиотеки.
+- [ ] Добавить привязку VK-аудио к текущему треку непосредственно из меню полноэкранного плеера, как в iOS: вставка ссылки, валидация, сохранение связи и понятная ошибка при недоступном потоке.
+- [!] Проверить анонимные и доступные по ссылке потоки на физическом устройстве; VK может ограничивать выдачу URL для отдельных композиций.
 
-## Current implementation status
+### Яндекс Музыка
+- [x] Импорт публичных плейлистов и отдельных треков по ссылке.
+- [x] Обновление плейлиста с сохранением ручного порядка и опцией удаления пропавших композиций.
+- [x] OAuth Device Flow и защищённое хранение токена с использованием Android Keystore.
+- [x] Импорт плейлистов аккаунта.
+- [x] Получение авторизованных MP3 URL для Media3.
+- [~] Проверить потоковое воспроизведение и загрузку на реальных аккаунтах/устройствах, включая истечение токена и ошибки доступа.
+- [ ] Довести действия по привязке/замене аудио для текущего трека в полноэкранном плеере до паритета с iOS.
 
-Implemented: Kotlin/Compose application shell; Room persistence for playlists and tracks; local audio file import and recursive folder import through the Storage Access Framework; metadata and embedded-cover extraction; playlist list/detail screens; playlist creation/rename/deletion; persistent playlist pinning and manual ordering; track deletion; favorites bucket with per-track toggles; local playlist playback through a connected Media3 MediaController/MediaSessionService; mini-player and full-screen player, live playback position and seeking, queue listing/selection/removal, previous/next navigation, shuffle and repeat-all controls, current-track metadata display, editing track title/artist, filtering playlist tracks by title or artist, sorting tracks by added order/title/artist/duration, multi-select copy/move and duplicate within/across playlists, persistent manual track reordering, play-next insertion, queue reordering, volume adjustment, playback speed presets, sleep timer with timed and end-of-track modes, persisted haptics, keep-screen-awake and cover-animation preferences, animated mini/full-player artwork, four persisted accent color themes with live Material 3 color-scheme updates, gradient/glass surfaces, accessible bottom-navigation contrast, functional home overflow menu, scrollable settings, adaptive launcher icon and native playlist track-list sharing; public Yandex playlist import by link, playlist refresh, optional removal of tracks missing from the source, Yandex ID login, encrypted token storage, account playlist import, individual track import and authenticated MP3 stream resolution/playback; public VK playlist and individual track metadata import plus fresh audio stream URL resolution for Media3 playback; per-track VK/Yandex offline MP3 download, progress feedback, audio-file validation and offline-copy deletion; sequential playlist-wide batch download with per-track progress, cancellation, offline-storage usage and cleanup controls, and offline-file cleanup when deleting a playlist.
+### Apple Music
+- [x] Импорт публичных песен и плейлистов из каталога Apple Music по ссылке: метаданные, обложка, canonical URL и source ID.
+- [x] Пагинация треков плейлиста, защита от дублей и обновление каталожного плейлиста.
+- [x] Поле/настройка Developer Token для запросов к каталогу; токен должен поступать от доверенного провайдера.
+- [ ] Интеграция официального Apple Music SDK для Android, пользовательская авторизация и доступ к личной медиатеке.
+- [ ] Выбор и пакетный импорт плейлистов личной медиатеки, а также импорт всех песен — функциональность, уже присутствующая в iOS через MusicKit.
+- [ ] Поддерживаемое воспроизведение Apple Music через официальный SDK, если оно доступно для выбранной версии SDK и платформы.
+- [!] Для SDK нужны отдельно распространяемые Apple AAR-файлы. Не извлекать, не скачивать из неофициальных источников, не коммитить закрытые бинарники и не помещать приватный ключ подписи в APK. Не скачивать и не преобразовывать защищённое аудио.
 
-Still incomplete: VK audio stream resolution/playback (anonymous access may be restricted by VK); Apple Music personal-library import and supported playback (requires Apple's separately downloaded Android SDK AARs and a trusted developer-token provider); remaining settings parity, richer export formats, and end-to-end testing on physical Android devices. The Android branch is not yet feature-equivalent to iOS.
+### Spotify
+- [ ] OAuth 2.0 Authorization Code + PKCE для Android с безопасным хранением токенов.
+- [ ] Импорт личных плейлистов аккаунта и сохранённых треков — iOS уже поддерживает эти сценарии.
+- [ ] Открытие исходных ссылок Spotify из меню трека и обработка недоступных/ограниченных элементов.
+- [ ] Определить поддерживаемый Android-сценарий воспроизведения в рамках Spotify API и Developer Policy; API метаданных не даёт права скачивать защищённые оригинальные аудиофайлы.
+- [ ] Не реализовывать обход DRM, извлечение защищённых потоков или офлайн-загрузку оригинальных треков Spotify.
 
+## 3. Локальные файлы и офлайн
 
-## Build distribution
+- [x] Импорт аудиофайлов через Storage Access Framework.
+- [x] Импорт папок и вложенных каталогов с преобразованием структуры в плейлисты.
+- [x] Чтение доступных метаданных и встроенных обложек.
+- [x] Загрузка совместимых MP3 VK/Яндекс по отдельности, прогресс и удаление офлайн-копии.
+- [x] Пакетная последовательная загрузка плейлиста с прогрессом и отменой.
+- [x] Просмотр занятого офлайн-хранилища и очистка скачанных файлов.
+- [x] Очистка файлов плейлиста при удалении самого плейлиста.
+- [~] Сверить состояния офлайн-значков и меню управления файлами во всех экранах с iOS.
+- [!] Проверить восстановление воспроизведения из офлайн-копии после перезапуска и в авиарежиме на нескольких устройствах.
+- [ ] Не предлагать офлайн-загрузку защищённых оригиналов Apple Music или Spotify. Для Apple Music использовать официальный SDK, для Spotify — только разрешённые API-сценарии.
 
-Successful pushes to `android-port` build a debug APK and publish/replace the `android-latest` prerelease asset in GitHub Releases. The iOS workflow on `main` similarly publishes the unsigned IPA as `ios-latest`. The iOS IPA is unsigned and therefore is not directly installable without signing/provisioning.
+## 4. Плеер, очередь и системное аудио
+
+- [x] Media3 ExoPlayer и MediaSessionService.
+- [x] Мини-плеер и полноэкранный плеер.
+- [x] Отображение текущего трека, обложки и живого прогресса; перемотка.
+- [x] Очередь: просмотр, выбор композиции, удаление и ручная перестановка.
+- [x] Следующий/предыдущий трек, перемешивание и повтор.
+- [x] Добавление трека следующим из контекстного меню.
+- [x] Регулировка громкости и скорости 0.75×, 1×, 1.25×, 1.5×, 2×.
+- [x] Таймер сна: 15/30/45/60 минут и остановка после текущего трека.
+- [~] Меню действий текущего трека в полноэкранном плеере: избранное, редактирование метаданных, перенос/копирование, удаление и открытие доступных ссылок реализованы; требуется добавить привязку VK/локального аудио и сверить полный набор действий с iOS.
+- [~] Фоновое воспроизведение и системная MediaSession реализованы на уровне приложения; проверить уведомление, экран блокировки, аудиофокус, гарнитуру, прерывания и восстановление после завершения процесса.
+- [!] Обязательный end-to-end прогон локального, VK и Яндекс источников на физическом устройстве. Статус сетевого разрешения URL не равен успешному декодированию потока.
+
+## 5. Эквалайзер, визуализация и настройки
+
+- [x] Пяти полосный эквалайзер, пресеты и сохранение пользовательских настроек.
+- [x] FFT-визуализация активной Media3 аудиосессии с историей спектра.
+- [~] Реальный эффект эквалайзера зависит от поддержки аудиоэффектов прошивкой и маршрута звука; проверить на нескольких устройствах.
+- [x] Сохранение тактильного отклика, запрета автоблокировки и настройки анимации обложки.
+- [x] Четыре цветовые темы с обновлением Material 3 и градиентными поверхностями.
+- [~] Довести визуальный паритет с текущей iOS: типографика, поля поиска, карточки и обложки, стеклянные панели, контраст, размеры кнопок, меню и состояния загрузки/ошибок.
+- [ ] Сверить все экраны на узких и больших дисплеях, в портретной/альбомной ориентации и с системным масштабом шрифта.
+
+## 6. Импорт, обмен и UX
+
+- [x] Системный Share Sheet для экспорта списка треков плейлиста.
+- [~] Единые статусы длительных операций: успех, предупреждение, ошибка, прогресс; расширить детализацию прогресса и единообразие ошибок импорта/обновления/скачивания.
+- [ ] Добавить полноценный выбор и пакетные операции для музыкальных источников там, где это допускают их официальные API.
+- [ ] Сверить мастер импорта и восстановления отсутствующего аудио с актуальным iOS, включая ручную привязку локального файла.
+- [ ] Проверить доступность, подписи и TalkBack для основных действий и диалогов.
+
+## 7. Архитектура и качество
+
+- [x] Kotlin + Jetpack Compose.
+- [x] Room для библиотеки и метаданных.
+- [x] Media3 + MediaSessionService для аудио.
+- [x] Storage Access Framework для файлов и папок.
+- [x] Retrofit/OkHttp для сетевых интеграций.
+- [x] DataStore для пользовательских настроек; секреты защищать Android Keystore.
+- [ ] Добавить/расширить unit-тесты для DAO, репозиториев, импорта, синхронизации порядка, офлайн-операций и состояний плеера.
+- [ ] Добавить интеграционные тесты для миграций Room, восстановления очереди и жизненного цикла MediaSession.
+- [ ] Автоматизировать UI smoke-тесты ключевых сценариев на эмуляторе.
+- [ ] Проверить сетевые ошибки, таймауты, повторы и отмену задач без дублирования внешних операций.
+- [ ] Проверить отсутствие токенов, приватных ключей и персональных данных в логах/артефактах.
+
+## 8. Рекомендуемый порядок следующих этапов
+
+1. **Полноэкранный плеер:** привязка текущего трека к VK-ссылке и локальному файлу; свести меню действий к iOS.
+2. **VK/Yandex playback QA:** физические устройства, разные форматы потоков, отказоустойчивость и офлайн fallback.
+3. **Apple Music:** официальная Android SDK интеграция, авторизация и импорт личной медиатеки при наличии легально полученных AAR и настроенного MusicKit.
+4. **Spotify:** OAuth PKCE и импорт личных плейлистов/сохранённых треков; отдельно определить разрешённый сценарий воспроизведения.
+5. **Библиотека и UX:** завершить паритет экрана управления плейлистами, поиска, состояний и визуальной системы.
+6. **Качество:** unit/integration/UI тесты и регрессия на физических устройствах.
+
+## Критерий готовности Android-порта
+
+Android можно считать функционально близким к iOS только после того, как:
+- обязательные пользовательские сценарии из разделов 1–6 реализованы или явно отмечены как платформенное/сервисное ограничение;
+- для каждого реализованного пункта есть автоматический тест либо документированная ручная проверка;
+- VK/Яндекс воспроизводятся на реальных устройствах, а локальное и офлайн-воспроизведение проверено без сети;
+- Apple Music/Spotify не обходят DRM и ограничения официальных SDK/API;
+- GitHub Actions Build Android завершается успешно на актуальном commit ветки `android-port`;
+- README и этот roadmap обновлены вместе с изменениями функциональности.
+
+Текущий статус: Android уже содержит значительную часть библиотеки, локального плеера, очереди, офлайн-инструментов и базовых интеграций VK/Яндекс, но **ещё не является функционально эквивалентной заменой iOS**. Главные разрывы — VK-привязка в полноэкранном плеере, личные интеграции Apple Music и Spotify, а также физическая проверка удалённых аудиопотоков и системного воспроизведения.
