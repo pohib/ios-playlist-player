@@ -1599,6 +1599,7 @@ struct AppSettingsView: View {
     @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
     @State private var showSleepTimer = false
     @State private var coverDragOffset: CGFloat = 0
+    @State private var coverDragOffset: CGFloat = 0
     @State private var isSigningIn = false
     @State private var status: String?
     @State private var userCode: String?
