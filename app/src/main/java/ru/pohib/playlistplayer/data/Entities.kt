@@ -7,6 +7,10 @@ import androidx.room.TypeConverters
 
 enum class TrackSource { VK, LOCAL, YANDEX }
 
+object LibraryIds {
+    const val FAVORITES = "00000000-0000-0000-0000-00000000FA70"
+}
+
 class DatabaseConverters {
     @TypeConverter fun sourceToString(value: TrackSource): String = value.name
     @TypeConverter fun stringToSource(value: String): TrackSource = TrackSource.valueOf(value)
