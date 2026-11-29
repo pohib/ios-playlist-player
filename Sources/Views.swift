@@ -924,7 +924,15 @@ struct PlaylistDetailView: View {
                 Label("Режим редактирования", systemImage: "pencil")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.accentA)
-                Text("Выбирай треки нажатием, перетаскивай их за маркер слева. Действия со списком находятся в меню ⋯.")
+                Button {
+                    showEditSheet = true
+                } label: {
+                    Label("Название и обложка", systemImage: "photo")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SoftButtonStyle())
+                .accessibilityHint("Изменить название или изображение плейлиста")
+                Text("Выбирай треки нажатием, перетаскивай их за маркер слева. Другие действия со списком находятся в меню ⋯.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             } else {
                 HStack(spacing: 12) {
