@@ -101,6 +101,24 @@ final class LibraryStore: ObservableObject {
         save()
     }
 
+    func reorderPlaylists(from source: IndexSet, to destination: Int) {
+        var ordered = orderedPlaylists.filter { $0.id != Self.favoritesID }
+        guard !source.isEmpty, source.allSatisfy({ $0 >= 0 && $0 < ordered.count }) else { return }
+        let moving = source.map { ordered[$0] }
+        guard let first = moving.first,
+              moving.allSatisfy({ ($0.isPinned == true) == (first.isPinned == true) }) else { return }
+        let insertion = min(max(0, destination - source.filter { $0 < destination }.count), ordered.count - source.count)
+        let remaining = ordered.enumerated().filter { !source.contains($0.offset) }.map(\.element)
+        let target = min(max(0, insertion), remaining.count)
+        ordered = Array(remaining.prefix(target)) + moving + Array(remaining.dropFirst(target))
+        for (index, playlist) in ordered.enumerated() {
+            if let storageIndex = playlists.firstIndex(where: { $0.id == playlist.id }) {
+                playlists[storageIndex].playlistOrder = index
+            }
+        }
+        save()
+    }
+
     private func normalizePlaylistOrder() {
         for (index, playlist) in orderedPlaylists.filter({ $0.id != Self.favoritesID }).enumerated() {
             if let storageIndex = playlists.firstIndex(where: { $0.id == playlist.id }) {
