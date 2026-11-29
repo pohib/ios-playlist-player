@@ -639,12 +639,6 @@ struct PlaylistDetailView: View {
         }
         let moveAction: ((IndexSet, Int) -> Void)? = (isEditing && query.isEmpty)
             ? { library.moveTracks(in: playlistID, from: $0, to: $1) } : nil
-        let deleteAction: ((IndexSet) -> Void)? = isEditing ? nil : { offsets in
-            let ids = Set(offsets.map { visible[$0].id })
-            library.deleteTracks(ids: ids, in: playlistID)
-            notice = Notice(title: "Готово", text: "Удалено треков: \(ids.count).")
-        }
-
         return List {
             header(playlist)
                 .listRowBackground(Color.clear)
