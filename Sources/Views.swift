@@ -2964,6 +2964,8 @@ struct FullPlayerView: View {
     @State private var coverDragOffset: CGFloat = 0
     @State private var showTrackTransfer = false
     @State private var transferMovesTrack = false
+    @State private var editCurrentTrack: Track?
+    @State private var linkCurrentTrack: Track?
 
     private var currentTrackPlaylist: Playlist? {
         guard let track = player.currentTrack else { return nil }
@@ -3140,7 +3142,39 @@ struct FullPlayerView: View {
                             .background(Color.white.opacity(0.07), in: Circle())
                     }
                     Menu {
+                        if t.isPlayable {
+                            Button("Играть следующим", systemImage: "text.insert") { player.playNext(t) }
+                            Button("Добавить в очередь", systemImage: "text.append") { player.enqueue(t) }
+                        }
+                        Button(library.isFavorite(t) ? "Убрать из избранного" : "В избранное",
+                               systemImage: library.isFavorite(t) ? "heart.slash" : "heart") {
+                            library.toggleFavorite(t)
+                        }
+                        Button("Изменить название и исполнителя", systemImage: "pencil") {
+                            editCurrentTrack = t
+                        }
                         if let source = currentTrackPlaylist {
+                            if t.source == .yandex || !t.isPlayable {
+                                Button("Привязать звук (VK или файл)", systemImage: "link.badge.plus") {
+                                    linkCurrentTrack = t
+                                }
+                            }
+                            if let value = t.ymURL, let url = URL(string: value) {
+                                Button("Открыть в Яндекс Музыке", systemImage: "arrow.up.forward.app") {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            if let value = t.appleMusicURL, let url = URL(string: value) {
+                                Button("Открыть в Apple Music", systemImage: "apple.logo") {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            if let value = t.spotifyURL, let url = URL(string: value) {
+                                Button("Открыть в Spotify", systemImage: "music.note") {
+                                    UIApplication.shared.open(url)
+                                }
+                            }
+                            Divider()
                             Button("Переместить в плейлист", systemImage: "arrowshape.turn.up.right") {
                                 transferMovesTrack = true
                                 showTrackTransfer = true
@@ -3149,14 +3183,13 @@ struct FullPlayerView: View {
                                 transferMovesTrack = false
                                 showTrackTransfer = true
                             }
-                            Divider()
                             Button("Удалить из плейлиста", systemImage: "trash", role: .destructive) {
                                 library.deleteTracks(ids: [t.id], in: source.id)
                             }
-                        }
-                        if currentTrackHasOfflineCopy, let source = currentTrackPlaylist {
-                            Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
-                                _ = library.removeDownload(trackID: t.id, in: source.id)
+                            if currentTrackHasOfflineCopy {
+                                Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
+                                    _ = library.removeDownload(trackID: t.id, in: source.id)
+                                }
                             }
                         }
                     } label: {
@@ -3280,6 +3313,16 @@ struct FullPlayerView: View {
         .presentationDragIndicator(.visible)
         .sheet(isPresented: $showQueue) { QueueView() }
         .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
+        .sheet(item: $editCurrentTrack) { track in
+            if let source = currentTrackPlaylist {
+                TrackEditSheet(playlistID: source.id, track: track)
+            }
+        }
+        .sheet(item: $linkCurrentTrack) { track in
+            if let source = currentTrackPlaylist {
+                TrackLinkSheet(playlistID: source.id, track: track)
+            }
+        }
         .sheet(isPresented: $showTrackTransfer) {
             NavigationStack {
                 List {
