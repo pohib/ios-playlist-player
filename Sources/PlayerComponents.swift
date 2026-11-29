@@ -354,7 +354,7 @@ struct TrackRow: View {
 }
 
 
-private struct SpectrumAnalyzerBackground: View {
+struct SpectrumAnalyzerBackground: View {
     let isActive: Bool
 
     private func fallbackLevel(index: Int, phase: Double) -> CGFloat {
