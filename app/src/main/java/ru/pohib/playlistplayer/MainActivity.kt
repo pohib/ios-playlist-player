@@ -270,6 +270,7 @@ private fun PlaylistPlayerApp(
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onDeleteTrack: (String) -> Unit,
+    onToggleFavorite: (TrackEntity) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
