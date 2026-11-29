@@ -1,6 +1,9 @@
 package ru.pohib.playlistplayer
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.net.Uri
 import android.os.Bundle
 import java.util.UUID
@@ -14,6 +17,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -72,6 +76,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
@@ -108,6 +114,8 @@ import ru.pohib.playlistplayer.data.LibraryIds
 import ru.pohib.playlistplayer.data.PlaylistEntity
 import ru.pohib.playlistplayer.data.TrackEntity
 import ru.pohib.playlistplayer.playback.PlaybackService
+import ru.pohib.playlistplayer.playback.AudioEffectsController
+import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
 
 private val Night = Color(0xFF101020)
 private val Panel = Color(0xFF242541)
@@ -135,6 +143,15 @@ class MainActivity : ComponentActivity() {
     private var sleepDeadlineMillis by mutableLongStateOf(0L)
     private var sleepRemainingSeconds by mutableLongStateOf(0L)
     private var sleepAfterTrack by mutableStateOf(false)
+    private var eqEnabled by mutableStateOf(true)
+    private var eqGains by mutableStateOf(listOf(0f, 0f, 0f, 0f, 0f))
+    private var eqPresetName by mutableStateOf<String?>("Плоский")
+    private var eqUserPresets by mutableStateOf<Map<String, List<Float>>>(emptyMap())
+    private var spectrumEnabled by mutableStateOf(false)
+    private var spectrumHistory by mutableStateOf<List<List<Float>>>(emptyList())
+    private val audioEffects by lazy { AudioEffectsController() }
+    private var spectrumCapture: AudioSpectrumCapture? = null
+    private var lastAudioSessionId = 0
     private var yandexConnected by mutableStateOf(false)
     private var yandexLoginCode by mutableStateOf<String?>(null)
     private var yandexAuthMessage by mutableStateOf<String?>(null)
@@ -152,6 +169,13 @@ class MainActivity : ComponentActivity() {
                 val result = repository.importAudio(uris)
                 importMessage = importSummary(result.playlists, result.tracks, result.failures)
             }
+        }
+    }
+
+    private val spectrumPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) enableSpectrumCapture() else {
+            spectrumEnabled = false
+            importMessage = "Для FFT-спектра требуется разрешение на анализ аудиосессии."
         }
     }
 
@@ -173,6 +197,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         repository = LibraryRepository(this, dao)
         yandexConnected = YandexTokenStore.read(this) != null
+        loadEqualizerSettings()
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         lifecycleScope.launch {
             dao.upsertPlaylist(PlaylistEntity(
@@ -190,6 +215,8 @@ class MainActivity : ComponentActivity() {
                 selectedPlaylistId = selectedPlaylistId,
                 importMessage = importMessage,
                 offlineStorageBytes = offlineStorageBytes,
+                spectrumEnabled = spectrumEnabled,
+                spectrumHistory = spectrumHistory,
                 offlineBatchRunning = offlineBatchRunning,
                 nowPlaying = nowPlaying,
                 nowPlayingArtist = nowPlayingArtist,
@@ -304,6 +331,49 @@ class MainActivity : ComponentActivity() {
                 },
                 sleepRemainingSeconds = sleepRemainingSeconds,
                 sleepAfterTrack = sleepAfterTrack,
+                eqEnabled = eqEnabled,
+                eqGains = eqGains,
+                eqPresetName = eqPresetName,
+                eqUserPresets = eqUserPresets,
+                spectrumEnabled = spectrumEnabled,
+                spectrumHistory = spectrumHistory,
+                onEqEnabledChange = { enabled ->
+                    eqEnabled = enabled
+                    audioEffects.setEnabled(enabled)
+                    persistEqualizerSettings()
+                },
+                onEqGainChange = { band, gain ->
+                    if (band in 0..4) {
+                        eqGains = eqGains.toMutableList().also { it[band] = gain.coerceIn(-12f, 12f) }
+                        eqPresetName = null
+                        audioEffects.apply(eqGains)
+                        persistEqualizerSettings()
+                    }
+                },
+                onApplyEqPreset = { name ->
+                    val gains = AudioEffectsController.presets[name] ?: eqUserPresets[name]
+                    if (gains != null) {
+                        eqGains = gains
+                        eqPresetName = name
+                        audioEffects.apply(eqGains)
+                        persistEqualizerSettings()
+                    }
+                },
+                onSaveEqPreset = { rawName ->
+                    val name = rawName.trim().take(32)
+                    if (name.isNotBlank() && name !in AudioEffectsController.presets) {
+                        eqUserPresets = eqUserPresets + (name to eqGains.toList())
+                        eqPresetName = name
+                        persistUserPresets()
+                    }
+                },
+                onDeleteEqPreset = { name ->
+                    eqUserPresets = eqUserPresets - name
+                    if (eqPresetName == name) eqPresetName = null
+                    persistUserPresets()
+                    persistEqualizerSettings()
+                },
+                onSpectrumToggle = { enabled -> requestSpectrumCapture(enabled) },
                 onSetSleepTimer = { minutes ->
                     sleepAfterTrack = false
                     if (minutes == null) {
@@ -508,6 +578,14 @@ class MainActivity : ComponentActivity() {
                         })
                         lifecycleScope.launch {
                             while (isActive) {
+                                val sessionId = PlaybackService.currentAudioSessionId
+                                if (sessionId > 0 && sessionId != lastAudioSessionId) {
+                                    lastAudioSessionId = sessionId
+                                    audioEffects.attach(sessionId)
+                                    audioEffects.setEnabled(eqEnabled)
+                                    audioEffects.apply(eqGains)
+                                    if (spectrumEnabled) enableSpectrumCapture()
+                                }
                                 controller?.let { activePlayer ->
                                     positionMs = activePlayer.currentPosition.coerceAtLeast(0L)
                                     durationMs = activePlayer.duration.takeIf { it > 0L } ?: 0L
@@ -596,11 +674,78 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        spectrumCapture?.stop()
+        spectrumCapture = null
+        audioEffects.release()
         controller?.release()
         controller = null
         controllerFuture?.cancel(true)
         controllerFuture = null
         super.onDestroy()
+    }
+
+    private fun loadEqualizerSettings() {
+        val prefs = getSharedPreferences("audio-effects", MODE_PRIVATE)
+        eqEnabled = prefs.getBoolean("enabled", true)
+        eqGains = prefs.getString("gains", "0,0,0,0,0").orEmpty().split(",")
+            .mapNotNull { it.toFloatOrNull() }.take(5).let { values ->
+                if (values.size == 5) values.map { it.coerceIn(-12f, 12f) } else listOf(0f, 0f, 0f, 0f, 0f)
+            }
+        eqPresetName = prefs.getString("preset", "Плоский")
+        val raw = prefs.getString("user_presets", "").orEmpty()
+        eqUserPresets = runCatching {
+            val json = org.json.JSONObject(raw)
+            json.keys().asSequence().associateWith { key ->
+                val array = json.getJSONArray(key)
+                (0 until minOf(array.length(), 5)).map { array.getDouble(it).toFloat().coerceIn(-12f, 12f) }
+            }.filterValues { it.size == 5 }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun persistEqualizerSettings() {
+        getSharedPreferences("audio-effects", MODE_PRIVATE).edit()
+            .putBoolean("enabled", eqEnabled)
+            .putString("gains", eqGains.joinToString(","))
+            .putString("preset", eqPresetName)
+            .apply()
+    }
+
+    private fun persistUserPresets() {
+        val json = org.json.JSONObject()
+        eqUserPresets.forEach { (name, gains) -> json.put(name, org.json.JSONArray(gains)) }
+        getSharedPreferences("audio-effects", MODE_PRIVATE).edit().putString("user_presets", json.toString()).apply()
+    }
+
+    private fun requestSpectrumCapture(enabled: Boolean) {
+        if (!enabled) {
+            spectrumEnabled = false
+            spectrumCapture?.stop()
+            spectrumCapture = null
+            spectrumHistory = emptyList()
+            return
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            spectrumPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        spectrumEnabled = true
+        enableSpectrumCapture()
+    }
+
+    private fun enableSpectrumCapture() {
+        if (!spectrumEnabled) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        val sessionId = PlaybackService.currentAudioSessionId
+        if (sessionId <= 0) {
+            importMessage = "FFT-спектр появится после начала воспроизведения."
+            return
+        }
+        spectrumCapture?.stop()
+        spectrumCapture = AudioSpectrumCapture { frame ->
+            runOnUiThread {
+                spectrumHistory = (spectrumHistory + listOf(frame)).takeLast(72)
+            }
+        }.also { it.start(sessionId) }
     }
 
     private fun importSummary(playlists: Int, tracks: Int, failures: List<String>): String =

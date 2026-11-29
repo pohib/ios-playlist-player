@@ -15,8 +15,8 @@ The reference README and Swift sources describe these capabilities. Each item mu
 - [x] Queue listing, direct selection, item removal, previous/next, shuffle, repeat-all, seek, play-next and manual queue reorder. [x] Volume and playback speed presets (0.75×, 1×, 1.25×, 1.5×, 2×).
 - [x] Mini-player and full-screen player with live progress/seek. [ ] Sleep timer including end-of-track mode.
 - [~] Per-track offline MP3 downloads for VK/Yandex, progress feedback, local playback fallback and deletion; sequential playlist-wide batch download and cleanup of offline files when deleting a playlist are implemented. Visible cancellation, offline-storage usage display and clearing all offline copies are implemented.
-- [ ] Five-band equalizer and user presets.
-- [ ] FFT spectrum visualizer and per-surface visibility settings.
+- [x] Five-band equalizer with iOS-matched preset curves, custom presets and persisted settings (Android audio-session effect; exact effect support depends on device firmware).
+- [x] 40-band FFT spectrogram for the active Media3 audio session with 72-frame history; enabled on demand after Android audio-analysis permission (device/stream support may vary).
 - [ ] Theme, haptics, cover animation, keep-screen-awake and other persisted preferences.
 - [ ] Export/share playlist track lists and robust error/progress feedback.
 
@@ -34,7 +34,7 @@ The reference README and Swift sources describe these capabilities. Each item mu
 
 Implemented: Kotlin/Compose application shell; Room persistence for playlists and tracks; local audio file import and recursive folder import through the Storage Access Framework; metadata and embedded-cover extraction; playlist list/detail screens; playlist creation/rename/deletion; track deletion; favorites bucket with per-track toggles; local playlist playback through a connected Media3 MediaController/MediaSessionService; mini-player and full-screen player, live playback position and seeking, queue listing/selection/removal, previous/next navigation, shuffle and repeat-all controls, current-track metadata display, editing track title/artist, filtering playlist tracks by title or artist, sorting tracks by added order/title/artist/duration, multi-select copy/move and duplicate within/across playlists, persistent manual track reordering, play-next insertion, queue reordering, volume adjustment and playback speed presets; public Yandex playlist import by link, playlist refresh, optional removal of tracks missing from the source, Yandex ID login, encrypted token storage, account playlist import, individual track import and authenticated MP3 stream resolution/playback; public VK playlist and individual track metadata import plus fresh audio stream URL resolution for Media3 playback; per-track VK/Yandex offline MP3 download, progress feedback, audio-file validation and offline-copy deletion; sequential playlist-wide batch download with per-track progress, cancellation, offline-storage usage and cleanup controls, and offline-file cleanup when deleting a playlist.
 
-Still incomplete: VK audio stream resolution/playback (anonymous access may be restricted by VK); sleep timer, equalizer, FFT spectrum, full settings, export/share, and end-to-end testing on physical Android devices. The Android branch is not yet feature-equivalent to iOS.
+Still incomplete: VK audio stream resolution/playback (anonymous access may be restricted by VK); full settings, export/share, and end-to-end testing on physical Android devices. The Android branch is not yet feature-equivalent to iOS.
 
 
 ## Build distribution
