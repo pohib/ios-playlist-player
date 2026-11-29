@@ -149,7 +149,7 @@ enum LocalImageCache {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 64 * 1024 * 1024
         return cache
-    }
+    }()
 
     static func cachedImage(at url: URL) -> UIImage? {
         cache.object(forKey: url.path as NSString)
