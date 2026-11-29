@@ -66,8 +66,8 @@
    xcodegen
    open PlaylistPlayer.xcodeproj
    ```
-5. В Apple Developer создай явный App ID с тем же Bundle Identifier, который будет у приложения, и включи для него **MusicKit** в разделе **App Services**.
-6. В Xcode выбери target **PlaylistPlayer**, открой **Signing & Capabilities**, укажи свою Team и задай тот же Bundle Identifier, что зарегистрирован в Apple Developer.
+5. Выбери собственный явный Bundle Identifier и укажи его в `PRODUCT_BUNDLE_IDENTIFIER` в `project.yml`. Зарегистрируй App ID с точно таким же идентификатором в Apple Developer и включи для него **MusicKit** в разделе **App Services**.
+6. В Xcode выбери target **PlaylistPlayer**, открой **Signing & Capabilities** и укажи свою Team. Проверь, что Bundle Identifier совпадает с зарегистрированным App ID. Для IPA из GitHub Actions изменение в `project.yml` обязательно — XcodeGen пересоздаёт проект из этого файла.
 7. Для доступа к личной медиатеке добавь capability **Media Library**, если она доступна для выбранной платформы и команды. Не добавляй `com.apple.developer.music-kit` вручную: MusicKit App Service связывается с Bundle ID на стороне Apple.
 8. Выбери iPhone или симулятор и запусти сборку.
 
