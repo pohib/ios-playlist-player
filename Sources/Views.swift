@@ -33,6 +33,7 @@ struct RootView: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var library: LibraryStore
     @State private var showPlayer = false
+    @State private var showYandexSettings = false
 
     var body: some View {
         NavigationStack {
@@ -110,7 +111,10 @@ struct PlaylistsView: View {
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                Button { showEQ = true } label: { Image(systemName: "slider.vertical.3") }
+                Menu {
+                    Button("Эквалайзер", systemImage: "slider.vertical.3") { showEQ = true }
+                    Button("Яндекс Музыка", systemImage: "key.horizontal") { showYandexSettings = true }
+                } label: { Image(systemName: "slider.vertical.3") }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -130,6 +134,7 @@ struct PlaylistsView: View {
             }
         }
         .sheet(isPresented: $showEQ) { EqualizerView() }
+        .sheet(isPresented: $showYandexSettings) { YandexSettingsView() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder],
                       allowsMultipleSelection: true) { result in
@@ -618,11 +623,11 @@ struct PlaylistDetailView: View {
                 Button("В обратном порядке") { library.sortTracks(in: playlistID, by: .reverse) }
             }
             Divider()
-            if !playlist.vkTracks.isEmpty {
+            if !playlist.downloadableTracks.isEmpty {
                 Button("Скачать для офлайн", systemImage: "arrow.down.circle") {
                     downloads.start(playlistID: playlistID, library: library)
                 }
-                if playlist.downloadedVKCount > 0 {
+                if playlist.downloadedCount > 0 {
                     Button("Удалить загрузки", systemImage: "trash", role: .destructive) {
                         library.removeDownloads(in: playlistID)
                     }
@@ -762,7 +767,7 @@ struct PlaylistDetailView: View {
                     }
                     Button { showWizard = true } label: { Label("Привязать по ссылкам VK", systemImage: "link") }
                         .buttonStyle(SoftButtonStyle())
-                    Text("Звук из Яндекс Музыки приложение не скачивает. Подбери такие же треки в своей библиотеке или в папке с твоей музыкой, либо нажми на трек и привяжи ссылку VK. После этого их можно скачать для офлайн.")
+                    Text("Для прямого воспроизведения и офлайн-загрузки треков Яндекс Музыки подключи OAuth-токен в настройках приложения. Альтернатива — привязать звук VK или локальный файл.")
                         .font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .padding(14)
@@ -968,6 +973,58 @@ struct TrackLinkSheet: View {
     }
 }
 
+
+// MARK: - Доступ к Яндекс Музыке
+
+struct YandexSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var token = YandexCredentials.token ?? ""
+    @State private var showToken = false
+    @State private var status: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("OAuth-токен") {
+                    Group {
+                        if showToken {
+                            TextField("Вставь токен Яндекс Музыки", text: $token)
+                        } else {
+                            SecureField("Вставь токен Яндекс Музыки", text: $token)
+                        }
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    Toggle("Показать токен", isOn: $showToken)
+                    Button("Сохранить токен") {
+                        YandexCredentials.token = token
+                        status = YandexCredentials.token == nil ? "Токен не сохранён." : "Токен сохранён в Keychain этого устройства."
+                    }
+                    .disabled(token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if YandexCredentials.token != nil {
+                        Button("Удалить токен", role: .destructive) {
+                            YandexCredentials.token = nil
+                            token = ""
+                            status = "Токен удалён."
+                        }
+                    }
+                    if let status { Text(status).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Section {
+                    Text("Для полного воспроизведения нужен OAuth-токен аккаунта Яндекс Музыки с активным доступом к трекам. Без авторизации API обычно возвращает только короткие preview. Токен хранится в системном Keychain и не отправляется никуда, кроме api.music.yandex.net.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("Яндекс Музыка")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Готово") { dismiss() } }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
 // MARK: - Загрузки
 
 struct DownloadPanel: View {
@@ -976,7 +1033,7 @@ struct DownloadPanel: View {
     @EnvironmentObject var downloads: DownloadManager
 
     var body: some View {
-        let total = playlist.vkTracks.count
+        let total = playlist.downloadableTracks.count
         if total > 0 {
             VStack(spacing: 8) {
                 if let job = downloads.jobs[playlist.id] {
@@ -990,7 +1047,7 @@ struct DownloadPanel: View {
                     Text("Скачивание \(job.done + job.failed) из \(job.total) · \(job.current)")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 } else {
-                    let done = playlist.downloadedVKCount
+                    let done = playlist.downloadedCount
                     Button {
                         downloads.start(playlistID: playlist.id, library: library)
                     } label: {

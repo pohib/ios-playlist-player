@@ -22,6 +22,8 @@ struct Track: Identifiable, Codable {
     var folder: String?
     /// Обложка, извлечённая из тегов локального файла
     var coverFilename: String?
+    /// true для файла, загруженного из VK/Яндекс Музыки; позволяет удалить только офлайн-копии
+    var isOfflineDownload: Bool?
     /// true — трек добавлен отдельной ссылкой (обновление плейлиста его не удаляет)
     var addedManually: Bool?
     /// id трека в Яндекс Музыке
@@ -71,8 +73,11 @@ struct Playlist: Identifiable, Codable {
 extension Playlist {
     /// Треки со звуком из VK (их можно скачать для офлайн)
     var vkTracks: [Track] { tracks.filter { $0.vkAudioId != nil } }
+    var yandexTracks: [Track] { tracks.filter { $0.source == .yandex && $0.vkAudioId == nil } }
+    var downloadableTracks: [Track] { tracks.filter { $0.vkAudioId != nil || $0.source == .yandex } }
     var playable: [Track] { tracks.filter { $0.isPlayable } }
     var downloadedVKCount: Int { vkTracks.filter { $0.localFilename != nil }.count }
+    var downloadedCount: Int { downloadableTracks.filter { $0.localFilename != nil }.count }
     var totalSeconds: Int { tracks.reduce(0) { $0 + $1.duration } }
 
     var summary: String {

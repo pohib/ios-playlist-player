@@ -319,18 +319,18 @@ final class PlayerManager: ObservableObject {
         if let url = AudioPaths.url(for: track), FileManager.default.fileExists(atPath: url.path) {
             return .file(url)
         }
-        guard let id = track.vkAudioId else {
-            throw AppError(message: track.source == .yandex
-                           ? "Нет звука: привяжи трек VK или файл."
-                           : "Файл не найден на устройстве.")
+        if let id = track.vkAudioId {
+            // VK: mp3 кэшируется целиком и играет через engine (эквалайзер + спектр)
+            let info = try await VKClient.shared.streamInfo(audioId: id)
+            if info.format == "mp3", let cached = try? await StreamCache.shared.fetch(audioId: id, from: info.url) {
+                return .file(cached)
+            }
+            return .hls(info.url)
         }
-        // 2. VK: mp3 кэшируется целиком и играет через engine (эквалайзер + спектр)
-        let info = try await VKClient.shared.streamInfo(audioId: id)
-        if info.format == "mp3", let cached = try? await StreamCache.shared.fetch(audioId: id, from: info.url) {
-            return .file(cached)
+        if track.source == .yandex {
+            return .hls(try await YandexClient.shared.audioURL(for: track))
         }
-        // 3. Запасной вариант: потоковое воспроизведение (HLS) без эквалайзера
-        return .hls(info.url)
+        throw AppError(message: "Файл не найден на устройстве.")
     }
 
     private func start(_ playable: Playable) throws {

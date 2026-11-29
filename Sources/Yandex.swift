@@ -1,4 +1,6 @@
 import Foundation
+import Security
+import CryptoKit
 
 // MARK: - Разбор ссылок Яндекс Музыки
 
@@ -67,6 +69,50 @@ enum YandexURL {
 
 /// Читает метаданные публичных плейлистов и треков через неофициальный веб-API Яндекс Музыки.
 /// Аудио не скачивается и не воспроизводится: звук подключается привязкой трека VK или файла.
+enum YandexCredentials {
+    private static let service = "com.pohib.playlistplayer.yandex"
+
+    static var token: String? {
+        get {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne
+            ]
+            var item: CFTypeRef?
+            guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+                  let data = item as? Data,
+                  let value = String(data: data, encoding: .utf8) else { return nil }
+            return value
+        }
+        set {
+            let query: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service
+            ]
+            SecItemDelete(query as CFDictionary)
+            guard let value = newValue?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !value.isEmpty, let data = value.data(using: .utf8) else { return }
+            var item = query
+            item[kSecValueData as String] = data
+            item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            SecItemAdd(item as CFDictionary, nil)
+        }
+    }
+}
+
+private final class YandexDownloadXML: NSObject, XMLParserDelegate {
+    var values: [String: String] = [:]
+    private var current = ""
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String : String] = [:]) {
+        current = elementName
+    }
+    func parser(_ parser: XMLParser, foundCharacters string: String) {
+        values[current, default: ""] += string
+    }
+}
+
 final class YandexClient {
     static let shared = YandexClient()
 
@@ -86,6 +132,9 @@ final class YandexClient {
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("Yandex-Music-API", forHTTPHeaderField: "User-Agent")
         req.setValue("YandexMusicAndroid/24023231", forHTTPHeaderField: "X-Yandex-Music-Client")
+        if let token = YandexCredentials.token {
+            req.setValue("OAuth \(token)", forHTTPHeaderField: "Authorization")
+        }
         if let form {
             var allowed = CharacterSet.alphanumerics
             allowed.insert(charactersIn: "-._~")
@@ -175,6 +224,46 @@ final class YandexClient {
         var t = track
         t.addedManually = true
         return t
+    }
+
+    /// Возвращает URL аудиопотока для воспроизведения. Полный каталог доступен при авторизации;
+    /// без токена Яндекс обычно отдаёт только preview-варианты.
+    func audioURL(for track: Track) async throws -> URL {
+        guard let id = track.ymId else { throw AppError(message: "У трека нет ID Яндекс Музыки.") }
+        guard YandexCredentials.token != nil else {
+            throw AppError(message: "Для воспроизведения треков Яндекс Музыки подключи OAuth-токен в настройках приложения.")
+        }
+        let result = try await request("/tracks/\(id)/download-info") as? [[String: Any]] ?? []
+        let variants = result.filter { ($0["preview"] as? Bool) != true }
+        guard let variant = variants
+            .filter({ ($0["codec"] as? String)?.lowercased() == "mp3" })
+            .max(by: { ($0["bitrateInKbps"] as? Int ?? 0) < ($1["bitrateInKbps"] as? Int ?? 0) }),
+              let raw = variant["downloadInfoUrl"] as? String,
+              let infoURL = URL(string: raw) else {
+            throw AppError(message: "Яндекс не предоставил полный аудиопоток. Проверь подписку и доступ к треку.")
+        }
+        if raw.lowercased().contains(".m3u8") { return infoURL }
+        var request = URLRequest(url: infoURL)
+        request.setValue("Yandex-Music-API", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw AppError(message: "Не удалось получить аудиопоток Яндекс Музыки.")
+        }
+        let xml = YandexDownloadXML()
+        let parser = XMLParser(data: data)
+        parser.delegate = xml
+        guard parser.parse(),
+              let host = xml.values["host"], let path = xml.values["path"],
+              let ts = xml.values["ts"], let salt = xml.values["s"] else {
+            throw AppError(message: "Яндекс вернул неподдерживаемый формат аудиопотока.")
+        }
+        let signatureInput = "XGRlBW9FXlekgbPrRHuSi" + String(path.dropFirst()) + salt
+        let digest = Insecure.MD5.hash(data: Data(signatureInput.utf8))
+        let signature = digest.map { String(format: "%02x", $0) }.joined()
+        guard let url = URL(string: "https://\(host)/get-mp3/\(signature)/\(ts)\(path)") else {
+            throw AppError(message: "Яндекс вернул некорректную ссылку на аудио.")
+        }
+        return url
     }
 
     // MARK: Разбор

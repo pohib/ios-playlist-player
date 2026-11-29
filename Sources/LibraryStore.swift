@@ -281,16 +281,18 @@ final class LibraryStore: ObservableObject {
             guard let i = p.tracks.firstIndex(where: { $0.id == trackID }) else { return }
             p.tracks[i].localFilename = filename
             p.tracks[i].folder = id.uuidString
+            p.tracks[i].isOfflineDownload = true
         }
     }
 
     /// Удаляет скачанные файлы треков VK; сами треки остаются и играют по сети
     func removeDownloads(in id: UUID) {
         mutate(id) { p in
-            for i in p.tracks.indices where p.tracks[i].vkAudioId != nil && p.tracks[i].localFilename != nil {
+            for i in p.tracks.indices where p.tracks[i].isOfflineDownload == true && p.tracks[i].localFilename != nil {
                 Self.removeFiles(of: p.tracks[i])
                 p.tracks[i].localFilename = nil
                 p.tracks[i].folder = nil
+                p.tracks[i].isOfflineDownload = nil
             }
         }
     }

@@ -87,7 +87,7 @@ final class DownloadManager: ObservableObject {
 
     func start(playlistID id: UUID, library: LibraryStore) {
         guard tasks[id] == nil, let playlist = library.playlist(id: id) else { return }
-        let pending = playlist.vkTracks.filter { !library.hasFile($0) }
+        let pending = playlist.downloadableTracks.filter { !library.hasFile($0) }
         guard !pending.isEmpty else { return }
         results[id] = nil
         jobs[id] = Job(total: pending.count)
@@ -98,17 +98,27 @@ final class DownloadManager: ObservableObject {
                 if Task.isCancelled { break }
                 self?.jobs[id]?.current = track.title
                 do {
-                    guard let audioId = track.vkAudioId else { throw AppError(message: "Нет идентификатора VK.") }
-                    let info = try await VKClient.shared.streamInfo(audioId: audioId)
-                    guard info.format == "mp3" else {
-                        throw AppError(message: "VK отдаёт этот трек только потоком HLS: офлайн недоступно.")
+                    let audioURL: URL
+                    if let audioId = track.vkAudioId {
+                        let info = try await VKClient.shared.streamInfo(audioId: audioId)
+                        guard info.format == "mp3" else {
+                            throw AppError(message: "VK отдаёт этот трек только потоком HLS: офлайн недоступно.")
+                        }
+                        audioURL = info.url
+                    } else if track.source == .yandex {
+                        audioURL = try await YandexClient.shared.audioURL(for: track)
+                    } else {
+                        throw AppError(message: "Для трека нет доступного источника аудио.")
+                    }
+                    guard !audioURL.absoluteString.lowercased().contains(".m3u8") else {
+                        throw AppError(message: "Яндекс предоставил поток HLS. Его можно слушать онлайн, но сохранить как один офлайн-файл нельзя.")
                     }
                     let name = "\(track.id.uuidString).mp3"
                     let dest = AudioPaths.ensureDirectory(for: id).appendingPathComponent(name)
-                    try await FileDownloader.download(info.url, to: dest)
+                    try await FileDownloader.download(audioURL, to: dest)
                     guard FileDownloader.isReadableAudio(dest) else {
                         try? FileManager.default.removeItem(at: dest)
-                        throw AppError(message: "VK отдал не аудиофайл: офлайн недоступно.")
+                        throw AppError(message: "Источник не отдал совместимый аудиофайл: офлайн недоступно.")
                     }
                     library?.markDownloaded(trackID: track.id, in: id, filename: name)
                     self?.jobs[id]?.done += 1
