@@ -201,8 +201,10 @@ final class SpectrumModel: ObservableObject {
     }
 
     func decay() {
-        bars = bars.map { $0 < 0.01 ? 0 : $0 * 0.8 }
-        peaks = peaks.map { $0 < 0.01 ? 0 : $0 - 0.03 }
+        for index in bars.indices {
+            bars[index] = bars[index] < 0.01 ? 0 : bars[index] * 0.8
+            peaks[index] = peaks[index] < 0.01 ? 0 : peaks[index] - 0.03
+        }
     }
 }
 
@@ -218,6 +220,8 @@ final class SpectrumAnalyzer {
     private var imag = [Float](repeating: 0, count: SpectrumAnalyzer.n / 2)
     private var mags = [Float](repeating: 0, count: SpectrumAnalyzer.n / 2)
     private var ref: Float = 40
+    private var analyzedSampleRate: Double = 0
+    private var frequencyBands: [(lower: Int, upper: Int, correction: Float)] = []
     private let bars: Int
 
     init(bars: Int) {
@@ -254,21 +258,29 @@ final class SpectrumAnalyzer {
             }
         }
 
-        let sr = Float(buffer.format.sampleRate)
-        let binHz = sr / Float(n)
-        let fMin: Float = 30
-        let fMax: Float = min(16000, sr / 2 - 1)
+        if buffer.format.sampleRate != analyzedSampleRate {
+            let sr = Float(buffer.format.sampleRate)
+            let binHz = sr / Float(n)
+            let fMin: Float = 30
+            let fMax: Float = min(16000, sr / 2 - 1)
+            frequencyBands = (0..<bars).map { band in
+                let f0 = fMin * powf(fMax / fMin, Float(band) / Float(bars))
+                let f1 = fMin * powf(fMax / fMin, Float(band + 1) / Float(bars))
+                let lower = max(1, Int(f0 / binHz))
+                let upper = max(lower, min(n / 2 - 1, Int(f1 / binHz)))
+                let correction = 3 * log2f(sqrtf(f0 * f1) / 1000)
+                return (lower: lower, upper: upper, correction: correction)
+            }
+            analyzedSampleRate = buffer.format.sampleRate
+        }
+
         var dbs = [Float](repeating: -120, count: bars)
-        for b in 0..<bars {
-            let f0 = fMin * powf(fMax / fMin, Float(b) / Float(bars))
-            let f1 = fMin * powf(fMax / fMin, Float(b + 1) / Float(bars))
-            let i0 = max(1, Int(f0 / binHz))
-            let i1 = max(i0, min(n / 2 - 1, Int(f1 / binHz)))
+        for (band, range) in frequencyBands.enumerated() {
             var peak: Float = 0
-            for i in i0...i1 { peak = max(peak, mags[i]) }
-            let center = sqrtf(f0 * f1)
-            
-            dbs[b] = 10 * log10f(max(peak, 1e-12)) + 3 * log2f(center / 1000)
+            for index in range.lower...range.upper {
+                peak = max(peak, mags[index])
+            }
+            dbs[band] = 10 * log10f(max(peak, 1e-12)) + range.correction
         }
         let frameMax = dbs.max() ?? -120
         ref = max(frameMax, ref - 0.15, 10)
