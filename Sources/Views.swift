@@ -1948,18 +1948,18 @@ private struct SpectrumAnalyzerBackground: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive && spectrum.bars.allSatisfy { $0 < 0.015 })) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive)) { timeline in
             Canvas { context, size in
                 guard size.width > 0, size.height > 0 else { return }
                 let count = SpectrumModel.barCount
                 let gap: CGFloat = 2.0
                 let barWidth = max(1, (size.width - CGFloat(count - 1) * gap) / CGFloat(count))
                 let phase = timeline.date.timeIntervalSinceReferenceDate
-                let hasSignal = spectrum.bars.contains { $0 > 0.015 }
+                let hasRealFrames = !spectrum.history.isEmpty
 
                 for index in 0..<count {
                     let measured = CGFloat(spectrum.bars[index])
-                    let level = hasSignal ? max(0.045, measured) : fallbackLevel(index: index, phase: phase)
+                    let level = hasRealFrames ? max(0.035, measured) : fallbackLevel(index: index, phase: phase)
                     let barHeight = max(3, size.height * min(0.96, level * 1.08))
                     let x = CGFloat(index) * (barWidth + gap)
                     let rect = CGRect(x: x, y: size.height - barHeight, width: barWidth, height: barHeight)
@@ -1974,8 +1974,10 @@ private struct SpectrumAnalyzerBackground: View {
                         startPoint: CGPoint(x: x, y: size.height),
                         endPoint: CGPoint(x: x, y: size.height - barHeight)
                     ))
-                    context.addFilter(.blur(radius: 3))
-                    context.fill(path, with: .color(Color(red: 0.48, green: 0.36, blue: 1.0).opacity(0.12)))
+                    context.drawLayer { glow in
+                        glow.addFilter(.blur(radius: 3))
+                        glow.fill(path, with: .color(Color(red: 0.48, green: 0.36, blue: 1.0).opacity(0.18)))
+                    }
                 }
             }
         }
