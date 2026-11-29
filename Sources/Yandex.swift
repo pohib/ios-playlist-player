@@ -65,6 +65,14 @@ enum YandexURL {
     }
 }
 
+struct YandexAccountPlaylist: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let url: String
+    let trackCount: Int
+    let coverURL: String?
+}
+
 // MARK: - Клиент (только метаданные: названия, исполнители, длительность, обложки)
 
 /// Читает метаданные и разрешает доступные аудиопотоки через неофициальный веб-API Яндекс Музыки.
@@ -386,6 +394,39 @@ final class YandexClient {
     }
 
     // MARK: Публичные методы
+
+    /// Возвращает все плейлисты текущего авторизованного аккаунта.
+    func fetchAccountPlaylists() async throws -> [YandexAccountPlaylist] {
+        guard YandexCredentials.token != nil else {
+            throw AppError(message: "Сначала подключи аккаунт Яндекс Музыки в настройках.")
+        }
+        guard let status = try await request("/account/status") as? [String: Any],
+              let account = status["account"] as? [String: Any],
+              let uid = Self.string(account["uid"]) else {
+            throw AppError(message: "Не удалось определить пользователя Яндекс Музыки. Переподключи аккаунт.")
+        }
+        guard let raw = try await request("/users/\\(uid)/playlists/list") as? [[String: Any]] else {
+            throw AppError(message: "Яндекс Музыка вернула список плейлистов в неизвестном формате.")
+        }
+        let playlists = raw.compactMap { item -> YandexAccountPlaylist? in
+            guard let kind = Self.string(item["kind"]), !kind.isEmpty else { return nil }
+            let owner = Self.string(item["uid"]) ?? uid
+            let title = (item["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let count = (item["trackCount"] as? NSNumber)?.intValue ?? (item["tracks"] as? [Any])?.count ?? 0
+            let cover = (item["cover"] as? [String: Any])?["uri"] as? String
+                ?? item["coverUri"] as? String
+            return YandexAccountPlaylist(
+                id: "\\(owner):\\(kind)",
+                title: title?.isEmpty == false ? String(title!.prefix(120)) : "Плейлист",
+                url: "https://music.yandex.ru/users/\\(owner)/playlists/\\(kind)",
+                trackCount: max(0, count),
+                coverURL: Self.coverURL(cover)
+            )
+        }
+        return playlists.sorted {
+            $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+    }
 
     func fetchPlaylist(url: String) async throws -> (title: String, tracks: [Track]) {
         let path: String
