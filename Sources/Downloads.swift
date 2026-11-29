@@ -17,7 +17,42 @@ enum FileDownloader {
         try fm.moveItem(at: tmp, to: dest)
     }
 
-    /// Проверка, что скачан настоящий аудиофайл, а не плейлист m3u8 или HTML
+    /// Сохраняет прямой аудиофайл или экспортирует доступный HLS-поток в локальный M4A.
+    /// Экспорт выполняется самим AVFoundation; защищённые/недоступные потоки не обходятся.
+    static func downloadAudio(_ url: URL, to dest: URL) async throws {
+        if url.absoluteString.lowercased().contains(".m3u8") {
+            try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: dest)
+            let asset = AVURLAsset(url: url, options: [
+                "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": "Yandex-Music-API"]
+            ])
+            guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+                throw AppError(message: "iOS не может экспортировать этот поток для офлайн.")
+            }
+            exporter.outputURL = dest
+            exporter.outputFileType = .m4a
+            exporter.shouldOptimizeForNetworkUse = true
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                exporter.exportAsynchronously {
+                    switch exporter.status {
+                    case .completed: continuation.resume()
+                    case .failed, .cancelled:
+                        continuation.resume(throwing: exporter.error ?? AppError(message: "Не удалось сохранить аудиопоток."))
+                    default:
+                        continuation.resume(throwing: AppError(message: "Экспорт аудио завершился без результата."))
+                    }
+                }
+            }
+        } else {
+            try await download(url, to: dest)
+        }
+        guard isReadableAudio(dest) else {
+            try? FileManager.default.removeItem(at: dest)
+            throw AppError(message: "Источник не отдал совместимый аудиофайл: офлайн недоступно.")
+        }
+    }
+
+    /// Проверка, что файл действительно можно открыть как аудио.
     static func isReadableAudio(_ url: URL) -> Bool {
         (try? AVAudioFile(forReading: url)) != nil
     }
@@ -110,16 +145,10 @@ final class DownloadManager: ObservableObject {
                     } else {
                         throw AppError(message: "Для трека нет доступного источника аудио.")
                     }
-                    guard !audioURL.absoluteString.lowercased().contains(".m3u8") else {
-                        throw AppError(message: "Яндекс предоставил поток HLS. Его можно слушать онлайн, но сохранить как один офлайн-файл нельзя.")
-                    }
-                    let name = "\(track.id.uuidString).mp3"
+                    let isHLS = audioURL.absoluteString.lowercased().contains(".m3u8")
+                    let name = "\(track.id.uuidString).\(isHLS && track.source == .yandex && track.vkAudioId == nil ? "m4a" : "mp3")"
                     let dest = AudioPaths.ensureDirectory(for: id).appendingPathComponent(name)
-                    try await FileDownloader.download(audioURL, to: dest)
-                    guard FileDownloader.isReadableAudio(dest) else {
-                        try? FileManager.default.removeItem(at: dest)
-                        throw AppError(message: "Источник не отдал совместимый аудиофайл: офлайн недоступно.")
-                    }
+                    try await FileDownloader.downloadAudio(audioURL, to: dest)
                     library?.markDownloaded(trackID: track.id, in: id, filename: name)
                     self?.jobs[id]?.done += 1
                 } catch {
