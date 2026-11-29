@@ -52,7 +52,7 @@ struct Track: Identifiable, Codable {
     }
 
     /// Есть локальный файл, VK-источник или ID Яндекс-трека для потокового воспроизведения
-    var isPlayable: Bool { localFilename != nil || vkAudioId != nil || (source == .yandex && ymId != nil) }
+    var isPlayable: Bool { localFilename != nil || vkAudioId != nil || (source == .yandex && ymId != nil) || (source == .appleMusic && appleMusicID != nil) }
 
     /// Ключ избранного: один и тот же трек в разных плейлистах — одно избранное
     var favoriteKey: String {
