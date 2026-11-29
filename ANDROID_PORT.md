@@ -7,7 +7,7 @@ This branch is the native Android implementation of the iOS Playlist Player. The
 The reference README and Swift sources describe these capabilities. Each item must be implemented and verified before parity is claimed.
 
 - [x] Persistent library and playlists; singles bucket for imported loose tracks; favorites bucket and favorite toggles.
-- [x] Public VK playlist metadata import, VK track links, playlist refresh/order reconciliation and optional removal of missing tracks; fresh MP3/HLS stream URL resolution is connected to Media3. Real account/device stream availability remains to be verified.
+- [x] Public VK playlist metadata import, VK app share-link parsing with access keys and a non-blocking warning for ordinary links without a key, VK track links, playlist refresh/order reconciliation and optional removal of missing tracks; fresh MP3/HLS stream URL resolution is connected to Media3. Real account/device stream availability remains to be verified.
 - [x] Yandex public playlist import by link, refresh with manual-order preservation and an optional remove-missing switch; Yandex ID Device Flow, encrypted token storage via Android Keystore, account playlist import, individual track-link import and authenticated MP3 stream resolution/playback. [ ] VK/Yandex remote playback validation on a physical device.
 - [x] Local audio import using Storage Access Framework; folder-tree import preserving folder-to-playlist structure and metadata/artwork.
 - [x] Playlist management: create, rename, delete; track delete/favorites; metadata editing; search and sorting; persistent manual reorder; multi-select, duplicate, copy and move.
