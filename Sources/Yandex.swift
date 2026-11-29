@@ -1,6 +1,8 @@
 import Foundation
 import Security
 import CryptoKit
+import AuthenticationServices
+import UIKit
 
 // MARK: - Разбор ссылок Яндекс Музыки
 
@@ -71,6 +73,15 @@ enum YandexURL {
 enum YandexCredentials {
     private static let service = "com.pohib.playlistplayer.yandex"
 
+    static var clientID: String? {
+        get { UserDefaults.standard.string(forKey: "yandex.oauth.client_id") }
+        set {
+            let value = newValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if value.isEmpty { UserDefaults.standard.removeObject(forKey: "yandex.oauth.client_id") }
+            else { UserDefaults.standard.set(value, forKey: "yandex.oauth.client_id") }
+        }
+    }
+
     static var token: String? {
         get {
             let query: [String: Any] = [
@@ -98,6 +109,110 @@ enum YandexCredentials {
             item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             SecItemAdd(item as CFDictionary, nil)
         }
+    }
+}
+
+
+/// Авторизация через системное окно браузера. Пароль Яндекса приложение не видит.
+@MainActor
+final class YandexOAuthLogin: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var session: ASWebAuthenticationSession?
+
+    func signIn(clientID: String) async throws {
+        let client = clientID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !client.isEmpty else { throw AppError(message: "Укажи Client ID приложения Яндекс OAuth.") }
+
+        let verifier = Self.randomString(length: 64)
+        let challenge = Self.base64URL(SHA256.hash(data: Data(verifier.utf8)))
+        let state = Self.randomString(length: 32)
+        let redirectURI = "playlistplayer://yandex-auth"
+
+        var components = URLComponents(string: "https://oauth.yandex.ru/authorize")!
+        components.queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: client),
+            URLQueryItem(name: "redirect_uri", value: redirectURI),
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256")
+        ]
+        guard let authURL = components.url else { throw AppError(message: "Не удалось сформировать ссылку входа Яндекс ID.") }
+
+        let callback: URL = try await withCheckedThrowingContinuation { continuation in
+            let auth = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "playlistplayer") { url, error in
+                if let error { continuation.resume(throwing: error); return }
+                guard let url else {
+                    continuation.resume(throwing: AppError(message: "Яндекс не вернул адрес завершения авторизации."))
+                    return
+                }
+                continuation.resume(returning: url)
+            }
+            auth.presentationContextProvider = self
+            auth.prefersEphemeralWebBrowserSession = false
+            self.session = auth
+            if !auth.start() {
+                self.session = nil
+                continuation.resume(throwing: AppError(message: "Не удалось открыть окно входа Яндекс ID."))
+            }
+        }
+        session = nil
+
+        let values = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        guard values.first(where: { $0.name == "state" })?.value == state else {
+            throw AppError(message: "Проверка безопасности OAuth не пройдена (state не совпал).")
+        }
+        if let error = values.first(where: { $0.name == "error" })?.value {
+            throw AppError(message: "Яндекс OAuth: \(error).")
+        }
+        guard let code = values.first(where: { $0.name == "code" })?.value else {
+            throw AppError(message: "Яндекс не вернул код авторизации.")
+        }
+
+        var request = URLRequest(url: URL(string: "https://oauth.yandex.ru/token")!)
+        request.httpMethod = "POST"
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        let fields = [
+            "grant_type": "authorization_code",
+            "code": code,
+            "client_id": client,
+            "redirect_uri": redirectURI,
+            "code_verifier": verifier
+        ]
+        request.httpBody = fields.map { key, value in
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+            return "\(key)=\(value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value)"
+        }.joined(separator: "&").data(using: .utf8)
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let payload = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let token = payload["access_token"] as? String, !token.isEmpty else {
+            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error_description"] as? String
+            throw AppError(message: detail ?? "Яндекс не выдал OAuth-токен. Проверь Client ID и Redirect URI приложения.")
+        }
+        YandexCredentials.clientID = client
+        YandexCredentials.token = token
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
+    }
+
+    private static func randomString(length: Int) -> String {
+        let alphabet = Array("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        var bytes = [UInt8](repeating: 0, count: length)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return String(bytes.map { alphabet[Int($0) % alphabet.count] })
+    }
+
+    private static func base64URL(_ digest: SHA256.Digest) -> String {
+        Data(digest).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 }
 
