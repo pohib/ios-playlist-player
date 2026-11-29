@@ -431,6 +431,42 @@ final class LibraryStore: ObservableObject {
         return playlist.id
     }
 
+    /// Импортирует пользовательские JSON-экспорты Spotify. Содержимое используется только как метаданные.
+    func importSpotifyExports(_ urls: [URL]) async throws -> (playlists: Int, tracks: Int) {
+        var importedPlaylists = 0
+        var importedTracks = 0
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let data = try Data(contentsOf: url)
+            let exports = try SpotifyExportParser.parse(data)
+            for item in exports {
+                if let spotifyID = item.spotifyID,
+                   playlists.contains(where: { $0.spotifyID == spotifyID }) {
+                    continue
+                }
+                let uniqueTracks = item.tracks.reduce(into: [Track]()) { result, track in
+                    guard let key = track.identityKey,
+                          !result.contains(where: { $0.identityKey == key }) else { return }
+                    result.append(track)
+                }
+                let sourceURL = item.spotifyID.map { "https://open.spotify.com/playlist/\($0)" }
+                let playlist = Playlist(
+                    title: item.name,
+                    sourceURL: sourceURL,
+                    tracks: uniqueTracks,
+                    lastSyncedAt: Date(),
+                    spotifyID: item.spotifyID
+                )
+                playlists.insert(playlist, at: 0)
+                importedPlaylists += 1
+                importedTracks += uniqueTracks.count
+            }
+        }
+        if importedPlaylists > 0 { save() }
+        return (importedPlaylists, importedTracks)
+    }
+
     private static let appleMusicLibrarySongsID = "library-songs"
 
     private func existingAppleMusicPlaylist(id: String, url: String?) -> Playlist? {
