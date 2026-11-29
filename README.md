@@ -136,10 +136,12 @@ Apple Music записи хранятся как метаданные с ори�
 .
 ├── Sources/
 │   ├── PlaylistPlayerApp.swift       # Точка входа и корневая конфигурация
-│   ├── HomeViews.swift               # Главный экран, плейлисты и управление библиотекой
+│   ├── HomeViews.swift               # Главный экран и поиск по библиотеке
+│   ├── PlaylistCollectionViews.swift # Карточки, создание и управление плейлистами
 │   ├── PlaylistDetailViews.swift    # Экран плейлиста и редактирование треков
 │   ├── ServiceViews.swift            # Импорт и экраны подключённых сервисов
-│   ├── PlayerViews.swift             # Мини-плеер, полный плеер, очередь и загрузки
+│   ├── PlayerComponents.swift        # Мини-плеер, строки треков и загрузки
+│   ├── FullPlayerViews.swift        # Полный плеер, очередь и таймер сна
 │   ├── Models.swift                  # Модели библиотеки и треков
 │   ├── LibraryStore.swift      # Локальная библиотека и операции с плейлистами
 │   ├── PlayerManager.swift     # Очередь, состояние и управление плеером
