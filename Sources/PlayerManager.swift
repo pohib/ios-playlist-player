@@ -562,15 +562,17 @@ final class PlayerManager: ObservableObject {
     }
 
     private func loadArtwork(for track: Track) {
-        if let url = AudioPaths.coverURL(for: track), let image = LocalImageCache.image(at: url) {
-            artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-            return
-        }
-        guard let s = track.coverURL, let url = URL(string: s) else { return }
         Task { [weak self] in
-            guard let result = try? await URLSession.shared.data(from: url),
-                  let image = UIImage(data: result.0) else { return }
-            guard let self, self.currentTrack?.id == track.id else { return }
+            var image: UIImage?
+            if let localURL = AudioPaths.coverURL(for: track) {
+                image = await LocalImageCache.loadImage(at: localURL)
+            }
+            if image == nil, let value = track.coverURL, let url = URL(string: value),
+               let result = try? await URLSession.shared.data(from: url) {
+                image = UIImage(data: result.0)
+            }
+
+            guard let self, self.currentTrack?.id == track.id, let image else { return }
             self.artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
             self.updateNowPlaying()
         }
