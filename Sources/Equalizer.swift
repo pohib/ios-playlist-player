@@ -176,6 +176,7 @@ final class SpectrumModel: ObservableObject {
     static let barCount = 40
 
     @Published var bars: [Float] = Array(repeating: 0, count: SpectrumModel.barCount)
+    @Published var peaks: [Float] = Array(repeating: 0, count: SpectrumModel.barCount)
     @Published var history: [[Float]] = []
     private let historyLimit = 72
 
@@ -184,6 +185,9 @@ final class SpectrumModel: ObservableObject {
     func push(_ new: [Float]) {
         guard new.count == Self.barCount else { return }
         bars = new
+        for i in 0..<new.count {
+            peaks[i] = max(new[i], peaks[i] - 0.012)
+        }
         history.append(new)
         if history.count > historyLimit {
             history.removeFirst(history.count - historyLimit)
@@ -192,11 +196,13 @@ final class SpectrumModel: ObservableObject {
 
     func reset() {
         bars = Array(repeating: 0, count: Self.barCount)
+        peaks = Array(repeating: 0, count: Self.barCount)
         history.removeAll(keepingCapacity: true)
     }
 
     func decay() {
         bars = bars.map { $0 < 0.01 ? 0 : $0 * 0.8 }
+        peaks = peaks.map { $0 < 0.01 ? 0 : $0 - 0.03 }
     }
 }
 
