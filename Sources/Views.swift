@@ -1857,67 +1857,109 @@ struct DownloadPanel: View {
     @EnvironmentObject var downloads: DownloadManager
     @State private var confirmRemove = false
 
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+    }
+
     var body: some View {
         let total = playlist.downloadableTracks.count
         let done = playlist.downloadedCount
         if total > 0 {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.down.to.line.compact")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(Theme.accentA)
-                        .frame(width: 38, height: 38)
-                        .background(Theme.accentA.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Офлайн-доступ").font(.subheadline.weight(.semibold))
-                        Text("\(done) из \(total) треков скачано")
-                            .font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 15) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .fill(LinearGradient(
+                                colors: [Theme.accentA.opacity(0.30), Theme.accentB.opacity(0.16)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing
+                            ))
+                        Image(systemName: "arrow.down.to.line.compact")
+                            .font(.system(size: 19, weight: .bold))
+                            .foregroundStyle(Theme.accentGradient)
                     }
-                    Spacer()
+                    .frame(width: 46, height: 46)
+                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(Theme.accentA.opacity(0.28), lineWidth: 1))
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Офлайн-доступ")
+                            .font(.system(.subheadline, design: .rounded, weight: .bold))
+                        Text("\(done) из \(total) треков скачано")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
                     if done == total {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Image(systemName: "checkmark.seal.fill")
+                            .font(.system(size: 21, weight: .semibold))
+                            .symbolRenderingMode(.palette)
+                            .foregroundStyle(.green, .green.opacity(0.18))
+                    } else {
+                        Text("\(Int(Double(done) / Double(max(total, 1)) * 100))%")
+                            .font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(Theme.accentA)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Theme.accentA.opacity(0.12), in: Capsule())
                     }
                 }
 
+                GeometryReader { geometry in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.09))
+                        Capsule()
+                            .fill(LinearGradient(
+                                colors: [Theme.accentA, Theme.accentB, Theme.accentA.opacity(0.8)],
+                                startPoint: .leading, endPoint: .trailing
+                            ))
+                            .frame(width: geometry.size.width * min(1, Double(done) / Double(max(total, 1))))
+                            .shadow(color: Theme.accentA.opacity(0.35), radius: 5, y: 1)
+                    }
+                }
+                .frame(height: 6)
+
                 if let job = downloads.jobs[playlist.id] {
-                    VStack(alignment: .leading, spacing: 7) {
-                        GeometryReader { geometry in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.09))
-                                Capsule()
-                                    .fill(Theme.accentGradient)
-                                    .frame(width: geometry.size.width * min(1, Double(job.done + job.failed) / Double(max(job.total, 1))))
-                            }
-                        }
-                        .frame(height: 7)
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .center, spacing: 8) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text("Скачивание \(job.done + job.failed) из \(job.total)")
-                                    .font(.caption.weight(.semibold).monospacedDigit())
+                                    .font(.caption.weight(.bold).monospacedDigit())
                                     .foregroundStyle(.primary)
-                                Text(job.current.isEmpty ? "Подготовка…" : job.current)
-                                    .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                Text(job.current.isEmpty ? "Подготовка файлов…" : job.current)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
                             }
                             Spacer(minLength: 4)
                             Button { downloads.cancel(playlist.id) } label: {
                                 Image(systemName: "xmark")
                                     .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 30, height: 30)
-                                    .background(Color.white.opacity(0.08), in: Circle())
+                                    .foregroundStyle(.primary.opacity(0.78))
+                                    .frame(width: 32, height: 32)
+                                    .background(Color.white.opacity(0.09), in: Circle())
+                                    .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Остановить скачивание")
                         }
+                        if job.failed > 0 {
+                            Label("Не удалось скачать: \(job.failed)", systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption2.weight(.medium))
+                                .foregroundStyle(.orange)
+                        }
                     }
+                    .padding(12)
+                    .background(Color.black.opacity(0.13), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 15).stroke(Color.white.opacity(0.07), lineWidth: 1))
                 } else {
                     HStack(spacing: 10) {
                         Button {
                             downloads.start(playlistID: playlist.id, library: library)
                         } label: {
-                            Label(done == total ? "Всё скачано" : (done == 0 ? "Скачать" : "Докачать"),
+                            Label(done == total ? "Всё скачано" : (done == 0 ? "Скачать треки" : "Докачать"),
                                   systemImage: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                                .font(.subheadline.weight(.bold))
                                 .frame(maxWidth: .infinity)
+                                .frame(height: 46)
                         }
                         .buttonStyle(GradientButtonStyle())
                         .disabled(done == total)
@@ -1928,22 +1970,46 @@ struct DownloadPanel: View {
                             } label: {
                                 Image(systemName: "trash")
                                     .font(.system(size: 15, weight: .semibold))
-                                    .frame(width: 44, height: 44)
-                                    .foregroundStyle(.red)
-                                    .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 13))
-                                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.red.opacity(0.2), lineWidth: 1))
+                                    .frame(width: 46, height: 46)
+                                    .foregroundStyle(.red.opacity(0.9))
+                                    .background(Color.red.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.red.opacity(0.22), lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Удалить скачанные файлы")
                         }
                     }
                     if let result = downloads.results[playlist.id] {
-                        Text(result).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(result)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 2)
                     }
                 }
             }
-            .padding(14)
-            .glassCard(corner: 18)
+            .padding(16)
+            .background {
+                ZStack {
+                    cardShape.fill(.ultraThinMaterial)
+                    cardShape.fill(LinearGradient(
+                        colors: [
+                            Theme.accentA.opacity(0.12),
+                            Theme.accentB.opacity(0.075),
+                            Color.white.opacity(0.025)
+                        ],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ))
+                    cardShape.stroke(
+                        LinearGradient(
+                            colors: [Theme.accentA.opacity(0.34), Color.white.opacity(0.12), Theme.accentB.opacity(0.22)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 1
+                    )
+                }
+                .shadow(color: Theme.accentA.opacity(0.10), radius: 18, y: 8)
+            }
             .padding(.horizontal, 18)
             .confirmationDialog("Удалить скачанные файлы?", isPresented: $confirmRemove, titleVisibility: .visible) {
                 Button("Удалить \(done) файлов", role: .destructive) {
