@@ -215,6 +215,42 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 },
+                onPlayNext = { track ->
+                    val active = controller
+                    val uri = track.localUri
+                    if (active == null || uri.isNullOrBlank()) {
+                        importMessage = "Добавление следующим пока доступно для локальных треков"
+                    } else {
+                        val item = MediaItem.Builder()
+                            .setMediaId(track.id)
+                            .setUri(Uri.parse(uri))
+                            .setMediaMetadata(MediaMetadata.Builder().setTitle(track.title).setArtist(track.artist)
+                                .setArtworkUri(track.coverPath?.let { Uri.fromFile(File(it)) }).build())
+                            .build()
+                        if (active.mediaItemCount == 0) {
+                            active.setMediaItem(item)
+                            active.prepare()
+                            active.play()
+                            queueTracks = listOf(track)
+                            queueIndex = 0
+                        } else {
+                            val insertAt = (active.currentMediaItemIndex + 1).coerceIn(0, active.mediaItemCount)
+                            active.addMediaItem(insertAt, item)
+                            queueTracks = queueTracks.toMutableList().apply { add(insertAt, track) }
+                            if (insertAt <= queueIndex) queueIndex++
+                            importMessage = "Добавлено следующим: ${track.title}"
+                        }
+                    }
+                },
+                onMoveQueueItem = { from, to ->
+                    val active = controller
+                    if (active != null && from in queueTracks.indices && to in queueTracks.indices && from != to) {
+                        val currentId = queueTracks.getOrNull(queueIndex)?.id
+                        active.moveMediaItem(from, to)
+                        queueTracks = queueTracks.toMutableList().apply { add(to, removeAt(from)) }
+                        queueIndex = queueTracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+                    }
+                },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
@@ -347,6 +383,8 @@ private fun PlaylistPlayerApp(
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
     onReorderTrack: (TrackEntity, Int) -> Unit,
+    onPlayNext: (TrackEntity) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
@@ -391,7 +429,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext)
                     }
                 } else {
                     SettingsPlaceholder()
@@ -413,6 +451,7 @@ private fun PlaylistPlayerApp(
                 queueIndex = queueIndex,
                 onSelectQueueItem = onSelectQueueItem,
                 onRemoveQueueItem = onRemoveQueueItem,
+                onMoveQueueItem = onMoveQueueItem,
                 onDismiss = { showFullPlayer = false },
                 onToggle = onTogglePlayback,
                 onPrevious = onPrevious,
@@ -577,7 +616,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
-    onReorderTrack: (TrackEntity, Int) -> Unit
+    onReorderTrack: (TrackEntity, Int) -> Unit,
+    onPlayNext: (TrackEntity) -> Unit
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -717,6 +757,9 @@ private fun ColumnScope.PlaylistDetailScreen(
                         IconButton(onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist }, enabled = !selectionMode) {
                             Icon(Icons.Default.Edit, "Изменить", tint = Color.LightGray)
                         }
+                        IconButton(onClick = { onPlayNext(track) }, enabled = !selectionMode) {
+                            Icon(Icons.Default.QueueMusic, "Добавить следующим", tint = Color.LightGray)
+                        }
                         IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }, enabled = !selectionMode) {
                             Icon(Icons.Default.PlayArrow, null, tint = Pink)
                         }
@@ -789,6 +832,7 @@ private fun FullPlayerDialog(
     queueIndex: Int,
     onSelectQueueItem: (Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
     onDismiss: () -> Unit,
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
@@ -868,7 +912,8 @@ private fun FullPlayerDialog(
                     onSelectQueueItem(index)
                     showQueue = false
                 },
-                onRemove = onRemoveQueueItem
+                onRemove = onRemoveQueueItem,
+                onMove = onMoveQueueItem
             )
         }
     }
@@ -880,7 +925,8 @@ private fun QueueDialog(
     currentIndex: Int,
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
-    onRemove: (Int) -> Unit
+    onRemove: (Int) -> Unit,
+    onMove: (Int, Int) -> Unit
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
@@ -907,6 +953,14 @@ private fun QueueDialog(
                                 Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             }
                             if (index == currentIndex) Text("Играет", color = Pink, style = MaterialTheme.typography.labelSmall)
+                            Column {
+                                IconButton(onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) {
+                                    Text("↑", color = if (index > 0) Color.White else Color.Gray)
+                                }
+                                IconButton(onClick = { if (index < tracks.lastIndex) onMove(index, index + 1) }, enabled = index < tracks.lastIndex) {
+                                    Text("↓", color = if (index < tracks.lastIndex) Color.White else Color.Gray)
+                                }
+                            }
                             IconButton(onClick = { onRemove(index) }) {
                                 Icon(Icons.Default.DeleteOutline, "Убрать из очереди", tint = Color.LightGray)
                             }
