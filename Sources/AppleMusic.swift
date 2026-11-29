@@ -150,7 +150,7 @@ final class AppleMusicClient {
         guard let song = try await request.response().items.first else {
             throw AppError(message: "Apple Music не вернул этот трек. Проверь ссылку и доступность в регионе аккаунта.")
         }
-        return makeTrack(song)
+        return makeTrack(song, fallbackURL: rawURL)
     }
 
     private func fetchCatalogPlaylist(id: String, fallbackURL: String?) async throws -> AppleMusicImportedPlaylist {
@@ -189,7 +189,7 @@ final class AppleMusicClient {
         return makeTrack(song)
     }
 
-    private func makeTrack(_ song: MusicKit.Song) -> Track {
+    private func makeTrack(_ song: MusicKit.Song, fallbackURL: String? = nil) -> Track {
         Track(
             source: .appleMusic,
             artist: song.artistName,
@@ -197,7 +197,7 @@ final class AppleMusicClient {
             duration: max(0, Int(song.duration ?? 0)),
             coverURL: song.artwork?.url(width: 600, height: 600)?.absoluteString,
             appleMusicID: song.id.rawValue,
-            appleMusicURL: song.url?.absoluteString
+            appleMusicURL: song.url?.absoluteString ?? fallbackURL
         )
     }
 }
