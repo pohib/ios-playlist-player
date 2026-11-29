@@ -625,7 +625,7 @@ struct PlaylistDetailView: View {
         }
     }
 
-    // MARK: инструменты режима редактирования
+    // MARK: действия с плейлистом
 
     private func editToolsMenu(_ playlist: Playlist) -> some View {
         Menu {
@@ -680,7 +680,7 @@ struct PlaylistDetailView: View {
         } label: {
             Image(systemName: "ellipsis.circle")
         }
-        .accessibilityLabel("Инструменты редактирования")
+        .accessibilityLabel("Действия с плейлистом")
     }
 
     private func exportText(_ p: Playlist) -> String {
