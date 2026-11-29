@@ -147,12 +147,52 @@ extension View {
 enum LocalImageCache {
     private static let cache = NSCache<NSString, UIImage>()
 
+    static func cachedImage(at url: URL) -> UIImage? {
+        cache.object(forKey: url.path as NSString)
+    }
+
     static func image(at url: URL) -> UIImage? {
         let key = url.path as NSString
         if let hit = cache.object(forKey: key) { return hit }
         guard let image = UIImage(contentsOfFile: url.path) else { return nil }
         cache.setObject(image, forKey: key)
         return image
+    }
+
+    static func loadImage(at url: URL) async -> UIImage? {
+        if let cached = cachedImage(at: url) { return cached }
+        let loaded = await Task.detached(priority: .userInitiated) {
+            UIImage(contentsOfFile: url.path)
+        }.value
+        if let loaded {
+            cache.setObject(loaded, forKey: url.path as NSString)
+        }
+        return loaded
+    }
+}
+
+private struct CachedLocalImage<Placeholder: View>: View {
+    let url: URL
+    @ViewBuilder let placeholder: () -> Placeholder
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: url) {
+            if let cached = LocalImageCache.cachedImage(at: url) {
+                image = cached
+                return
+            }
+            let loaded = await LocalImageCache.loadImage(at: url)
+            guard !Task.isCancelled else { return }
+            image = loaded
+        }
     }
 }
 
@@ -169,8 +209,8 @@ struct TrackCover: View {
 
     @ViewBuilder private var content: some View {
         if let t = track {
-            if let url = AudioPaths.coverURL(for: t), let image = LocalImageCache.image(at: url) {
-                Image(uiImage: image).resizable().scaledToFill()
+            if let url = AudioPaths.coverURL(for: t), FileManager.default.fileExists(atPath: url.path) {
+                CachedLocalImage(url: url) { placeholder(t.artist + t.title) }
             } else if let s = t.coverURL, let url = URL(string: s) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
@@ -253,8 +293,16 @@ struct PlaylistCover: View {
             let side = geo.size.width
             let tracks = Array(playlist.tracks.prefix(4))
             Group {
-                if let url = AudioPaths.customCoverURL(for: playlist), let image = LocalImageCache.image(at: url) {
-                    Image(uiImage: image).resizable().scaledToFill()
+                if let url = AudioPaths.customCoverURL(for: playlist),
+                   FileManager.default.fileExists(atPath: url.path) {
+                    CachedLocalImage(url: url) {
+                        ZStack {
+                            Theme.gradient(for: playlist.title)
+                            Image(systemName: "music.note.list")
+                                .font(.system(size: side * 0.3, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                        }
+                    }
                 } else if tracks.count >= 4 {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
