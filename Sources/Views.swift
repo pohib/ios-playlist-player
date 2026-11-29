@@ -1542,9 +1542,9 @@ struct ImportLinkSheet: View {
                             .focused($isLinkFieldFocused)
                             .id("import-link-input")
                         if isUnsupportedVKPlaylistLink {
-                            Label("Эта ссылка не подойдёт для импорта без входа в VK.", systemImage: "exclamationmark.triangle.fill")
+                            Label("Эта ссылка может не сработать без ключа доступа VK.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption.weight(.medium)).foregroundStyle(.orange)
-                            Text("VK скопировал короткую ссылку вида audio_playlist241688629_71. Вернись в приложение VK и скопируй ссылку через «Поделиться» → «Поделиться через…» → «Скопировать» — нужна ссылка формата audio-OWNER_ID_TRACK_ID_ACCESS_KEY.")
+                            Text("VK скопировал ссылку вида audio_playlist241688629_71 без ключа доступа. Импорт всё равно будет запущен, но VK может не отдать содержимое. Для лучшего результата скопируй ссылку через «Поделиться» → «Поделиться через…» → «Скопировать» — формат audio-OWNER_ID_TRACK_ID_ACCESS_KEY.")
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if isYandexLink && !isYandexConnected {
