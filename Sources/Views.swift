@@ -883,7 +883,7 @@ struct PlaylistDetailView: View {
             if !isEditing {
                 Button(role: .destructive) {
                     library.deleteTracks(ids: [track.id], in: playlistID)
-                    notice = Notice(title: "Готово", text: "«\\(track.title)» удалён из плейлиста.")
+                    notice = Notice(title: "Готово", text: "«\(track.title)» удалён из плейлиста.")
                 } label: {
                     Label("Удалить", systemImage: "trash")
                 }
@@ -2137,7 +2137,7 @@ struct SleepTimerSheet: View {
                             dismiss()
                         } label: {
                             HStack {
-                                Text("\\(minutes) минут")
+                                Text("\(minutes) минут")
                                 Spacer()
                                 if clock.sleepRemaining != nil && abs((clock.sleepRemaining ?? 0) - Double(minutes * 60)) < 2 {
                                     Image(systemName: "checkmark").foregroundStyle(Theme.accentA)
