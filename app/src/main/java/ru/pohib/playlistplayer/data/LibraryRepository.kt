@@ -62,13 +62,6 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             track.source == TrackSource.YANDEX -> YandexMusicClient(context).resolveAudioUrl(track)
             else -> error("Для этого источника офлайн-загрузка не поддерживается.")
         }
-        /* legacy source dispatch removed */
-        val unusedLegacyDispatch = when (track.source) {
-            TrackSource.VK -> "" 
-            TrackSource.YANDEX -> ""
-            TrackSource.LOCAL -> error("Локальный трек уже доступен офлайн.")
-            TrackSource.APPLE_MUSIC -> error("Apple Music не разрешает скачивать защищённое аудио в локальную библиотеку.")
-        }
         val uri = Uri.parse(url)
         require(uri.scheme == "https" && !uri.host.isNullOrBlank()) { "Источник вернул небезопасную ссылку." }
         require(!url.contains(".m3u8", ignoreCase = true) && !url.contains("hls", ignoreCase = true)) {
