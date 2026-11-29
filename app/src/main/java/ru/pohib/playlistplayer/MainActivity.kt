@@ -1075,6 +1075,9 @@ private fun PlaylistPlayerApp(
     onRemoveOffline: (TrackEntity) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
+    onLinkVkAudio: (TrackEntity, String) -> Unit,
+    onPickTrackAudio: (TrackEntity) -> Unit,
+    onUnlinkLocalAudio: (TrackEntity) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
     onReorderTrack: (TrackEntity, Int) -> Unit,
     onPlayNext: (TrackEntity) -> Unit,
@@ -1236,7 +1239,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
                 } else {
                     SettingsScreen(
@@ -1721,6 +1724,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     var showTransferDialog by remember { mutableStateOf(false) }
     var editedTitle by remember { mutableStateOf("") }
     var editedArtist by remember { mutableStateOf("") }
+    var showVkLinkDialog by remember { mutableStateOf(false) }
+    var vkAudioLink by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
     var sortMode by remember { mutableStateOf("Добавлены") }
     val visibleTracks = remember(tracks, searchQuery, sortMode) {
@@ -1767,12 +1772,50 @@ private fun ColumnScope.PlaylistDetailScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(value = editedTitle, onValueChange = { editedTitle = it }, label = { Text("Название") }, singleLine = true)
                     OutlinedTextField(value = editedArtist, onValueChange = { editedArtist = it }, label = { Text("Исполнитель") }, singleLine = true)
+                    if (track.source != TrackSource.APPLE_MUSIC) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(onClick = { vkAudioLink = ""; showVkLinkDialog = true }) { Text("Привязать VK", color = AccentColor) }
+                            TextButton(onClick = { onPickTrackAudio(track) }) { Text("Локальный файл", color = AccentColor) }
+                        }
+                        if (!track.localUri.isNullOrBlank() && !track.offlineDownload) {
+                            TextButton(onClick = { onUnlinkLocalAudio(track); editingTrack = null }) {
+                                Text("Отвязать локальный файл", color = Color(0xFFFF8B9A))
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { onEditTrack(track, editedTitle, editedArtist); editingTrack = null }, enabled = editedTitle.isNotBlank() && editedArtist.isNotBlank()) { Text("Сохранить") }
             },
             dismissButton = { TextButton(onClick = { editingTrack = null }) { Text("Отмена") } }
+        )
+    }
+    if (showVkLinkDialog) {
+        AlertDialog(
+            onDismissRequest = { showVkLinkDialog = false },
+            title = { Text("Привязать аудио VK") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Вставь ссылку на отдельную аудиозапись VK. Название и исполнитель сохранятся.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = vkAudioLink,
+                        onValueChange = { vkAudioLink = it },
+                        label = { Text("Ссылка VK") },
+                        placeholder = { Text("https://vk.ru/audio-123_456_...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    editingTrack?.let { onLinkVkAudio(it, vkAudioLink.trim()) }
+                    showVkLinkDialog = false
+                    editingTrack = null
+                }, enabled = vkAudioLink.isNotBlank()) { Text("Привязать") }
+            },
+            dismissButton = { TextButton(onClick = { showVkLinkDialog = false }) { Text("Отмена") } }
         )
     }
     Column(Modifier.weight(1f)) {
