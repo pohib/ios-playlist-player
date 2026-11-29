@@ -1039,7 +1039,7 @@ private fun ColumnScope.LibraryScreen(
             title = { Text("Импорт музыки по ссылке") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Вставь ссылку на публичный плейлист или трек VK / Яндекс Музыки.", color = Color.LightGray)
+                    Text("Вставь ссылку на публичный плейлист или трек VK, Яндекс Музыки или Apple Music.", color = Color.LightGray)
                     OutlinedTextField(
                         value = playlistLink,
                         onValueChange = { playlistLink = it },
