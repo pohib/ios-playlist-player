@@ -552,6 +552,53 @@ struct PlaylistsView: View {
     }
 }
 
+private struct PlaylistManagementRow: View {
+    let playlist: Playlist
+    let onTogglePin: () -> Void
+    let onDelete: () -> Void
+
+    private var isPinned: Bool { playlist.isPinned == true }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            PlaylistCover(playlist: playlist).frame(width: 48, height: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(playlist.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Text(playlist.summary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button(action: onTogglePin) {
+                pinIcon
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isPinned ? "Открепить" : "Закрепить")
+        }
+        .padding(.vertical, 4)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive, action: onDelete) {
+                Label("Удалить", systemImage: "trash")
+            }
+        }
+    }
+
+    private var pinIcon: some View {
+        Group {
+            if isPinned {
+                Image(systemName: "pin.fill").foregroundStyle(Theme.accentA)
+            } else {
+                Image(systemName: "pin").foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 struct PlaylistManagementSheet: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
@@ -566,30 +613,11 @@ struct PlaylistManagementSheet: View {
             List {
                 Section {
                     ForEach(playlists) { playlist in
-                        HStack(spacing: 12) {
-                            PlaylistCover(playlist: playlist).frame(width: 48, height: 48)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(playlist.title).font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary).lineLimit(1)
-                                Text(playlist.summary).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 4)
-                            Button {
-                                library.setPlaylistPinned(id: playlist.id, isPinned: playlist.isPinned != true)
-                            } label: {
-                                Image(systemName: playlist.isPinned == true ? "pin.fill" : "pin")
-                                    .foregroundStyle(playlist.isPinned == true ? Theme.accentA : .secondary)
-                                    .frame(width: 36, height: 36).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(playlist.isPinned == true ? "Открепить" : "Закрепить")
-                        }
-                        .padding(.vertical, 4)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) { playlistToDelete = playlist.id } label: {
-                                Label("Удалить", systemImage: "trash")
-                            }
-                        }
+                        PlaylistManagementRow(
+                            playlist: playlist,
+                            onTogglePin: { library.setPlaylistPinned(id: playlist.id, isPinned: playlist.isPinned != true) },
+                            onDelete: { playlistToDelete = playlist.id }
+                        )
                     }
                     .onMove { source, destination in
                         library.reorderPlaylists(from: source, to: destination)
