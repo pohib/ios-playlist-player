@@ -13,6 +13,8 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class VkReference(val ownerId: String, val itemId: String, val accessKey: String? = null) {
     val canonicalPlaylistUrl: String
@@ -102,7 +104,7 @@ class VkClient {
      * Получает свежий URL потока непосредственно перед воспроизведением:
      * VK CDN-ссылки временные, поэтому их нельзя сохранять в Room.
      */
-    fun resolveAudioUrl(track: TrackEntity): String {
+    suspend fun resolveAudioUrl(track: TrackEntity): String = withContext(Dispatchers.IO) {
         val audioId = track.vkAudioId
             ?.takeIf { it.matches(Regex("^-?\\d+_\\d+(?:_[A-Za-z0-9]+)?$")) }
             ?: throw IllegalArgumentException("У трека отсутствует корректный VK ID.")
