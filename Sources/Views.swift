@@ -2291,13 +2291,13 @@ struct DownloadPanel: View {
                         Button {
                             downloads.start(playlistID: playlist.id, library: library)
                         } label: {
-                            Label(
-                                done == total ? "Всё скачано" : (done == 0 ? "Скачать все" : "Докачать"),
-                                systemImage: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill"
-                            )
-                            .labelStyle(.titleAndIcon)
+                            HStack(spacing: 7) {
+                                Image(systemName: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill")
+                                    .foregroundStyle(Color.white)
+                                Text(done == total ? "Всё скачано" : (done == 0 ? "Скачать все" : "Докачать"))
+                                    .foregroundStyle(Color.white)
+                            }
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            .foregroundStyle(Color.white)
                             .lineLimit(1)
                             .minimumScaleFactor(0.82)
                             .fixedSize(horizontal: false, vertical: true)
