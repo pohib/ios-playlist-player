@@ -2,7 +2,7 @@ import Foundation
 import Security
 import CryptoKit
 
-
+// MARK: - Разбор ссылок Яндекс Музыки
 
 enum YandexURL {
     enum Kind {
@@ -15,7 +15,7 @@ enum YandexURL {
 
     static func parse(_ raw: String) -> Kind? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let range = text.range(of: "(?i)(https?://)?music\.yandex\.[a-z]+/\S+"#, options: .regularExpression) {
+        if let range = text.range(of: #"(?i)(https?://)?music\.yandex\.[a-z]+/\S+"#, options: .regularExpression) {
             text = String(text[range])
         }
         text = text.trimmingCharacters(in: CharacterSet(charactersIn: ".,;)>\"'"))
@@ -24,19 +24,19 @@ enum YandexURL {
               host.hasPrefix("music.yandex.") else { return nil }
         let parts = url.path.split(separator: "/").map(String.init)
 
-        
+        // /users/{login}/playlists/{kind}
         if parts.count >= 4, parts[0] == "users", parts[2] == "playlists", Int(parts[3]) != nil {
             return .userPlaylist(owner: parts[1], kind: parts[3])
         }
-        
+        // /playlists/{uuid}
         if parts.count >= 2, parts[0] == "playlists" {
             return .uuidPlaylist(uuid: parts[1])
         }
-        
+        // /album/{albumId}/track/{trackId}
         if parts.count >= 4, parts[0] == "album", parts[2] == "track", Int(parts[3]) != nil {
             return .track(id: parts[3], albumId: Int(parts[1]) != nil ? parts[1] : nil)
         }
-        
+        // /track/{trackId}
         if parts.count >= 2, parts[0] == "track", Int(parts[1]) != nil {
             return .track(id: parts[1], albumId: nil)
         }
@@ -55,7 +55,7 @@ enum YandexURL {
         return false
     }
 
-    
+    /// Стабильный ключ плейлиста, чтобы повторный импорт той же ссылки не создавал дубликат
     static func playlistKey(_ raw: String) -> String? {
         switch parse(raw) {
         case .userPlaylist(let owner, let kind): return "ym:\(owner.lowercased())/\(kind)"
@@ -73,9 +73,9 @@ struct YandexAccountPlaylist: Identifiable, Hashable {
     let coverURL: String?
 }
 
+// MARK: - Клиент (только метаданные: названия, исполнители, длительность, обложки)
 
-
-
+/// Читает метаданные и разрешает доступные аудиопотоки через неофициальный веб-API Яндекс Музыки.
 enum YandexCredentials {
     private static let service = "com.pohib.playlistplayer.yandex"
 
@@ -158,9 +158,9 @@ enum YandexCredentials {
     }
 }
 
-
-
-
+/// Авторизация Яндекс Музыки через OAuth Device Flow.
+/// Используются публичные клиентские параметры Android-приложения Яндекс Музыки,
+/// описанные в открытой реализации yandex-music-api. Это не секреты приложения.
 @MainActor
 final class YandexOAuthLogin {
     private static let clientID = "23cabbbdc6cd418abb4b39c32c41195d"
@@ -209,9 +209,9 @@ final class YandexOAuthLogin {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = formBody(fields)
 
-        
-        
-        
+        // Открытие страницы подтверждения уводит приложение в фон. iOS может
+        // оборвать текущий запрос при переключении сети/возврате из Safari.
+        // Повторяем только временные сетевые ошибки, не скрывая OAuth-ответы.
         let retryable: Set<URLError.Code> = [
             .networkConnectionLost, .notConnectedToInternet, .timedOut,
             .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed
@@ -352,7 +352,7 @@ final class YandexClient {
                 expiresIn: payload["expires_in"] as? Double
             )
         } catch {
-            
+            // При временной сетевой ошибке оставляем старый токен.
         }
     }
 
@@ -393,9 +393,9 @@ final class YandexClient {
         return result
     }
 
-    
+    // MARK: Публичные методы
 
-    
+    /// Возвращает все плейлисты текущего авторизованного аккаунта.
     func fetchAccountPlaylists() async throws -> [YandexAccountPlaylist] {
         guard YandexCredentials.token != nil else {
             throw AppError(message: "Сначала подключи аккаунт Яндекс Музыки в настройках.")
@@ -424,10 +424,10 @@ final class YandexClient {
             )
         }
 
-        
-        
-        
-        
+        // «Мне нравится» — системный плейлист (kind=3), который Яндекс
+        // не всегда включает в /playlists/list. Получаем его отдельно:
+        // likes/tracks возвращает library.tracks, а сам плейлист читается
+        // через стандартный /users/{uid}/playlists/3.
         if !playlists.contains(where: { $0.id == "\(uid):3" }) {
             let likedCount: Int
             if let likes = try? await request("/users/\(uid)/likes/tracks") as? [String: Any],
@@ -468,7 +468,7 @@ final class YandexClient {
         let title = (result["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let items = result["tracks"] as? [[String: Any]] ?? []
 
-        
+        // Часть элементов может прийти без полного описания трека — докачиваем пачками
         var full: [String: [String: Any]] = [:]
         var missing: [String] = []
         for item in items {
@@ -514,8 +514,8 @@ final class YandexClient {
         return t
     }
 
-    
-    
+    /// Возвращает URL аудиопотока для воспроизведения. Полный каталог доступен при авторизации;
+    /// без токена Яндекс обычно отдаёт только preview-варианты.
     func audioURL(for track: Track) async throws -> URL {
         guard let id = track.ymId else { throw AppError(message: "У трека нет ID Яндекс Музыки.") }
         guard YandexCredentials.token != nil else {
@@ -554,7 +554,7 @@ final class YandexClient {
         return url
     }
 
-    
+    // MARK: Разбор
 
     private static func string(_ v: Any?) -> String? {
         if let s = v as? String, !s.isEmpty { return s }
