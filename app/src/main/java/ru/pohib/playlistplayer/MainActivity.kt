@@ -91,6 +91,8 @@ import androidx.media3.session.SessionToken
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -115,6 +117,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var repository: LibraryRepository
     private val dao by lazy { AppDatabase.get(this).playlistDao() }
     private var importMessage by mutableStateOf<String?>(null)
+    private var offlineStorageBytes by mutableLongStateOf(0L)
+    private var offlineBatchRunning by mutableStateOf(false)
+    private var offlineBatchJob: Job? = null
     private var selectedPlaylistId by mutableStateOf<String?>(null)
     private var nowPlaying by mutableStateOf("Ничего не воспроизводится")
     private var nowPlayingArtist by mutableStateOf("")
@@ -163,6 +168,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         repository = LibraryRepository(this, dao)
         yandexConnected = YandexTokenStore.read(this) != null
+        lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         lifecycleScope.launch {
             dao.upsertPlaylist(PlaylistEntity(
                 id = LibraryIds.FAVORITES,
@@ -178,6 +184,8 @@ class MainActivity : ComponentActivity() {
                 favoriteTracks = dao.observeTracks(LibraryIds.FAVORITES),
                 selectedPlaylistId = selectedPlaylistId,
                 importMessage = importMessage,
+                offlineStorageBytes = offlineStorageBytes,
+                offlineBatchRunning = offlineBatchRunning,
                 nowPlaying = nowPlaying,
                 nowPlayingArtist = nowPlayingArtist,
                 isPlaying = isPlaying,
@@ -254,20 +262,35 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onDownloadPlaylist = { id ->
-                    lifecycleScope.launch {
+                    offlineBatchJob?.cancel()
+                    offlineBatchJob = lifecycleScope.launch {
+                        offlineBatchRunning = true
                         importMessage = "Подготовка офлайн-загрузки плейлиста…"
-                        runCatching {
-                            repository.downloadPlaylistOffline(id) { done, total, title ->
+                        try {
+                            val result = repository.downloadPlaylistOffline(id) { done, total, title ->
                                 runOnUiThread {
                                     importMessage = "Офлайн-загрузка: $done/$total · $title"
                                 }
                             }
-                        }.onSuccess { result ->
                             importMessage = "Офлайн сохранено: ${result.downloaded}" +
                                 if (result.failures.isNotEmpty()) ". Ошибок: ${result.failures.size}" else ""
-                        }.onFailure { error ->
+                        } catch (cancelled: CancellationException) {
+                            importMessage = "Пакетная офлайн-загрузка отменена."
+                        } catch (error: Exception) {
                             importMessage = error.message ?: "Не удалось скачать плейлист."
+                        } finally {
+                            offlineBatchRunning = false
+                            offlineBatchJob = null
+                            offlineStorageBytes = repository.offlineStorageUsageBytes()
                         }
+                    }
+                },
+                onCancelOfflineDownload = { offlineBatchJob?.cancel() },
+                onClearOfflineDownloads = {
+                    lifecycleScope.launch {
+                        val removed = repository.clearOfflineDownloads()
+                        offlineStorageBytes = repository.offlineStorageUsageBytes()
+                        importMessage = "Удалено офлайн-копий: $removed"
                     }
                 },
                 onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
@@ -287,12 +310,13 @@ class MainActivity : ComponentActivity() {
                         }.onFailure { error ->
                             importMessage = error.message ?: "Не удалось скачать трек."
                         }
+                        offlineStorageBytes = repository.offlineStorageUsageBytes()
                     }
                 },
                 onRemoveOffline = { track ->
                     lifecycleScope.launch {
                         runCatching { repository.removeOffline(track) }
-                            .onSuccess { importMessage = "Офлайн-копия удалена: ${track.title}" }
+                            .onSuccess { importMessage = "Офлайн-копия удалена: ${track.title}"; offlineStorageBytes = repository.offlineStorageUsageBytes() }
                             .onFailure { error -> importMessage = error.message ?: "Не удалось удалить файл." }
                     }
                 },
@@ -549,6 +573,8 @@ private fun PlaylistPlayerApp(
     favoriteTracks: Flow<List<TrackEntity>>,
     selectedPlaylistId: String?,
     importMessage: String?,
+    offlineStorageBytes: Long,
+    offlineBatchRunning: Boolean,
     nowPlaying: String,
     nowPlayingArtist: String,
     isPlaying: Boolean,
@@ -572,10 +598,14 @@ private fun PlaylistPlayerApp(
     onRenamePlaylist: (String, String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onDownloadPlaylist: (String) -> Unit,
+    onCancelOfflineDownload: () -> Unit,
+    onClearOfflineDownloads: () -> Unit,
     onDeleteTrack: (String) -> Unit,
     onDownloadTrack: (TrackEntity) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
     onDownloadPlaylist: (String) -> Unit,
+    offlineBatchRunning: Boolean,
+    onCancelOfflineDownload: () -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
@@ -631,7 +661,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
                     }
                 } else {
                     SettingsScreen(
@@ -641,7 +671,9 @@ private fun PlaylistPlayerApp(
                         yandexLoginPending = yandexLoginPending,
                         onYandexSignIn = onYandexSignIn,
                         onYandexDisconnect = onYandexDisconnect,
-                        onImportYandexAccount = onImportYandexAccount
+                        onImportYandexAccount = onImportYandexAccount,
+                         offlineStorageBytes = offlineStorageBytes,
+                         onClearOfflineDownloads = onClearOfflineDownloads
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -937,7 +969,11 @@ private fun ColumnScope.PlaylistDetailScreen(
                 Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text("${tracks.size} треков", color = Color.LightGray)
             }
-            if (tracks.any { it.source != ru.pohib.playlistplayer.data.TrackSource.LOCAL && !it.offlineDownload }) {
+            if (offlineBatchRunning) {
+                TextButton(onClick = onCancelOfflineDownload) {
+                    Text("Отменить", color = Color(0xFFFF8B9A))
+                }
+            } else if (tracks.any { it.source != ru.pohib.playlistplayer.data.TrackSource.LOCAL && !it.offlineDownload }) {
                 TextButton(onClick = { onDownloadPlaylist(currentPlaylistId.orEmpty()) }) {
                     Icon(Icons.Default.Download, null, tint = Pink)
                     Spacer(Modifier.width(4.dp))
@@ -1071,8 +1107,11 @@ private fun SettingsScreen(
     yandexLoginPending: Boolean,
     onYandexSignIn: () -> Unit,
     onYandexDisconnect: () -> Unit,
-    onImportYandexAccount: () -> Unit
+    onImportYandexAccount: () -> Unit,
+    offlineStorageBytes: Long,
+    onClearOfflineDownloads: () -> Unit
 ) {
+    var showClearOfflineDialog by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
         Surface(
@@ -1125,14 +1164,51 @@ private fun SettingsScreen(
                 )
             }
         }
+        Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(formatStorageSize(offlineStorageBytes), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Занято загруженными аудиофайлами приложения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { showClearOfflineDialog = true }, enabled = offlineStorageBytes > 0L) {
+                    Text("Очистить офлайн-копии", color = Color(0xFFFF8B9A))
+                }
+            }
+        }
         Text("Другие возможности", color = Color.White, style = MaterialTheme.typography.titleMedium)
         Surface(color = Panel.copy(alpha = 0.65f), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
-                Text("Эквалайзер, спектр, офлайн-загрузка и VK", color = Color.White)
+                Text("Эквалайзер и FFT-спектр", color = Color.White)
                 Text("Эти функции ещё переносятся.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             }
         }
     }
+    if (showClearOfflineDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearOfflineDialog = false },
+            title = { Text("Очистить офлайн-копии?") },
+            text = { Text("Будут удалены все скачанные аудиофайлы. Сами треки и плейлисты останутся в библиотеке.") },
+            confirmButton = {
+                TextButton(onClick = { showClearOfflineDialog = false; onClearOfflineDownloads() }) {
+                    Text("Очистить", color = Color(0xFFFF8B9A))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearOfflineDialog = false }) { Text("Отмена") }
+            }
+        )
+    }
+}
+
+private fun formatStorageSize(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes Б"
+    val units = listOf("КБ", "МБ", "ГБ")
+    var value = bytes.toDouble()
+    var unit = -1
+    while (value >= 1024.0 && unit < units.lastIndex) {
+        value /= 1024.0
+        unit++
+    }
+    return String.format(java.util.Locale.getDefault(), "%.1f %s", value, units[unit])
 }
 
 @Composable
