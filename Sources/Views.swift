@@ -382,36 +382,83 @@ struct PlaylistsView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 64, weight: .semibold))
-                .foregroundStyle(Theme.accentGradient)
-            Text("Здесь пока пусто").font(.title3.bold())
-            Text("Импортируй плейлист VK или Яндекс Музыки по ссылке либо загрузи папки с музыкой с устройства")
-                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Добавить трек или плейлист по ссылке") { linkText = ""; showImport = true }
+        VStack(spacing: 22) {
+            ZStack {
+                Circle()
+                    .fill(Theme.accentGradient.opacity(0.18))
+                    .frame(width: 156, height: 156)
+                    .blur(radius: 18)
+                RoundedRectangle(cornerRadius: 38, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [Color.white.opacity(0.13), Color.white.opacity(0.035)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ))
+                    .frame(width: 126, height: 126)
+                    .overlay {
+                        Image(systemName: "music.note.list")
+                            .font(.system(size: 54, weight: .medium))
+                            .foregroundStyle(Theme.accentGradient)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 38, style: .continuous)
+                            .stroke(Theme.accentGradient.opacity(0.42), lineWidth: 1)
+                    }
+                    .shadow(color: Theme.accentA.opacity(0.20), radius: 24, y: 12)
+            }
+            VStack(spacing: 8) {
+                Text("Твоя музыка начинается здесь")
+                    .font(.title2.bold())
+                    .multilineTextAlignment(.center)
+                Text("Создай библиотеку: добавь отдельные аудиофайлы, импортируй папку или перенеси плейлист из VK и Яндекс Музыки.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .lineSpacing(3)
+            }
+            VStack(spacing: 10) {
+                Button {
+                    linkText = ""
+                    showImport = true
+                } label: {
+                    Label("Импортировать по ссылке", systemImage: "link")
+                        .frame(maxWidth: .infinity)
+                }
                 .buttonStyle(GradientButtonStyle())
-                .padding(.horizontal, 40)
-            Button {
-                localImporterKind = .audio
-                showLocalImporter = true
-            } label: {
-                Label("Добавить аудиофайлы", systemImage: "music.note.badge.plus")
-                    .frame(maxWidth: .infinity)
+                Button {
+                    localImporterKind = .audio
+                    showLocalImporter = true
+                } label: {
+                    Label("Добавить аудиофайлы", systemImage: "music.note.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SoftButtonStyle())
+                Button {
+                    localImporterKind = .folders
+                    showLocalImporter = true
+                } label: {
+                    Label("Импортировать папку с музыкой", systemImage: "folder.badge.plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SoftButtonStyle())
             }
-            .buttonStyle(SoftButtonStyle())
-            Button {
-                localImporterKind = .folders
-                showLocalImporter = true
-            } label: {
-                Label("Импортировать папки", systemImage: "folder.badge.plus")
-                    .frame(maxWidth: .infinity)
+            .padding(14)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1))
+            VStack(spacing: 4) {
+                Text("Поддерживаются локальные аудиофайлы")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                Text("После импорта треки появятся в отдельном плейлисте.")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
             }
-            .buttonStyle(SoftButtonStyle())
         }
-        .padding(32)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 30)
         .frame(maxWidth: .infinity)
-        .padding(.top, 60)
+        .padding(.top, 28)
     }
 
     private func startImport(_ rawLink: String? = nil) {
@@ -1922,11 +1969,25 @@ struct TrackRow: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
             VStack(alignment: .leading, spacing: 4) {
-                Text(track.title).lineLimit(1)
-                    .font(.subheadline.weight(isCurrent ? .bold : .semibold))
-                    .foregroundStyle(isCurrent ? Color.white : Color.primary)
-                    .shadow(color: .black.opacity(isCurrent ? 0.55 : 0), radius: 3, y: 1)
-                Text(track.artist).font(.caption).foregroundStyle(isCurrent ? Color.white.opacity(0.78) : .secondary).lineLimit(1)
+                Group {
+                    if isCurrent && isPlaying {
+                        Text(track.title).foregroundStyle(Theme.accentGradient)
+                    } else {
+                        Text(track.title).foregroundStyle(isCurrent ? Color.white : Color.primary)
+                    }
+                }
+                .lineLimit(1)
+                .font(.subheadline.weight(isCurrent ? .bold : .semibold))
+                .shadow(color: .black.opacity(isCurrent ? 0.55 : 0), radius: 3, y: 1)
+                Group {
+                    if isCurrent && isPlaying {
+                        Text(track.artist).foregroundStyle(Theme.accentGradient)
+                    } else {
+                        Text(track.artist).foregroundStyle(isCurrent ? Color.white.opacity(0.78) : Color.secondary)
+                    }
+                }
+                .font(.caption)
+                .lineLimit(1)
                 if !track.isPlayable {
                     Label("Нужен звук", systemImage: "link.badge.plus")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
@@ -1997,11 +2058,15 @@ struct TrackRow: View {
         }
         .overlay {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(isCurrent
-                    ? LinearGradient(colors: [Theme.accentA.opacity(0.62), Theme.accentB.opacity(0.50)],
-                                     startPoint: .leading, endPoint: .trailing)
-                    : LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.075)],
-                                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9)
+                .stroke(isCurrent && isPlaying
+                    ? Theme.accentGradient
+                    : (isCurrent
+                        ? LinearGradient(colors: [Theme.accentA.opacity(0.62), Theme.accentB.opacity(0.50)],
+                                         startPoint: .leading, endPoint: .trailing)
+                        : LinearGradient(colors: [Color.white.opacity(0.16), Color.white.opacity(0.075)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing)), lineWidth: isCurrent && isPlaying ? 1.5 : 0.9)
+                .shadow(color: isCurrent && isPlaying ? Theme.accentA.opacity(0.42) : .clear,
+                        radius: isCurrent && isPlaying ? 8 : 0)
                 .padding(.horizontal, 3)
                 .padding(.vertical, 1)
         }
