@@ -1595,6 +1595,15 @@ struct YandexAccountPlaylistsSheet: View {
                         .padding(.horizontal, 18)
                         .padding(.vertical, 14)
 
+                        Button { importAllSongs() } label: {
+                            Label("Импортировать все песни медиатеки", systemImage: "music.note.list")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(SoftButtonStyle())
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 8)
+                        .disabled(isImporting)
+
                         List {
                             ForEach(playlists) { playlist in
                                 Button {
@@ -1717,6 +1726,23 @@ struct YandexAccountPlaylistsSheet: View {
                 errorMessage = error.localizedDescription
             }
             isLoading = false
+        }
+    }
+
+    private func importAllSongs() {
+        isImporting = true
+        resultMessage = nil
+        Task {
+            do {
+                let id = try await library.importAppleMusicLibrarySongs()
+                completed = library.playlist(id: id)?.tracks.count ?? 0
+                failed = 0
+                resultMessage = "Импортировано песен из медиатеки: \(completed)."
+            } catch {
+                failed = 1
+                resultMessage = error.localizedDescription
+            }
+            isImporting = false
         }
     }
 
