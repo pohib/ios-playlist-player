@@ -160,6 +160,7 @@ class MainActivity : ComponentActivity() {
     private var spectrumCapture: AudioSpectrumCapture? = null
     private var lastAudioSessionId = 0
     private var yandexConnected by mutableStateOf(false)
+    private var appleMusicDeveloperToken by mutableStateOf("")
     private var yandexLoginCode by mutableStateOf<String?>(null)
     private var yandexAuthMessage by mutableStateOf<String?>(null)
     private var yandexLoginPending by mutableStateOf(false)
@@ -207,6 +208,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         repository = LibraryRepository(this, dao)
         yandexConnected = YandexTokenStore.read(this) != null
+        appleMusicDeveloperToken = getSharedPreferences("app-preferences", MODE_PRIVATE).getString("apple_music_developer_token", "").orEmpty()
         loadEqualizerSettings()
         getSharedPreferences("app-preferences", MODE_PRIVATE).also { prefs ->
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true)
@@ -260,6 +262,11 @@ class MainActivity : ComponentActivity() {
                 yandexLoginCode = yandexLoginCode,
                 yandexAuthMessage = yandexAuthMessage,
                 yandexLoginPending = yandexLoginPending,
+                appleMusicDeveloperToken = appleMusicDeveloperToken,
+                onAppleMusicDeveloperTokenChange = { token ->
+                    appleMusicDeveloperToken = token
+                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putString("apple_music_developer_token", token.trim()).apply()
+                },
                 onYandexSignIn = {
                     if (!yandexLoginPending) lifecycleScope.launch {
                         yandexLoginPending = true
@@ -528,8 +535,11 @@ class MainActivity : ComponentActivity() {
                 onImportLink = { url ->
                     lifecycleScope.launch {
                         val isVk = repository.isVkPlaylistLink(url) || repository.isVkTrackLink(url)
-                        importMessage = if (isVk) "Импортирую данные VK…" else "Импортирую ссылку Яндекс Музыки…"
-                        runCatching { if (isVk) repository.importVkLink(url) else repository.importYandexLink(url) }
+                        val isAppleMusic = AppleMusicClient(appleMusicDeveloperToken).parseLink(url) != null
+                        importMessage = when { isVk -> "Импортирую данные VK…"; isAppleMusic -> "Импортирую данные Apple Music…"; else -> "Импортирую ссылку Яндекс Музыки…" }
+                        runCatching {
+                            when { isVk -> repository.importVkLink(url); isAppleMusic -> repository.importAppleMusicLink(url, appleMusicDeveloperToken); else -> repository.importYandexLink(url) }
+                        }
                             .onSuccess { result ->
                                 importMessage = "Импортировано треков: ${result.tracks}"
                             }
@@ -547,9 +557,13 @@ class MainActivity : ComponentActivity() {
                         } else {
                             importMessage = "Обновляю плейлист…"
                             val isVk = repository.isVkPlaylistLink(sourceUrl)
+                            val isAppleMusic = AppleMusicClient(appleMusicDeveloperToken).parseLink(sourceUrl)?.isPlaylist == true
                             runCatching {
-                                if (isVk) repository.importVkPlaylist(sourceUrl)
-                                else repository.importYandexPlaylist(sourceUrl)
+                                when {
+                                    isVk -> repository.importVkPlaylist(sourceUrl)
+                                    isAppleMusic -> repository.importAppleMusicLink(sourceUrl, appleMusicDeveloperToken)
+                                    else -> repository.importYandexPlaylist(sourceUrl)
+                                }
                             }
                                 .onSuccess { result -> importMessage = "Плейлист обновлён · новых треков: ${result.tracks}" }
                                 .onFailure { error -> importMessage = error.message ?: "Не удалось обновить плейлист." }
@@ -839,6 +853,8 @@ private fun PlaylistPlayerApp(
     yandexLoginCode: String?,
     yandexAuthMessage: String?,
     yandexLoginPending: Boolean,
+    appleMusicDeveloperToken: String,
+    onAppleMusicDeveloperTokenChange: (String) -> Unit,
     onYandexSignIn: () -> Unit,
     onYandexDisconnect: () -> Unit,
     onImportYandexAccount: () -> Unit,
@@ -933,6 +949,8 @@ private fun PlaylistPlayerApp(
                         onYandexSignIn = onYandexSignIn,
                         onYandexDisconnect = onYandexDisconnect,
                         onImportYandexAccount = onImportYandexAccount,
+                        appleMusicDeveloperToken = appleMusicDeveloperToken,
+                        onAppleMusicDeveloperTokenChange = onAppleMusicDeveloperTokenChange,
                          offlineStorageBytes = offlineStorageBytes,
                          onClearOfflineDownloads = onClearOfflineDownloads,
                          sleepRemainingSeconds = sleepRemainingSeconds,
@@ -1402,6 +1420,8 @@ private fun SettingsScreen(
     onYandexSignIn: () -> Unit,
     onYandexDisconnect: () -> Unit,
     onImportYandexAccount: () -> Unit,
+    appleMusicDeveloperToken: String,
+    onAppleMusicDeveloperTokenChange: (String) -> Unit,
     offlineStorageBytes: Long,
     onClearOfflineDownloads: () -> Unit,
     sleepRemainingSeconds: Long,
@@ -1426,6 +1446,7 @@ private fun SettingsScreen(
 ) {
     var showClearOfflineDialog by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
+    var appleTokenDraft by remember(appleMusicDeveloperToken) { mutableStateOf(appleMusicDeveloperToken) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
         Surface(
@@ -1476,6 +1497,25 @@ private fun SettingsScreen(
                     color = Color.Gray,
                     style = MaterialTheme.typography.labelSmall
                 )
+            }
+        }
+        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Apple Music", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Импорт публичных песен и плейлистов по ссылке. Для каталога нужен Developer Token; приватный ключ Apple сюда не добавляй.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = appleTokenDraft,
+                    onValueChange = { appleTokenDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Apple Music Developer Token") },
+                    singleLine = true
+                )
+                Button(
+                    onClick = { onAppleMusicDeveloperTokenChange(appleTokenDraft.trim()) },
+                    enabled = appleTokenDraft.trim().isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Сохранить токен") }
+                Text("Личная медиатека и воспроизведение через официальный Android MusicKit SDK будут подключены отдельным этапом: SDK Apple распространяется отдельно.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
