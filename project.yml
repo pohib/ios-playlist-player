@@ -20,6 +20,10 @@ targets:
         UIBackgroundModes:
           - audio
         NSAppleMusicUsageDescription: "Playlist Player использует доступ к Apple Music, чтобы импортировать выбранные треки и плейлисты в локальную медиатеку приложения."
+        CFBundleURLTypes:
+          - CFBundleURLName: com.example.playlistplayer
+            CFBundleURLSchemes:
+              - com.example.playlistplayer
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
     settings:
