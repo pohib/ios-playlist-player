@@ -17,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -126,7 +127,6 @@ class MainActivity : ComponentActivity() {
             PlaylistPlayerApp(
                 playlists = dao.observePlaylists(),
                 tracks = dao.observeTracks(selectedPlaylistId.orEmpty()),
-                selectedPlaylist = selectedPlaylistId?.let { id -> null },
                 selectedPlaylistId = selectedPlaylistId,
                 importMessage = importMessage,
                 nowPlaying = nowPlaying,
@@ -218,7 +218,6 @@ class MainActivity : ComponentActivity() {
 private fun PlaylistPlayerApp(
     playlists: Flow<List<PlaylistEntity>>,
     tracks: Flow<List<TrackEntity>>,
-    selectedPlaylist: PlaylistEntity?,
     selectedPlaylistId: String?,
     importMessage: String?,
     nowPlaying: String,
@@ -272,7 +271,7 @@ private fun PlaylistPlayerApp(
 }
 
 @Composable
-private fun LibraryScreen(
+private fun ColumnScope.LibraryScreen(
     playlists: List<PlaylistEntity>,
     importMessage: String?,
     onPickAudio: () -> Unit,
@@ -321,7 +320,7 @@ private fun LibraryScreen(
 }
 
 @Composable
-private fun PlaylistDetailScreen(
+private fun ColumnScope.PlaylistDetailScreen(
     title: String,
     tracks: List<TrackEntity>,
     importMessage: String?,
