@@ -338,7 +338,11 @@ class MainActivity : ComponentActivity() {
                             importMessage = "У этого плейлиста нет удалённого источника."
                         } else {
                             importMessage = "Обновляю плейлист…"
-                            runCatching { repository.importYandexPlaylist(sourceUrl) }
+                            val isVk = repository.isVkPlaylistLink(sourceUrl)
+                            runCatching {
+                                if (isVk) repository.importVkPlaylist(sourceUrl)
+                                else repository.importYandexPlaylist(sourceUrl)
+                            }
                                 .onSuccess { result -> importMessage = "Плейлист обновлён · новых треков: ${result.tracks}" }
                                 .onFailure { error -> importMessage = error.message ?: "Не удалось обновить плейлист." }
                         }
