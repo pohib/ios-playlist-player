@@ -1092,9 +1092,7 @@ struct YandexSettingsView: View {
                     }
                 }
                 Section {
-                    Text("Client ID и client secret встроены в механизм Device Flow — создавать OAuth-приложение и вводить параметры вручную не нужно. Пароль вводится только на странице Яндекса. Токен хранится в Keychain.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Text("Яндекс Музыка использует неофициально документированный API. Яндекс может изменить или ограничить этот способ входа. Полное воспроизведение и офлайн-загрузка дополнительно зависят от прав аккаунта и доступности аудиопотока.")
+                    Text("Полное воспроизведение и офлайн-загрузка зависят от возможностей аккаунта и доступности треков в Яндекс Музыке.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -1229,9 +1227,9 @@ struct MiniPlayer: View {
             GeometryReader { g in
                 let progress = clock.duration > 0 ? min(1, clock.currentTime / clock.duration) : 0
                 Capsule().fill(Theme.accentGradient)
-                    .frame(width: g.size.width * progress, height: 3)
+                    .frame(width: g.size.width * progress, height: 4)
             }
-            .frame(height: 3)
+            .frame(height: 4)
             .padding(.horizontal, 14)
             .padding(.bottom, 7)
         }
@@ -1257,20 +1255,70 @@ struct FullPlayerView: View {
         r == 1 ? "Обычная (1×)" : String(format: "%g×", r)
     }
 
-    var body: some View {
-        VStack(spacing: 20) {
-            Spacer(minLength: 8)
-            TrackCover(track: player.currentTrack, size: 300)
-                .shadow(color: .black.opacity(0.5), radius: 28, y: 16)
-                .scaleEffect(player.isPlaying ? 1 : 0.88)
-                .animation(.spring(response: 0.5, dampingFraction: 0.72), value: player.isPlaying)
+    private var displayedTime: Double {
+        scrubbing ? scrubValue : clock.currentTime
+    }
 
-            SpectrumBars(height: 34).padding(.horizontal, 12)
+    private var seekBar: some View {
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 1)
+            let duration = max(clock.duration, 1)
+            let progress = min(1, max(0, displayedTime / duration))
+            let knobX = width * progress
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.13))
+                    .frame(height: 7)
+                Capsule().fill(Theme.accentGradient)
+                    .frame(width: max(7, knobX), height: 7)
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 19, height: 19)
+                    .overlay(Circle().fill(Theme.accentGradient).frame(width: 9, height: 9))
+                    .shadow(color: Theme.accentA.opacity(0.45), radius: 7, y: 2)
+                    .position(x: min(width - 9.5, max(9.5, knobX)), y: geometry.size.height / 2)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard clock.duration > 0 else { return }
+                        scrubbing = true
+                        let fraction = min(1, max(0, value.location.x / width))
+                        scrubValue = fraction * clock.duration
+                    }
+                    .onEnded { _ in
+                        guard clock.duration > 0 else { scrubbing = false; return }
+                        player.seek(to: scrubValue)
+                        scrubbing = false
+                    }
+            )
+        }
+        .frame(height: 28)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer(minLength: 2)
+            ZStack {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.025)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 276, height: 276)
+                    .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 1))
+                TrackCover(track: player.currentTrack, size: 252)
+                    .shadow(color: Theme.accentA.opacity(0.18), radius: 22, y: 12)
+                    .scaleEffect(player.isPlaying ? 1 : 0.96)
+                    .animation(.spring(response: 0.5, dampingFraction: 0.72), value: player.isPlaying)
+            }
+
+            SpectrumBars(height: 26).padding(.horizontal, 16)
 
             HStack(alignment: .center, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(player.currentTrack?.title ?? "").font(.title3.bold()).lineLimit(2)
-                    Text(player.currentTrack?.artist ?? "").foregroundStyle(.secondary).lineLimit(1)
+                    Text(player.currentTrack?.artist ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let t = player.currentTrack {
@@ -1282,61 +1330,57 @@ struct FullPlayerView: View {
                         Image(systemName: fav ? "heart.fill" : "heart")
                             .font(.title2)
                             .foregroundStyle(fav ? Theme.accentA : Color.white)
+                            .frame(width: 42, height: 42)
+                            .background(Color.white.opacity(0.07), in: Circle())
+                }
+                }
+            }
+
+            VStack(spacing: 10) {
+                VStack(spacing: 0) {
+                    seekBar
+                    HStack {
+                        Text(formatTime(displayedTime))
+                        Spacer()
+                        Text(formatTime(clock.duration))
                     }
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
                 }
-            }
 
-            VStack(spacing: 18) {
-            VStack(spacing: 2) {
-                Slider(
-                    value: Binding(get: { scrubbing ? scrubValue : clock.currentTime },
-                                   set: { scrubValue = $0 }),
-                    in: 0...max(clock.duration, 1),
-                    onEditingChanged: { editing in
-                        if editing { scrubbing = true; scrubValue = clock.currentTime }
-                        else { player.seek(to: scrubValue); scrubbing = false }
-                    })
-                .tint(Theme.accentA)
-                HStack {
-                    Text(formatTime(scrubbing ? scrubValue : clock.currentTime))
-                    Spacer()
-                    Text(formatTime(clock.duration))
-                }
-                .font(.caption).foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 30) {
-                Button { player.shuffle.toggle() } label: {
-                    Image(systemName: "shuffle")
-                        .foregroundStyle(player.shuffle ? Theme.accentA : Color.secondary)
-                }
-                Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title) }
-                Button {
-                    Theme.haptic(.medium)
-                    player.togglePlay()
-                } label: {
-                    ZStack {
-                        Circle().fill(Theme.accentGradient).frame(width: 76, height: 76)
-                            .shadow(color: Theme.accentA.opacity(0.5), radius: 16, y: 6)
-                        if player.isLoading {
-                            ProgressView().tint(.white)
-                        } else {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 30)).foregroundStyle(Color.white)
+                HStack(spacing: 26) {
+                    Button { player.shuffle.toggle() } label: {
+                        Image(systemName: "shuffle")
+                            .foregroundStyle(player.shuffle ? Theme.accentA : Color.secondary)
+                    }
+                    Button { player.previous() } label: { Image(systemName: "backward.fill").font(.title2) }
+                    Button {
+                        Theme.haptic(.medium)
+                        player.togglePlay()
+                    } label: {
+                        ZStack {
+                            Circle().fill(Theme.accentGradient).frame(width: 68, height: 68)
+                                .shadow(color: Theme.accentA.opacity(0.45), radius: 14, y: 5)
+                            if player.isLoading {
+                                ProgressView().tint(.white)
+                            } else {
+                                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 27)).foregroundStyle(Color.white)
+                            }
                         }
                     }
+                    Button { player.next() } label: { Image(systemName: "forward.fill").font(.title2) }
+                    Button { player.cycleRepeat() } label: {
+                        Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
+                            .foregroundStyle(player.repeatMode == .off ? Color.secondary : Theme.accentA)
+                    }
                 }
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title) }
-                Button { player.cycleRepeat() } label: {
-                    Image(systemName: player.repeatMode == .one ? "repeat.1" : "repeat")
-                        .foregroundStyle(player.repeatMode == .off ? Color.secondary : Theme.accentA)
-                }
+                .font(.title2)
+                .foregroundStyle(Color.white)
             }
-            .font(.title2)
-            .foregroundStyle(Color.white)
-            }
-            .padding(16)
-            .glassCard()
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .glassCard(corner: 22)
 
             HStack(spacing: 10) {
                 Button { showEQ = true } label: { Label("Эквалайзер", systemImage: "slider.vertical.3") }
@@ -1379,15 +1423,16 @@ struct FullPlayerView: View {
             if let error = player.errorMessage {
                 Text(error).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center)
             }
-            Spacer(minLength: 8)
+            Spacer(minLength: 2)
         }
-        .padding(24)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
         .background {
             ZStack {
                 AppBackground()
                 TrackCover(track: player.currentTrack, size: 700, corner: 0)
                     .blur(radius: 80)
-                    .opacity(0.45)
+                    .opacity(0.38)
             }
             .clipped()
             .ignoresSafeArea()
