@@ -32,6 +32,9 @@ class YandexMusicClient(private val context: Context? = null) {
         .readTimeout(30, TimeUnit.SECONDS)
         .build()
 
+    fun isPlaylistLink(rawUrl: String): Boolean = parsePlaylistUrl(rawUrl) != null
+    fun isTrackLink(rawUrl: String): Boolean = parseTrackUrl(rawUrl) != null
+
     fun importTrack(rawUrl: String): TrackEntity {
         val ref = parseTrackUrl(rawUrl)
             ?: throw IllegalArgumentException("Вставь ссылку на трек Яндекс Музыки.")
