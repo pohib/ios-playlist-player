@@ -765,6 +765,8 @@ private fun PlaylistPlayerApp(
     selectedPlaylistId: String?,
     importMessage: String?,
     offlineStorageBytes: Long,
+    spectrumEnabled: Boolean,
+    spectrumHistory: List<List<Float>>,
     offlineBatchRunning: Boolean,
     nowPlaying: String,
     nowPlayingArtist: String,
@@ -795,6 +797,16 @@ private fun PlaylistPlayerApp(
     sleepAfterTrack: Boolean,
     onSetSleepTimer: (Int?) -> Unit,
     onSleepAfterTrack: () -> Unit,
+    eqEnabled: Boolean,
+    eqGains: List<Float>,
+    eqPresetName: String?,
+    eqUserPresets: Map<String, List<Float>>,
+    onEqEnabledChange: (Boolean) -> Unit,
+    onEqGainChange: (Int, Float) -> Unit,
+    onApplyEqPreset: (String) -> Unit,
+    onSaveEqPreset: (String) -> Unit,
+    onDeleteEqPreset: (String) -> Unit,
+    onSpectrumToggle: (Boolean) -> Unit,
     onDeleteTrack: (String) -> Unit,
     onDownloadTrack: (TrackEntity) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
@@ -869,7 +881,18 @@ private fun PlaylistPlayerApp(
                          sleepRemainingSeconds = sleepRemainingSeconds,
                          sleepAfterTrack = sleepAfterTrack,
                          onSetSleepTimer = onSetSleepTimer,
-                         onSleepAfterTrack = onSleepAfterTrack
+                         onSleepAfterTrack = onSleepAfterTrack,
+                         eqEnabled = eqEnabled,
+                         eqGains = eqGains,
+                         eqPresetName = eqPresetName,
+                         eqUserPresets = eqUserPresets,
+                         spectrumEnabled = spectrumEnabled,
+                         onEqEnabledChange = onEqEnabledChange,
+                         onEqGainChange = onEqGainChange,
+                         onApplyEqPreset = onApplyEqPreset,
+                         onSaveEqPreset = onSaveEqPreset,
+                         onDeleteEqPreset = onDeleteEqPreset,
+                         onSpectrumToggle = onSpectrumToggle
                     )
                 }
                 Spacer(Modifier.weight(1f))
@@ -900,7 +923,9 @@ private fun PlaylistPlayerApp(
                 onRepeat = onToggleRepeat,
                 onSeek = onSeek,
                 onVolumeChange = onVolumeChange,
-                onSpeedChange = onSpeedChange
+                onSpeedChange = onSpeedChange,
+                spectrumEnabled = spectrumEnabled,
+                spectrumHistory = spectrumHistory
             )
         }
     }
@@ -1312,9 +1337,21 @@ private fun SettingsScreen(
     sleepRemainingSeconds: Long,
     sleepAfterTrack: Boolean,
     onSetSleepTimer: (Int?) -> Unit,
-    onSleepAfterTrack: () -> Unit
+    onSleepAfterTrack: () -> Unit,
+    eqEnabled: Boolean,
+    eqGains: List<Float>,
+    eqPresetName: String?,
+    eqUserPresets: Map<String, List<Float>>,
+    spectrumEnabled: Boolean,
+    onEqEnabledChange: (Boolean) -> Unit,
+    onEqGainChange: (Int, Float) -> Unit,
+    onApplyEqPreset: (String) -> Unit,
+    onSaveEqPreset: (String) -> Unit,
+    onDeleteEqPreset: (String) -> Unit,
+    onSpectrumToggle: (Boolean) -> Unit
 ) {
     var showClearOfflineDialog by remember { mutableStateOf(false) }
+    var showEqualizer by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
         Surface(
@@ -1399,13 +1436,40 @@ private fun SettingsScreen(
                 }
             }
         }
-        Text("Другие возможности", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Panel.copy(alpha = 0.65f), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Эквалайзер и FFT-спектр", color = Color.White)
-                Text("Эти функции ещё переносятся.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+        Text("Звук", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("5-полосный эквалайзер", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text(eqPresetName ?: "Пользовательская настройка", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { showEqualizer = true }) { Text("Настроить", color = Pink) }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("FFT-спектрограмма", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("40 частотных полос · история 72 кадра", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = spectrumEnabled, onCheckedChange = onSpectrumToggle)
+                }
+                Text("Для спектра Android запросит разрешение на анализ аудиосессии. Звук обрабатывается локально.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
+    if (showEqualizer) {
+        EqualizerDialog(
+            enabled = eqEnabled,
+            gains = eqGains,
+            selectedPreset = eqPresetName,
+            userPresets = eqUserPresets,
+            onEnabledChange = onEqEnabledChange,
+            onGainChange = onEqGainChange,
+            onApplyPreset = onApplyEqPreset,
+            onSavePreset = onSaveEqPreset,
+            onDeletePreset = onDeleteEqPreset,
+            onDismiss = { showEqualizer = false }
+        )
     }
     if (showClearOfflineDialog) {
         AlertDialog(
@@ -1436,6 +1500,111 @@ private fun formatStorageSize(bytes: Long): String {
     return String.format(java.util.Locale.getDefault(), "%.1f %s", value, units[unit])
 }
 
+
+@Composable
+private fun EqualizerDialog(
+    enabled: Boolean,
+    gains: List<Float>,
+    selectedPreset: String?,
+    userPresets: Map<String, List<Float>>,
+    onEnabledChange: (Boolean) -> Unit,
+    onGainChange: (Int, Float) -> Unit,
+    onApplyPreset: (String) -> Unit,
+    onSavePreset: (String) -> Unit,
+    onDeletePreset: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var showSave by remember { mutableStateOf(false) }
+    var presetName by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Эквалайзер", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(selectedPreset ?: "Свои настройки", color = Pink, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = enabled, onCheckedChange = onEnabledChange)
+                }
+                AudioEffectsController.labels.forEachIndexed { index, label ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            Text(String.format(java.util.Locale.getDefault(), "%+.1f дБ", gains.getOrElse(index) { 0f }), color = Pink, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Slider(value = gains.getOrElse(index) { 0f }, onValueChange = { onGainChange(index, it) }, valueRange = -12f..12f, enabled = enabled)
+                    }
+                }
+                Text("Встроенные пресеты", color = Color.White, fontWeight = FontWeight.SemiBold)
+                AudioEffectsController.presets.keys.toList().chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { name ->
+                            TextButton(onClick = { onApplyPreset(name) }, modifier = Modifier.weight(1f)) {
+                                Text(name, color = if (selectedPreset == name) Pink else Color.LightGray)
+                            }
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+                if (userPresets.isNotEmpty()) {
+                    Text("Мои пресеты", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    userPresets.keys.sorted().forEach { name ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { onApplyPreset(name) }, modifier = Modifier.weight(1f)) {
+                                Text(name, color = if (selectedPreset == name) Pink else Color.LightGray)
+                            }
+                            TextButton(onClick = { onDeletePreset(name) }) { Text("Удалить", color = Color(0xFFFF8B9A)) }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { showSave = true }) { Text("Сохранить пресет", color = Pink) }
+                    TextButton(onClick = onDismiss) { Text("Готово", color = Color.White) }
+                }
+            }
+        }
+    }
+    if (showSave) {
+        AlertDialog(
+            onDismissRequest = { showSave = false },
+            title = { Text("Сохранить пресет") },
+            text = {
+                OutlinedTextField(value = presetName, onValueChange = { presetName = it.take(32) }, label = { Text("Название") }, singleLine = true)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSavePreset(presetName)
+                    presetName = ""
+                    showSave = false
+                }, enabled = presetName.isNotBlank()) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showSave = false }) { Text("Отмена") } }
+        )
+    }
+}
+
+@Composable
+private fun SpectrumHeatmap(history: List<List<Float>>, modifier: Modifier = Modifier) {
+    Canvas(modifier.height(104.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF100D22))) {
+        val columns = history.takeLast(72)
+        val rows = AudioSpectrumCapture.BAR_COUNT
+        if (columns.isEmpty()) return@Canvas
+        val cellWidth = size.width / columns.size
+        val cellHeight = size.height / rows
+        columns.forEachIndexed { column, frame ->
+            frame.take(rows).forEachIndexed { bin, raw ->
+                val level = raw.coerceIn(0f, 1f)
+                val color = Color(
+                    red = (0.18f + level * 0.82f).coerceIn(0f, 1f),
+                    green = (0.08f + level * 0.48f).coerceIn(0f, 1f),
+                    blue = (0.32f + (1f - level) * 0.52f).coerceIn(0f, 1f),
+                    alpha = 0.35f + level * 0.65f
+                )
+                drawRect(color, Offset(column * cellWidth, (rows - 1 - bin) * cellHeight), Size(cellWidth + 0.4f, cellHeight + 0.4f))
+            }
+        }
+    }
+}
 @Composable
 private fun MiniPlayer(title: String, artist: String, playing: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
@@ -1497,7 +1666,9 @@ private fun FullPlayerDialog(
     onRepeat: () -> Unit,
     onSeek: (Long) -> Unit,
     onVolumeChange: (Float) -> Unit,
-    onSpeedChange: () -> Unit
+    onSpeedChange: () -> Unit,
+    spectrumEnabled: Boolean,
+    spectrumHistory: List<List<Float>>
 ) {
     var showQueue by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -1525,8 +1696,10 @@ private fun FullPlayerDialog(
                         .background(Brush.linearGradient(listOf(Pink.copy(alpha = 0.85f), Violet, Color(0xFF30234B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Default.LibraryMusic, null, tint = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.fillMaxSize(0.35f))
+                    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.LibraryMusic, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(92.dp))
+                        if (spectrumEnabled) SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth())
+                    }
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall,
