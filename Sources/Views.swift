@@ -1021,7 +1021,7 @@ struct PlaylistDetailView: View {
                 }
             }
             Button("Изменить название и исполнителя", systemImage: "pencil") { editTrack = track }
-            if track.source == .yandex || (!track.isPlayable && track.source != .appleMusic) {
+            if track.source == .yandex || (!track.isPlayable && track.source != .appleMusic && track.source != .spotify) {
                 Button("Привязать звук (VK или файл)", systemImage: "link.badge.plus") { linkTrack = track }
             }
             if let s = track.ymURL, let url = URL(string: s) {
@@ -1033,7 +1033,7 @@ struct PlaylistDetailView: View {
             if let s = track.spotifyURL, let url = URL(string: s) {
                 Button("Открыть в Spotify", systemImage: "music.note") { UIApplication.shared.open(url) }
             }
-            if track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex) {
+            if track.localFilename != nil && (track.isOfflineDownload == true || track.vkAudioId != nil || track.source == .yandex || track.source == .spotify) {
                 Button("Удалить скачанный файл", systemImage: "arrow.down.circle", role: .destructive) {
                     if library.removeDownload(trackID: track.id, in: playlistID) {
                         notice = Notice(title: "Готово", text: "Офлайн-файл «\(track.title)» удалён. Трек остался в плейлисте.")
