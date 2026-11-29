@@ -107,9 +107,12 @@ final class LibraryStore: ObservableObject {
         let moving = source.map { ordered[$0] }
         guard let first = moving.first,
               moving.allSatisfy({ ($0.isPinned == true) == (first.isPinned == true) }) else { return }
-        let insertion = min(max(0, destination - source.filter { $0 < destination }.count), ordered.count - source.count)
+        let insertion = destination - source.filter { $0 < destination }.count
         let remaining = ordered.enumerated().filter { !source.contains($0.offset) }.map(\.element)
-        let target = min(max(0, insertion), remaining.count)
+        let pinnedCount = remaining.prefix { $0.isPinned == true }.count
+        let lowerBound = first.isPinned == true ? 0 : pinnedCount
+        let upperBound = first.isPinned == true ? pinnedCount : remaining.count
+        let target = min(max(insertion, lowerBound), upperBound)
         ordered = Array(remaining.prefix(target)) + moving + Array(remaining.dropFirst(target))
         for (index, playlist) in ordered.enumerated() {
             if let storageIndex = playlists.firstIndex(where: { $0.id == playlist.id }) {
