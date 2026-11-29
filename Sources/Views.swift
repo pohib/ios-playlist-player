@@ -111,7 +111,6 @@ struct RootView: View {
     private func updateIdleTimer() {
         UIApplication.shared.isIdleTimerDisabled = keepScreenAwake && player.isPlaying
     }
-    }
 }
 
 struct BusyCard: View {
