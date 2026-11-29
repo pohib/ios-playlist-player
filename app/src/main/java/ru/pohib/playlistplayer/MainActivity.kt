@@ -93,6 +93,8 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -258,6 +260,9 @@ class MainActivity : ComponentActivity() {
                 onDeletePlaylist = { id ->
                     lifecycleScope.launch {
                         repository.deletePlaylist(id)
+                        offlineBatchJob?.cancel()
+                        repository.deletePlaylist(id)
+                        offlineStorageBytes = repository.offlineStorageUsageBytes()
                         if (selectedPlaylistId == id) selectedPlaylistId = null
                     }
                 },
@@ -281,7 +286,9 @@ class MainActivity : ComponentActivity() {
                         } finally {
                             offlineBatchRunning = false
                             offlineBatchJob = null
-                            offlineStorageBytes = repository.offlineStorageUsageBytes()
+                            withContext(NonCancellable) {
+                                offlineStorageBytes = repository.offlineStorageUsageBytes()
+                            }
                         }
                     }
                 },
