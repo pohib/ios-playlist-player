@@ -134,6 +134,7 @@ struct PlaylistsView: View {
     @State private var showFolderImporter = false
     @State private var showEQ = false
     @State private var showYandexSettings = false
+    @State private var showYandexPlaylists = false
     @State private var linkText = ""
     @State private var newTitle = ""
     @State private var isImporting = false
@@ -184,6 +185,9 @@ struct PlaylistsView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Импорт по ссылке (VK, Яндекс Музыка)", systemImage: "link") { linkText = ""; showImport = true }
+                    if YandexCredentials.token != nil {
+                        Button("Плейлисты аккаунта Яндекс", systemImage: "music.note.list") { showYandexPlaylists = true }
+                    }
                     Button("Импортировать папки", systemImage: "folder") { showFolderImporter = true }
                     Button("Новый плейлист", systemImage: "plus.rectangle.on.folder") { newTitle = ""; showNewLocal = true }
                 } label: {
@@ -200,6 +204,7 @@ struct PlaylistsView: View {
         }
         .sheet(isPresented: $showEQ) { EqualizerView() }
         .sheet(isPresented: $showYandexSettings) { YandexSettingsView() }
+        .sheet(isPresented: $showYandexPlaylists) { YandexAccountPlaylistsSheet() }
         .sheet(item: $editing) { PlaylistEditSheet(playlistID: $0.id) }
         .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder],
                       allowsMultipleSelection: true) { result in
@@ -1336,6 +1341,214 @@ struct ImportLinkSheet: View {
             YandexSettingsView()
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+// MARK: - Выбор плейлистов из аккаунта Яндекс
+
+struct YandexAccountPlaylistsSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\\.dismiss) private var dismiss
+    @State private var playlists: [YandexAccountPlaylist] = []
+    @State private var selected = Set<String>()
+    @State private var isLoading = true
+    @State private var isImporting = false
+    @State private var errorMessage: String?
+    @State private var resultMessage: String?
+    @State private var completed = 0
+    @State private var failed = 0
+
+    private var allSelected: Bool {
+        !playlists.isEmpty && selected.count == playlists.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Загружаем плейлисты аккаунта…")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage {
+                    ContentUnavailableView {
+                        Label("Не удалось загрузить", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Повторить") { loadPlaylists() }
+                            .buttonStyle(GradientButtonStyle())
+                    }
+                } else if playlists.isEmpty {
+                    ContentUnavailableView("Плейлистов нет", systemImage: "music.note.list",
+                                           description: Text("В привязанном аккаунте не найдено доступных плейлистов."))
+                } else {
+                    VStack(spacing: 0) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Твоя медиатека Яндекс").font(.headline)
+                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(allSelected ? "Снять всё" : "Выбрать все") {
+                                selected = allSelected ? [] : Set(playlists.map(\\.id))
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accentA)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+
+                        List {
+                            ForEach(playlists) { playlist in
+                                Button {
+                                    if selected.contains(playlist.id) {
+                                        selected.remove(playlist.id)
+                                    } else {
+                                        selected.insert(playlist.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        AsyncImage(url: playlist.coverURL.flatMap(URL.init(string:))) { phase in
+                                            if let image = phase.image {
+                                                image.resizable().scaledToFill()
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 10)
+                                                    .fill(Theme.accentA.opacity(0.16))
+                                                    .overlay(Image(systemName: "music.note").foregroundStyle(Theme.accentA))
+                                            }
+                                        }
+                                        .frame(width: 52, height: 52)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(playlist.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                            Text("\(playlist.trackCount) треков")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 4)
+                                        Image(systemName: selected.contains(playlist.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title2)
+                                            .foregroundStyle(selected.contains(playlist.id) ? Theme.accentA : .secondary)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .listRowBackground(Color.white.opacity(0.045))
+                                .listRowSeparator(.hidden)
+                            }
+                        }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+
+                        VStack(spacing: 9) {
+                            if let resultMessage {
+                                Text(resultMessage)
+                                    .font(.footnote)
+                                    .foregroundStyle(failed == 0 ? .green : .orange)
+                                    .multilineTextAlignment(.center)
+                            }
+                            Button {
+                                importSelected()
+                            } label: {
+                                if isImporting {
+                                    ProgressView().tint(.white)
+                                        .frame(maxWidth: .infinity)
+                                } else {
+                                    Label("Перенести выбранные · \(selected.count)", systemImage: "arrow.down.to.line")
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                            .buttonStyle(GradientButtonStyle())
+                            .disabled(selected.isEmpty || isImporting)
+                        }
+                        .padding(16)
+                        .background(.ultraThinMaterial)
+                    }
+                }
+            }
+            .background { AppBackground() }
+            .navigationTitle("Плейлисты Яндекса")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Закрыть") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        loadPlaylists()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(isLoading || isImporting)
+                    .accessibilityLabel("Обновить список")
+                }
+            }
+            .overlay {
+                if isImporting {
+                    VStack(spacing: 8) {
+                        ProgressView(value: Double(completed + failed), total: Double(max(selected.count, 1)))
+                        Text("Переносим плейлисты…")
+                            .font(.subheadline.weight(.medium))
+                        Text("Готово: \(completed + failed) из \(selected.count)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 250)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .shadow(radius: 18)
+                }
+            }
+        }
+        .task { loadPlaylists() }
+        .preferredColorScheme(.dark)
+    }
+
+    private func loadPlaylists() {
+        guard !isLoading || playlists.isEmpty else { return }
+        isLoading = true
+        errorMessage = nil
+        resultMessage = nil
+        Task {
+            do {
+                let items = try await YandexClient.shared.fetchAccountPlaylists()
+                playlists = items
+                selected = Set(items.map(\\.id))
+                errorMessage = nil
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isLoading = false
+        }
+    }
+
+    private func importSelected() {
+        let chosen = playlists.filter { selected.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        isImporting = true
+        completed = 0
+        failed = 0
+        resultMessage = nil
+        Task {
+            for item in chosen {
+                do {
+                    _ = try await library.importYandexPlaylist(url: item.url)
+                    completed += 1
+                } catch {
+                    failed += 1
+                }
+            }
+            isImporting = false
+            resultMessage = failed == 0
+                ? "Готово! Перенесено плейлистов: \\(completed)."
+                : "Перенесено: \\(completed). Не удалось: \\(failed). Неудачные плейлисты можно повторить отдельно."
+            if failed == 0 { selected.removeAll() }
+        }
     }
 }
 
