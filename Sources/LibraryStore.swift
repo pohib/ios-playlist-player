@@ -544,8 +544,23 @@ final class LibraryStore: ObservableObject {
         let filename = "\(UUID().uuidString).\(ext)"
         let dest = dir.appendingPathComponent(filename)
         do {
-            try await Task.detached { try FileManager.default.copyItem(at: url, to: dest) }.value
-        } catch { return nil }
+            try await Task.detached {
+                let coordinator = NSFileCoordinator(filePresenter: nil)
+                var coordinationError: NSError?
+                var copyError: Error?
+                coordinator.coordinate(readingItemAt: url, options: [], error: &coordinationError) { readableURL in
+                    do {
+                        try FileManager.default.copyItem(at: readableURL, to: dest)
+                    } catch {
+                        copyError = error
+                    }
+                }
+                if let coordinationError { throw coordinationError }
+                if let copyError { throw copyError }
+            }.value
+        } catch {
+            return nil
+        }
 
         let asset = AVURLAsset(url: dest)
         let meta = (try? await asset.load(.commonMetadata)) ?? []
