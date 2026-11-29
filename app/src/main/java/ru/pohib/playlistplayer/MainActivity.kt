@@ -81,6 +81,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.media3.common.util.UnstableApi
@@ -114,6 +115,8 @@ class MainActivity : ComponentActivity() {
     private var repeatEnabled by mutableStateOf(false)
     private var positionMs by mutableLongStateOf(0L)
     private var durationMs by mutableLongStateOf(0L)
+    private var volume by mutableStateOf(1f)
+    private var playbackSpeed by mutableStateOf(1f)
     private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var queueIndex by mutableIntStateOf(0)
     private var controller: MediaController? = null
@@ -169,6 +172,8 @@ class MainActivity : ComponentActivity() {
                 repeatEnabled = repeatEnabled,
                 positionMs = positionMs,
                 durationMs = durationMs,
+                volume = volume,
+                playbackSpeed = playbackSpeed,
                 queueTracks = queueTracks,
                 queueIndex = queueIndex,
                 onOpenPlaylist = { selectedPlaylistId = it },
@@ -261,6 +266,20 @@ class MainActivity : ComponentActivity() {
                 onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
                 onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } },
                 onSeek = { value -> controller?.seekTo(value) },
+                onVolumeChange = { value ->
+                    volume = value.coerceIn(0f, 1f)
+                    controller?.volume = volume
+                },
+                onSpeedChange = {
+                    playbackSpeed = when (playbackSpeed) {
+                        0.75f -> 1f
+                        1f -> 1.25f
+                        1.25f -> 1.5f
+                        1.5f -> 2f
+                        else -> 0.75f
+                    }
+                    controller?.setPlaybackParameters(PlaybackParameters(playbackSpeed))
+                },
                 onSelectQueueItem = { index -> controller?.seekTo(index, 0L); controller?.play() },
                 onRemoveQueueItem = { index ->
                     controller?.removeMediaItem(index)
@@ -372,6 +391,8 @@ private fun PlaylistPlayerApp(
     repeatEnabled: Boolean,
     positionMs: Long,
     durationMs: Long,
+    volume: Float,
+    playbackSpeed: Float,
     queueTracks: List<TrackEntity>,
     queueIndex: Int,
     onOpenPlaylist: (String) -> Unit,
@@ -395,6 +416,8 @@ private fun PlaylistPlayerApp(
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
     onSeek: (Long) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onSpeedChange: () -> Unit,
     onSelectQueueItem: (Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit
 ) {
@@ -447,6 +470,8 @@ private fun PlaylistPlayerApp(
                 repeat = repeatEnabled,
                 positionMs = positionMs,
                 durationMs = durationMs,
+                volume = volume,
+                playbackSpeed = playbackSpeed,
                 queueTracks = queueTracks,
                 queueIndex = queueIndex,
                 onSelectQueueItem = onSelectQueueItem,
@@ -458,7 +483,9 @@ private fun PlaylistPlayerApp(
                 onNext = onNext,
                 onShuffle = onToggleShuffle,
                 onRepeat = onToggleRepeat,
-                onSeek = onSeek
+                onSeek = onSeek,
+                onVolumeChange = onVolumeChange,
+                onSpeedChange = onSpeedChange
             )
         }
     }
@@ -828,6 +855,8 @@ private fun FullPlayerDialog(
     repeat: Boolean,
     positionMs: Long,
     durationMs: Long,
+    volume: Float,
+    playbackSpeed: Float,
     queueTracks: List<TrackEntity>,
     queueIndex: Int,
     onSelectQueueItem: (Int) -> Unit,
@@ -839,7 +868,9 @@ private fun FullPlayerDialog(
     onNext: () -> Unit,
     onShuffle: () -> Unit,
     onRepeat: () -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    onVolumeChange: (Float) -> Unit,
+    onSpeedChange: () -> Unit
 ) {
     var showQueue by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -884,6 +915,14 @@ private fun FullPlayerDialog(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatTime(positionMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                         Text(formatTime(durationMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Громкость", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        Slider(value = volume, onValueChange = onVolumeChange, modifier = Modifier.weight(1f))
+                        Text("${(volume * 100).toInt()}%", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = onSpeedChange) { Text("Скорость: ${playbackSpeed}×", color = Pink) }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
