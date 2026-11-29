@@ -271,6 +271,20 @@ class MainActivity : ComponentActivity() {
                             }
                     }
                 },
+                onRefreshPlaylist = { id ->
+                    lifecycleScope.launch {
+                        val playlist = dao.getPlaylist(id)
+                        val sourceUrl = playlist?.sourceUrl
+                        if (sourceUrl.isNullOrBlank()) {
+                            importMessage = "У этого плейлиста нет удалённого источника."
+                        } else {
+                            importMessage = "Обновляю плейлист…"
+                            runCatching { repository.importYandexPlaylist(sourceUrl) }
+                                .onSuccess { result -> importMessage = "Плейлист обновлён · новых треков: ${result.tracks}" }
+                                .onFailure { error -> importMessage = error.message ?: "Не удалось обновить плейлист." }
+                        }
+                    }
+                },
                 onPlayTrack = { list, index -> playQueue(list, index) },
                 onTogglePlayback = { togglePlayback() },
                 onPrevious = { controller?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) } },
@@ -422,6 +436,7 @@ private fun PlaylistPlayerApp(
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLink: (String) -> Unit,
+    onRefreshPlaylist: (String) -> Unit,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
@@ -465,7 +480,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl)
                     }
                 } else {
                     SettingsPlaceholder()
@@ -688,7 +703,9 @@ private fun ColumnScope.PlaylistDetailScreen(
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
     onReorderTrack: (TrackEntity, Int) -> Unit,
-    onPlayNext: (TrackEntity) -> Unit
+    onPlayNext: (TrackEntity) -> Unit,
+    onRefreshPlaylist: (String) -> Unit,
+    sourceUrl: String?
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -752,8 +769,18 @@ private fun ColumnScope.PlaylistDetailScreen(
         )
     }
     Column(Modifier.weight(1f)) {
-        Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("${tracks.size} треков", color = Color.LightGray, modifier = Modifier.padding(bottom = 10.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${tracks.size} треков", color = Color.LightGray)
+            }
+            if (!sourceUrl.isNullOrBlank()) {
+                TextButton(onClick = { onRefreshPlaylist(currentPlaylistId.orEmpty()) }) {
+                    Text("Обновить", color = Pink)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         if (tracks.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
