@@ -58,8 +58,8 @@ struct AppleMusicImportedPlaylist {
     let tracks: [Track]
 }
 
-/// Импортирует только разрешённые MusicKit метаданные. Аудиофайлы Apple Music
-/// не извлекаются и не копируются в локальную библиотеку приложения.
+
+
 @MainActor
 final class AppleMusicClient {
     static let shared = AppleMusicClient()
