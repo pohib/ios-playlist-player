@@ -37,15 +37,15 @@ struct NoticeToast: View {
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(accent)
                 .frame(width: 38, height: 38)
-                .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(tint.opacity(0.18), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(notice.title)
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.white)
                 Text(notice.text)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.82))
                     .fixedSize(horizontal: false, vertical: true)
                     .lineLimit(4)
             }
@@ -53,29 +53,39 @@ struct NoticeToast: View {
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.white.opacity(0.78))
                     .frame(width: 26, height: 26)
-                    .background(Color.white.opacity(0.08), in: Circle())
+                    .background(Color.white.opacity(0.10), in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Закрыть уведомление")
         }
-        .padding(14)
+        .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(LinearGradient(
-                    colors: [
-                        Color(red: 0.15, green: 0.11, blue: 0.24).opacity(0.98),
-                        accent.opacity(0.20),
-                        Color(red: 0.10, green: 0.09, blue: 0.19).opacity(0.98)
-                    ],
-                    startPoint: .topLeading, endPoint: .bottomTrailing
-                ))
+                .fill(Color(red: 0.075, green: 0.065, blue: 0.12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(LinearGradient(
+                            colors: [
+                                Color(red: 0.22, green: 0.13, blue: 0.30).opacity(0.98),
+                                accent.opacity(0.24),
+                                Color(red: 0.10, green: 0.09, blue: 0.19).opacity(0.98)
+                            ],
+                            startPoint: .topLeading, endPoint: .bottomTrailing
+                        ))
+                }
         }
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
-            .stroke(LinearGradient(colors: [accent.opacity(0.48), Color.white.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
-        .shadow(color: .black.opacity(0.28), radius: 18, y: 8)
+        .overlay {
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(LinearGradient(
+                    colors: [accent.opacity(0.72), Color.white.opacity(0.18), accent.opacity(0.34)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ), lineWidth: 1.15)
+        }
+        .shadow(color: .black.opacity(0.48), radius: 22, y: 10)
+        .shadow(color: accent.opacity(0.16), radius: 12, y: 3)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 }
