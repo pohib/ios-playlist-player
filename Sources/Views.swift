@@ -1598,8 +1598,6 @@ struct AppSettingsView: View {
     @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
     @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
     @State private var showSleepTimer = false
-    @State private var coverDragOffset: CGFloat = 0
-    @State private var coverDragOffset: CGFloat = 0
     @State private var isSigningIn = false
     @State private var status: String?
     @State private var userCode: String?
@@ -2025,6 +2023,7 @@ struct FullPlayerView: View {
     @State private var scrubValue = 0.0
     @State private var showQueue = false
     @State private var showSleepTimer = false
+    @State private var coverDragOffset: CGFloat = 0
 
     private func rateLabel(_ r: Float) -> String {
         r == 1 ? "Обычная (1×)" : String(format: "%g×", r)
