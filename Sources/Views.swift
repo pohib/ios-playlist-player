@@ -1958,6 +1958,36 @@ struct DownloadPanel: View {
     }
 }
 
+private struct AnimatedTrackGradientText: View {
+    let value: String
+    let font: Font
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in
+            let time = timeline.date.timeIntervalSinceReferenceDate
+            let shift = (sin(time * 0.9) + 1) / 2
+            Text(value)
+                .font(font)
+                .lineLimit(1)
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [
+                            Theme.accentA,
+                            Color(red: 1.0, green: 0.48, blue: 0.78),
+                            Theme.accentB,
+                            Color(red: 0.72, green: 0.48, blue: 1.0),
+                            Theme.accentA
+                        ],
+                        startPoint: UnitPoint(x: shift - 0.65, y: 0),
+                        endPoint: UnitPoint(x: shift + 0.65, y: 1)
+                    )
+                )
+                .shadow(color: Theme.accentA.opacity(0.28), radius: 5, y: 0)
+        }
+        .accessibilityLabel(value)
+    }
+}
+
 // MARK: - Строка трека
 
 struct TrackRow: View {
@@ -1976,25 +2006,26 @@ struct TrackRow: View {
                 .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .stroke(Color.white.opacity(0.10), lineWidth: 0.7))
             VStack(alignment: .leading, spacing: 4) {
-                Group {
-                    if isCurrent && isPlaying {
-                        Text(track.title).foregroundStyle(Theme.accentGradient)
-                    } else {
-                        Text(track.title).foregroundStyle(isCurrent ? Color.white : Color.primary)
-                    }
+                if isCurrent && isPlaying {
+                    AnimatedTrackGradientText(
+                        value: track.title,
+                        font: .subheadline.weight(.bold)
+                    )
+                } else {
+                    Text(track.title)
+                        .lineLimit(1)
+                        .font(.subheadline.weight(isCurrent ? .bold : .semibold))
+                        .foregroundStyle(isCurrent ? Color.white : Color.primary)
+                        .shadow(color: .black.opacity(isCurrent ? 0.55 : 0), radius: 3, y: 1)
                 }
-                .lineLimit(1)
-                .font(.subheadline.weight(isCurrent ? .bold : .semibold))
-                .shadow(color: .black.opacity(isCurrent ? 0.55 : 0), radius: 3, y: 1)
-                Group {
-                    if isCurrent && isPlaying {
-                        Text(track.artist).foregroundStyle(Theme.accentGradient)
-                    } else {
-                        Text(track.artist).foregroundStyle(isCurrent ? Color.white.opacity(0.78) : Color.secondary)
-                    }
+                if isCurrent && isPlaying {
+                    AnimatedTrackGradientText(value: track.artist, font: .caption)
+                } else {
+                    Text(track.artist)
+                        .font(.caption)
+                        .foregroundStyle(isCurrent ? Color.white.opacity(0.78) : Color.secondary)
+                        .lineLimit(1)
                 }
-                .font(.caption)
-                .lineLimit(1)
                 if !track.isPlayable {
                     Label("Нужен звук", systemImage: "link.badge.plus")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
