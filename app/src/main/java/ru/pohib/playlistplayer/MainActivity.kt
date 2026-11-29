@@ -87,9 +87,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import coil.compose.AsyncImage
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -135,6 +137,7 @@ class MainActivity : ComponentActivity() {
     private var selectedPlaylistId by mutableStateOf<String?>(null)
     private var nowPlaying by mutableStateOf("Ничего не воспроизводится")
     private var nowPlayingArtist by mutableStateOf("")
+    private var nowPlayingArtworkUri by mutableStateOf<String?>(null)
     private var isPlaying by mutableStateOf(false)
     private var shuffleEnabled by mutableStateOf(false)
     private var repeatEnabled by mutableStateOf(false)
@@ -243,6 +246,7 @@ class MainActivity : ComponentActivity() {
                 offlineBatchRunning = offlineBatchRunning,
                 nowPlaying = nowPlaying,
                 nowPlayingArtist = nowPlayingArtist,
+                nowPlayingArtworkUri = nowPlayingArtworkUri,
                 isPlaying = isPlaying,
                 shuffleEnabled = shuffleEnabled,
                 repeatEnabled = repeatEnabled,
@@ -611,6 +615,7 @@ class MainActivity : ComponentActivity() {
                             override fun onMediaMetadataChanged(metadata: MediaMetadata) {
                                 nowPlaying = metadata.title?.toString() ?: "Без названия"
                                 nowPlayingArtist = metadata.artist?.toString().orEmpty()
+                                nowPlayingArtworkUri = metadata.artworkUri?.toString()
                             }
                         })
                         lifecycleScope.launch {
@@ -642,6 +647,7 @@ class MainActivity : ComponentActivity() {
                         player.currentMediaItem?.mediaMetadata?.let {
                             nowPlaying = it.title?.toString() ?: nowPlaying
                             nowPlayingArtist = it.artist?.toString().orEmpty()
+                            nowPlayingArtworkUri = it.artworkUri?.toString()
                         }
                     }
                 }.onFailure { importMessage = "Не удалось запустить плеер: ${it.localizedMessage}" }
@@ -819,6 +825,7 @@ private fun PlaylistPlayerApp(
     offlineBatchRunning: Boolean,
     nowPlaying: String,
     nowPlayingArtist: String,
+    nowPlayingArtworkUri: String?,
     isPlaying: Boolean,
     shuffleEnabled: Boolean,
     repeatEnabled: Boolean,
@@ -950,13 +957,14 @@ private fun PlaylistPlayerApp(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                MiniPlayer(nowPlaying, nowPlayingArtist, isPlaying, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
+                MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
             }
         }
         if (showFullPlayer) {
             FullPlayerDialog(
                 title = nowPlaying,
                 artist = nowPlayingArtist,
+                artworkUri = nowPlayingArtworkUri,
                 playing = isPlaying,
                 shuffle = shuffleEnabled,
                 repeat = repeatEnabled,
@@ -1334,7 +1342,11 @@ private fun ColumnScope.PlaylistDetailScreen(
                             }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(Modifier.weight(1f)) {
+                        TrackArtwork(
+                            track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
+                            Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
@@ -1687,14 +1699,36 @@ private fun SpectrumHeatmap(history: List<List<Float>>, modifier: Modifier = Mod
     }
 }
 @Composable
-private fun MiniPlayer(title: String, artist: String, playing: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
+private fun TrackArtwork(imageUri: String?, modifier: Modifier = Modifier) {
+    Box(
+        modifier.background(Brush.linearGradient(listOf(Pink, Violet, Color(0xFF30234B)))),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!imageUri.isNullOrBlank()) {
+            AsyncImage(
+                model = imageUri,
+                contentDescription = "Обложка",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Icon(
+                Icons.Default.LibraryMusic,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(30.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playing: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
     val transition = rememberInfiniteTransition(label = "mini-spectrum")
     val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
     Surface(color = Panel, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Pink, Violet))).padding(14.dp)) {
-                Icon(Icons.Default.FavoriteBorder, null, tint = Color.White)
-            }
+            TrackArtwork(artworkUri, Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -1727,6 +1761,7 @@ private fun MiniPlayer(title: String, artist: String, playing: Boolean, shuffle:
 private fun FullPlayerDialog(
     title: String,
     artist: String,
+    artworkUri: String?,
     playing: Boolean,
     shuffle: Boolean,
     repeat: Boolean,
@@ -1777,9 +1812,9 @@ private fun FullPlayerDialog(
                         .background(Brush.linearGradient(listOf(Pink.copy(alpha = 0.85f), Violet, Color(0xFF30234B)))),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceEvenly, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Default.LibraryMusic, null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(92.dp))
-                        if (spectrumEnabled) SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth())
+                    TrackArtwork(artworkUri, Modifier.fillMaxSize())
+                    if (spectrumEnabled) {
+                        SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
                     }
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
