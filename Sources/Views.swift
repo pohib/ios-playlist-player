@@ -172,6 +172,38 @@ struct BusyCard: View {
 
 
 
+private struct PlaylistGridReorderDelegate: DropDelegate {
+    @Binding var draggingPlaylistID: UUID?
+    let targetPlaylistID: UUID
+    let library: LibraryStore
+
+    func dropEntered(info: DropInfo) {
+        guard let draggingPlaylistID,
+              draggingPlaylistID != targetPlaylistID,
+              draggingPlaylistID != LibraryStore.favoritesID,
+              targetPlaylistID != LibraryStore.favoritesID else { return }
+
+        let ordered = library.orderedPlaylists.filter { $0.id != LibraryStore.favoritesID }
+        guard let source = ordered.firstIndex(where: { $0.id == draggingPlaylistID }),
+              let target = ordered.firstIndex(where: { $0.id == targetPlaylistID }),
+              (ordered[source].isPinned == true) == (ordered[target].isPinned == true) else { return }
+
+        let destination = source < target ? target + 1 : target
+        withAnimation(.interactiveSpring(response: 0.30, dampingFraction: 0.82)) {
+            library.reorderPlaylists(from: IndexSet(integer: source), to: destination)
+        }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        draggingPlaylistID = nil
+        return true
+    }
+}
+
 struct PlaylistsView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: PlayerManager
@@ -191,6 +223,7 @@ struct PlaylistsView: View {
     @State private var query = ""
     @State private var editing: IDBox?
     @State private var showPlaylistManager = false
+    @State private var draggingPlaylistID: UUID?
 
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
 
@@ -365,8 +398,28 @@ struct PlaylistsView: View {
             ForEach(library.orderedPlaylists) { playlist in
                 NavigationLink(value: playlist.id) {
                     PlaylistCard(playlist: playlist)
+                        .opacity(draggingPlaylistID == playlist.id ? 0.58 : 1)
+                        .overlay {
+                            if draggingPlaylistID == playlist.id {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .stroke(Theme.accentGradient, lineWidth: 2)
+                                    .shadow(color: Theme.accentA.opacity(0.35), radius: 10)
+                            }
+                        }
                 }
                 .buttonStyle(CardPressStyle())
+                .onDrag {
+                    draggingPlaylistID = playlist.id
+                    return NSItemProvider(object: playlist.id.uuidString as NSString)
+                }
+                .onDrop(
+                    of: [UTType.text],
+                    delegate: PlaylistGridReorderDelegate(
+                        draggingPlaylistID: $draggingPlaylistID,
+                        targetPlaylistID: playlist.id,
+                        library: library
+                    )
+                )
                 .contextMenu {
                     if playlist.id != LibraryStore.favoritesID {
                         Button(playlist.isPinned == true ? "Открепить" : "Закрепить", systemImage: playlist.isPinned == true ? "pin.slash" : "pin") {
