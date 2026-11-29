@@ -202,6 +202,19 @@ class MainActivity : ComponentActivity() {
                         importMessage = if (move) "Перемещено треков: ${selectedTracks.size}" else "Скопировано треков: ${selectedTracks.size}"
                     }
                 },
+                onReorderTrack = { track, direction ->
+                    lifecycleScope.launch {
+                        val playlistId = selectedPlaylistId ?: return@launch
+                        val ordered = dao.getTracks(playlistId).sortedBy { it.sortOrder }.toMutableList()
+                        val index = ordered.indexOfFirst { it.id == track.id }
+                        val target = index + direction
+                        if (index >= 0 && target in ordered.indices) {
+                            val item = ordered.removeAt(index)
+                            ordered.add(target, item)
+                            dao.upsertTracks(ordered.mapIndexed { order, entry -> entry.copy(sortOrder = order) })
+                        }
+                    }
+                },
                 onBackToLibrary = { selectedPlaylistId = null },
                 onPickAudio = { audioPicker.launch(arrayOf("audio/*")) },
                 onPickFolder = { folderPicker.launch(null) },
@@ -333,6 +346,7 @@ private fun PlaylistPlayerApp(
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
     onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
+    onReorderTrack: (TrackEntity, Int) -> Unit,
     onBackToLibrary: () -> Unit,
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
@@ -377,7 +391,7 @@ private fun PlaylistPlayerApp(
                     if (selectedPlaylistId == null) {
                         LibraryScreen(library, importMessage, onPickAudio, onPickFolder, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onDeletePlaylist)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onPlayTrack, onDeleteTrack, onToggleFavorite, onEditTrack, onTransferTracks, onReorderTrack)
                     }
                 } else {
                     SettingsPlaceholder()
@@ -562,7 +576,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     onDeleteTrack: (String) -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
-    onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit
+    onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
+    onReorderTrack: (TrackEntity, Int) -> Unit
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -689,6 +704,11 @@ private fun ColumnScope.PlaylistDetailScreen(
                         }
                         if (selectionMode) {
                             Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) Pink else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
+                        } else if (sortMode == "Добавлены") {
+                            Column {
+                                TextButton(onClick = { onReorderTrack(track, -1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↑", color = Color.LightGray) }
+                                TextButton(onClick = { onReorderTrack(track, 1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↓", color = Color.LightGray) }
+                            }
                         }
                         IconButton(onClick = { onToggleFavorite(track) }, enabled = !selectionMode) {
                             Icon(if (track.favoriteKey in favoriteKeys) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
