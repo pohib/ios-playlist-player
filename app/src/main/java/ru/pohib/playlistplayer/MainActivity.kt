@@ -525,7 +525,7 @@ class MainActivity : ComponentActivity() {
                     sleepAfterTrack = true
                     importMessage = "Плеер остановится после текущего трека"
                 },
-                onDeleteTrack = { id -> lifecycleScope.launch { dao.deleteTrack(id) } },
+                onDeleteTrack = { id -> lifecycleScope.launch { repository.deleteTrack(id) } },
                 onDownloadTrack = { track ->
                     lifecycleScope.launch {
                         importMessage = "Подготовка загрузки: ${track.title}"
