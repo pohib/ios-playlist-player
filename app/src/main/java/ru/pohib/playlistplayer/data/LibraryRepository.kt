@@ -15,7 +15,7 @@ data class ImportResult(val playlists: Int, val tracks: Int, val failures: List<
 
 class LibraryRepository(private val context: Context, private val dao: PlaylistDao) {
 
-    suspend fun downloadOffline(track: TrackEntity, onProgress: (Long, Long) -> Unit = {}) = withContext(Dispatchers.IO) {
+    suspend fun downloadOffline(track: TrackEntity, onProgress: (Long, Long) -> Unit = { _, _ -> }) = withContext(Dispatchers.IO) {
         require(track.source != TrackSource.LOCAL) { "Локальный трек уже доступен офлайн." }
         val url = when (track.source) {
             TrackSource.VK -> VkClient().resolveAudioUrl(track)
