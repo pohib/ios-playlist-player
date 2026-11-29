@@ -1,0 +1,841 @@
+import SwiftUI
+import PhotosUI
+import UniformTypeIdentifiers
+
+struct ImportLinkSheet: View {
+    let onImport: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var link = ""
+    @State private var isYandexConnected = YandexCredentials.token != nil
+    @State private var showYandexSettings = false
+    @FocusState private var isLinkFieldFocused: Bool
+
+    private var isUnsupportedVKPlaylistLink: Bool {
+        VKURL.isUnsupportedPlaylistLink(link)
+    }
+
+    private var isYandexLink: Bool {
+        YandexURL.isPlaylist(link) || YandexURL.isTrack(link)
+    }
+
+    private var canImport: Bool {
+        !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (!isYandexLink || isYandexConnected)
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { scrollProxy in
+                ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Image(systemName: "link.circle.fill")
+                            .font(.system(size: 34))
+                            .foregroundStyle(Theme.accentGradient)
+                        Text("Добавить музыку").font(.title2.bold())
+                        Text("Вставь ссылку на плейлист или отдельный трек из VK, Яндекс Музыки или Apple Music — мы добавим его в медиатеку.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "apple.logo")
+                                .font(.title3)
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Color(red: 0.38, green: 0.34, blue: 0.42), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Apple Music").font(.headline)
+                                Text("Вход через системное разрешение iOS")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "checkmark.circle")
+                                .foregroundStyle(.secondary)
+                        }
+                        Text("Можно импортировать публичные ссылки на треки и плейлисты, а также выбрать плейлисты из личной медиатеки через кнопку «+».")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "music.note")
+                                .font(.title3)
+                                .foregroundStyle(Theme.accentA)
+                                .frame(width: 40, height: 40)
+                                .background(Theme.accentA.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Яндекс Музыка").font(.headline)
+                                Text(isYandexConnected ? "Аккаунт подключён" : "Сначала подключи аккаунт")
+                                    .font(.caption).foregroundStyle(isYandexConnected ? .green : .secondary)
+                            }
+                            Spacer()
+                            Image(systemName: isYandexConnected ? "checkmark.circle.fill" : "lock.circle")
+                                .foregroundStyle(isYandexConnected ? .green : .secondary)
+                        }
+                        if !isYandexConnected {
+                            Text("Чтобы добавлять треки и плейлисты из Яндекс Музыки, сначала войди в аккаунт.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Button {
+                                showYandexSettings = true
+                            } label: {
+                                Label("Войти в Яндекс", systemImage: "person.crop.circle.badge.checkmark")
+                            }
+                            .buttonStyle(GradientButtonStyle())
+                        } else {
+                            Text("Готово к импорту: вставь ссылку на трек или плейлист Яндекса ниже.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(Theme.accentA.opacity(0.18), lineWidth: 1))
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "person.2.fill")
+                                .font(.title3)
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Color.blue.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("ВКонтакте").font(.headline)
+                                Text("Для плейлистов используй ссылку с ключом доступа")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        }
+                        Text("Как скопировать правильную ссылку:")
+                            .font(.subheadline.weight(.semibold))
+                        Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Скопировать».")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Нужный формат:")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text("https://vk.ru/music/playlist/241688629_5_b8781ccec850436700")
+                            .font(.caption.monospaced())
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Ссылка").font(.subheadline.weight(.semibold))
+                        TextField("Вставь ссылку на плейлист или трек", text: $link)
+                            .textFieldStyle(GlassTextFieldStyle())
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .focused($isLinkFieldFocused)
+                            .id("import-link-input")
+                        if isUnsupportedVKPlaylistLink {
+                            Label("Эта ссылка может не сработать без ключа доступа VK.", systemImage: "exclamationmark.triangle.fill")
+                                .font(.caption.weight(.medium)).foregroundStyle(.orange)
+                            Text("VK скопировал ссылку вида audio_playlist241688629_71 без ключа доступа. Импорт всё равно будет запущен, но VK может не отдать содержимое. Для лучшего результата скопируй ссылку через «Поделиться» → «Поделиться через…» → «Скопировать» — формат music/playlist/OWNER_ID_PLAYLIST_ID_ACCESS_KEY.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        } else if isYandexLink && !isYandexConnected {
+                            Label("Для этой ссылки нужен вход в Яндекс", systemImage: "info.circle")
+                                .font(.caption).foregroundStyle(.orange)
+                        }
+                    }
+
+                    Button {
+                        let value = link.trimmingCharacters(in: .whitespacesAndNewlines)
+                        dismiss()
+                        onImport(value)
+                    } label: {
+                        Label("Импортировать", systemImage: "arrow.down.circle.fill")
+                    }
+                    .buttonStyle(GradientButtonStyle())
+                    .disabled(!canImport)
+                    .opacity(canImport ? 1 : 0.55)
+                }
+                .padding(20)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: isLinkFieldFocused) { _, focused in
+                    guard focused else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                        withAnimation(.easeOut(duration: 0.22)) {
+                            scrollProxy.scrollTo("import-link-input", anchor: .bottom)
+                        }
+                    }
+                }
+            }
+            .background { AppBackground() }
+            .navigationTitle("Импорт")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .sheet(isPresented: $showYandexSettings, onDismiss: {
+            isYandexConnected = YandexCredentials.token != nil
+        }) {
+            AppSettingsView()
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+
+
+struct YandexAccountPlaylistsSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var playlists: [YandexAccountPlaylist] = []
+    @State private var selected = Set<String>()
+    @State private var isLoading = true
+    @State private var isImporting = false
+    @State private var errorMessage: String?
+    @State private var resultMessage: String?
+    @State private var completed = 0
+    @State private var failed = 0
+
+    private var allSelected: Bool {
+        !playlists.isEmpty && selected.count == playlists.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Загружаем плейлисты аккаунта…")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage {
+                    ContentUnavailableView {
+                        Label("Не удалось загрузить", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Повторить") { loadPlaylists() }
+                            .buttonStyle(GradientButtonStyle())
+                    }
+                } else if playlists.isEmpty {
+                    ContentUnavailableView("Плейлистов нет", systemImage: "music.note.list",
+                                           description: Text("В привязанном аккаунте не найдено доступных плейлистов."))
+                } else {
+                    VStack(spacing: 0) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Твоя медиатека Яндекс").font(.headline)
+                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !playlists.isEmpty {
+                                Button(allSelected ? "Снять всё" : "Выбрать все") {
+                                    selected = allSelected ? [] : Set(playlists.map(\.id))
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.accentA)
+                            }
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+
+                        Button { importAllSongs() } label: {
+                            Label("Импортировать все песни медиатеки", systemImage: "music.note.list")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(SoftButtonStyle())
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 8)
+                        .disabled(isImporting)
+
+                        if playlists.isEmpty {
+                            ContentUnavailableView(
+                                "Плейлистов нет",
+                                systemImage: "music.note.list",
+                                description: Text("Можно импортировать все песни медиатеки кнопкой выше.")
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            List {
+                                ForEach(playlists) { playlist in
+                                Button {
+                                    if selected.contains(playlist.id) {
+                                        selected.remove(playlist.id)
+                                    } else {
+                                        selected.insert(playlist.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        AsyncImage(url: playlist.coverURL.flatMap(URL.init(string:))) { phase in
+                                            if let image = phase.image {
+                                                image.resizable().scaledToFill()
+                                            } else {
+                                                RoundedRectangle(cornerRadius: 10)
+                                                    .fill(Theme.accentA.opacity(0.16))
+                                                    .overlay(Image(systemName: "music.note").foregroundStyle(Theme.accentA))
+                                            }
+                                        }
+                                        .frame(width: 52, height: 52)
+                                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(playlist.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                            Text("\(playlist.trackCount) треков")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 4)
+                                        Image(systemName: selected.contains(playlist.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title2)
+                                            .foregroundStyle(selected.contains(playlist.id) ? Theme.accentA : .secondary)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .listRowBackground(Color.white.opacity(0.045))
+                                .listRowSeparator(.hidden)
+                            }
+                        }
+                            .listStyle(.plain)
+                            .scrollContentBackground(.hidden)
+                        }
+
+                        VStack(spacing: 9) {
+                            if let resultMessage {
+                                Text(resultMessage)
+                                    .font(.footnote)
+                                    .foregroundStyle(failed == 0 ? .green : .orange)
+                                    .multilineTextAlignment(.center)
+                            }
+                            Button {
+                                importSelected()
+                            } label: {
+                                if isImporting {
+                                    ProgressView().tint(.white)
+                                        .frame(maxWidth: .infinity)
+                                } else {
+                                    Label("Перенести выбранные · \(selected.count)", systemImage: "arrow.down.to.line")
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                            .buttonStyle(GradientButtonStyle())
+                            .disabled(selected.isEmpty || isImporting)
+                        }
+                        .padding(16)
+                        .background(.ultraThinMaterial)
+                    }
+                }
+            }
+            .background { AppBackground() }
+            .navigationTitle("Плейлисты Яндекса")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Закрыть") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        loadPlaylists()
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(isLoading || isImporting)
+                    .accessibilityLabel("Обновить список")
+                }
+            }
+            .overlay {
+                if isImporting {
+                    VStack(spacing: 8) {
+                        ProgressView(value: Double(completed + failed), total: Double(max(selected.count, 1)))
+                        Text("Переносим плейлисты…")
+                            .font(.subheadline.weight(.medium))
+                        Text("Готово: \(completed + failed) из \(selected.count)")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(20)
+                    .frame(maxWidth: 250)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+                    .shadow(radius: 18)
+                }
+            }
+        }
+        .task { loadPlaylists() }
+        .preferredColorScheme(.dark)
+    }
+
+    private func loadPlaylists() {
+        guard !isLoading || playlists.isEmpty else { return }
+        isLoading = true
+        errorMessage = nil
+        resultMessage = nil
+        Task {
+            do {
+                let items = try await YandexClient.shared.fetchAccountPlaylists()
+                playlists = items
+                selected = Set(items.map(\.id))
+                errorMessage = nil
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isLoading = false
+        }
+    }
+
+    private func importAllSongs() {
+        isImporting = true
+        resultMessage = nil
+        Task {
+            do {
+                let id = try await library.importAppleMusicLibrarySongs()
+                completed = library.playlist(id: id)?.tracks.count ?? 0
+                failed = 0
+                resultMessage = "Импортировано песен из медиатеки: \(completed)."
+            } catch {
+                failed = 1
+                resultMessage = error.localizedDescription
+            }
+            isImporting = false
+        }
+    }
+
+    private func importSelected() {
+        let chosen = playlists.filter { selected.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        isImporting = true
+        completed = 0
+        failed = 0
+        resultMessage = nil
+        Task {
+            for item in chosen {
+                do {
+                    _ = try await library.importYandexPlaylist(url: item.url)
+                    completed += 1
+                } catch {
+                    failed += 1
+                }
+            }
+            isImporting = false
+            resultMessage = failed == 0
+                ? "Готово! Перенесено плейлистов: \(completed)."
+                : "Перенесено: \(completed). Не удалось: \(failed). Неудачные плейлисты можно повторить отдельно."
+            if failed == 0 { selected.removeAll() }
+        }
+    }
+}
+
+
+
+struct AppleMusicAccountPlaylistsSheet: View {
+    @EnvironmentObject private var library: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var playlists: [AppleMusicLibraryPlaylist] = []
+    @State private var selected = Set<String>()
+    @State private var isLoading = true
+    @State private var isImporting = false
+    @State private var errorMessage: String?
+    @State private var resultMessage: String?
+    @State private var completed = 0
+    @State private var failed = 0
+
+    private var allSelected: Bool {
+        !playlists.isEmpty && selected.count == playlists.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if isLoading {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("Загружаем медиатеку Apple Music…")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if let errorMessage {
+                    ContentUnavailableView {
+                        Label("Не удалось загрузить", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Повторить") { loadPlaylists() }
+                            .buttonStyle(GradientButtonStyle())
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Твоя медиатека Apple Music").font(.headline)
+                                Text("\(playlists.count) плейлистов · выбрано \(selected.count)")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button(allSelected ? "Снять всё" : "Выбрать все") {
+                                selected = allSelected ? [] : Set(playlists.map(\.id))
+                            }
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.accentA)
+                        }
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+
+                        List {
+                            ForEach(playlists) { playlist in
+                                Button {
+                                    if selected.contains(playlist.id) {
+                                        selected.remove(playlist.id)
+                                    } else {
+                                        selected.insert(playlist.id)
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "music.note.list")
+                                            .font(.title3)
+                                            .foregroundStyle(Theme.accentA)
+                                            .frame(width: 52, height: 52)
+                                            .background(Theme.accentA.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            Text(playlist.title)
+                                                .font(.subheadline.weight(.semibold))
+                                                .foregroundStyle(.primary)
+                                                .lineLimit(2)
+                                            Text("Плейлист Apple Music")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 4)
+                                        Image(systemName: selected.contains(playlist.id) ? "checkmark.circle.fill" : "circle")
+                                            .font(.title2)
+                                            .foregroundStyle(selected.contains(playlist.id) ? Theme.accentA : .secondary)
+                                    }
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .listRowBackground(Color.white.opacity(0.045))
+                                .listRowSeparator(.hidden)
+                            }
+                        }
+                        .listStyle(.plain)
+                        .scrollContentBackground(.hidden)
+
+                        VStack(spacing: 9) {
+                            if let resultMessage {
+                                Text(resultMessage)
+                                    .font(.footnote)
+                                    .foregroundStyle(failed == 0 ? .green : .orange)
+                                    .multilineTextAlignment(.center)
+                            }
+                            Button { importSelected() } label: {
+                                if isImporting {
+                                    ProgressView().tint(.white).frame(maxWidth: .infinity)
+                                } else {
+                                    Label("Импортировать · \(selected.count)", systemImage: "arrow.down.to.line")
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                            .buttonStyle(GradientButtonStyle())
+                            .disabled(selected.isEmpty || isImporting)
+                        }
+                        .padding(16)
+                        .background(.ultraThinMaterial)
+                    }
+                }
+            }
+            .background { AppBackground() }
+            .navigationTitle("Плейлисты Apple Music")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Закрыть") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { loadPlaylists() } label: {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .disabled(isLoading || isImporting)
+                    .accessibilityLabel("Обновить список")
+                }
+            }
+            .task { if isLoading { loadPlaylists() } }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func loadPlaylists() {
+        isLoading = true
+        errorMessage = nil
+        resultMessage = nil
+        Task {
+            do {
+                playlists = try await AppleMusicClient.shared.fetchLibraryPlaylists()
+                selected = Set(playlists.map(\.id))
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+            isLoading = false
+        }
+    }
+
+    private func importSelected() {
+        let chosen = playlists.filter { selected.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        isImporting = true
+        completed = 0
+        failed = 0
+        resultMessage = nil
+        Task {
+            for item in chosen {
+                do {
+                    _ = try await library.importAppleMusicLibraryPlaylist(id: item.id)
+                    completed += 1
+                } catch {
+                    failed += 1
+                }
+            }
+            isImporting = false
+            resultMessage = failed == 0
+                ? "Готово! Импортировано плейлистов: \(completed)."
+                : "Импортировано: \(completed). Не удалось: \(failed). Повтори импорт неудачных плейлистов отдельно."
+            if failed == 0 { selected.removeAll() }
+        }
+    }
+}
+
+
+
+struct AppSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var player: PlayerManager
+    @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
+    @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
+    @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
+    @AppStorage("app.accentTheme") private var accentTheme = AccentTheme.systemDefault.rawValue
+    @AppStorage("app.spectrum.mini.enabled") private var miniSpectrumEnabled = false
+    @AppStorage("app.spectrum.playlist.enabled") private var playlistSpectrumEnabled = false
+    @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
+    @State private var showSleepTimer = false
+    @State private var isSigningIn = false
+    @State private var status: String?
+    @State private var userCode: String?
+    @State private var verificationURL: URL?
+    @State private var login = YandexOAuthLogin()
+    @State private var spotifyLogin = SpotifyOAuthLogin()
+    @State private var spotifyClientID = SpotifyCredentials.clientID
+    @State private var spotifyConnected = SpotifyCredentials.isConnected
+    @State private var spotifyStatus: String?
+    @State private var isSpotifySigningIn = false
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Вход в Яндекс Музыку") {
+                    Button {
+                        isSigningIn = true
+                        status = nil
+                        userCode = nil
+                        verificationURL = nil
+                        Task {
+                            do {
+                                try await login.signIn { code, url in
+                                    userCode = code
+                                    verificationURL = url
+                                    status = "Открой страницу Яндекса и подтверди вход кодом ниже."
+                                }
+                                status = "Вход выполнен. Авторизация сохранена в Keychain этого устройства."
+                            } catch is CancellationError {
+                                status = "Вход отменён."
+                            } catch {
+                                status = error.localizedDescription
+                            }
+                            isSigningIn = false
+                        }
+                    } label: {
+                        HStack {
+                            if isSigningIn { ProgressView() }
+                            Label(isSigningIn ? "Ожидаем подтверждение…" : "Войти через Яндекс",
+                                  systemImage: "person.crop.circle.badge.checkmark")
+                        }
+                    }
+                    .disabled(isSigningIn)
+
+                    if let userCode {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Код подтверждения").font(.caption).foregroundStyle(.secondary)
+                            Text(userCode)
+                                .font(.system(size: 28, weight: .bold, design: .rounded).monospaced())
+                                .textSelection(.enabled)
+                            if let verificationURL {
+                                Link(destination: verificationURL) {
+                                    Label("Открыть страницу Яндекса", systemImage: "safari")
+                                }
+                            }
+                            Text("Введи этот код на странице Яндекса. Приложение автоматически завершит вход после подтверждения.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                    }
+
+                    if YandexCredentials.token != nil {
+                        Label("Яндекс подключён", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                        Button("Выйти из Яндекса", role: .destructive) {
+                            YandexCredentials.clear()
+                            status = "Выход выполнен. Для повторного входа нажми кнопку выше."
+                            userCode = nil
+                            verificationURL = nil
+                        }
+                    }
+                    if let status {
+                        Text(status).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Section("Вход в Spotify") {
+                    TextField("Spotify Client ID", text: $spotifyClientID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Text("Client ID создаётся в Spotify Developer Dashboard. Redirect URI: \(SpotifyOAuthLogin.redirectURI)")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    Button {
+                        SpotifyCredentials.clientID = spotifyClientID
+                        isSpotifySigningIn = true
+                        spotifyStatus = nil
+                        Task {
+                            do {
+                                try await spotifyLogin.signIn()
+                                spotifyConnected = true
+                                spotifyStatus = "Spotify подключён. Токены сохранены в Keychain."
+                            } catch { spotifyStatus = error.localizedDescription }
+                            isSpotifySigningIn = false
+                        }
+                    } label: {
+                        HStack {
+                            if isSpotifySigningIn { ProgressView() }
+                            Label(isSpotifySigningIn ? "Выполняется вход…" : (spotifyConnected ? "Переподключить Spotify" : "Войти через Spotify"),
+                                  systemImage: "music.note")
+                        }
+                    }
+                    .disabled(isSpotifySigningIn || spotifyClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if spotifyConnected {
+                        Label("Spotify подключён", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                        Button("Отключить Spotify", role: .destructive) {
+                            SpotifyCredentials.clear()
+                            spotifyConnected = false
+                            spotifyStatus = "Аккаунт Spotify отключён."
+                        }
+                    }
+                    if let spotifyStatus { Text(spotifyStatus).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Section("Воспроизведение") {
+                    Picker("Скорость", selection: $player.playbackRate) {
+                        ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
+                            Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
+                        }
+                    }
+                    Button {
+                        showSleepTimer = true
+                    } label: {
+                        Label("Таймер сна", systemImage: "moon.zzz")
+                    }
+                }
+                Section("Цвет акцента") {
+                    ForEach(AccentTheme.allCases) { option in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.22)) {
+                                accentTheme = option.rawValue
+                            }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(LinearGradient(colors: [option.colors.0, option.colors.1],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    .frame(width: 26, height: 26)
+                                Text(option.title)
+                                    .foregroundStyle(.primary)
+                                Spacer()
+                                if accentTheme == option.rawValue {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(Theme.accentA)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Text("«По умолчанию» возвращает текущую розово-фиолетовую палитру приложения.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("Внешний вид и управление") {
+                    Toggle(isOn: $hapticsEnabled) {
+                        Label("Тактильный отклик", systemImage: "hand.tap")
+                    }
+                    .onChange(of: hapticsEnabled) { _, enabled in
+                        if enabled { Theme.haptic(.medium) }
+                    }
+                    Button {
+                        Theme.haptic(.heavy)
+                    } label: {
+                        Label("Проверить тактильный отклик", systemImage: "waveform.path")
+                    }
+                    .disabled(!hapticsEnabled)
+                    Text("Проверка должна дать короткую вибрацию. Если её нет, проверь Настройки iOS → Звуки, тактильные сигналы → Системные тактильные сигналы.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Toggle(isOn: $coverAnimationEnabled) {
+                        Label("Анимация обложки", systemImage: "waveform")
+                    }
+                    
+                    Toggle(isOn: $keepScreenAwake) {
+                        Label("Не выключать экран при воспроизведении", systemImage: "sun.max")
+                    }
+                    Text("Экран останется включённым, пока играет музыка. Настройка не влияет на блокировку вручную.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section {
+                    Toggle(isOn: $miniSpectrumEnabled) {
+                        Label("Спектр в мини-плеере", systemImage: "waveform")
+                    }
+                    Toggle(isOn: $playlistSpectrumEnabled) {
+                        Label("Спектр в списке треков", systemImage: "music.note.list")
+                    }
+                    Toggle(isOn: $fullSpectrumEnabled) {
+                        Label("Спектр в полном плеере", systemImage: "slider.horizontal.3")
+                    }
+                    Text("Выбирай, где показывать анимированный спектр. Чтобы отключить его везде, выключи все три пункта. По умолчанию он включён только в полном плеере.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } header: {
+                    Text("Спектр-анализатор")
+                }
+                Section {
+                    Button("Сбросить настройки приложения", role: .destructive) {
+                        hapticsEnabled = true
+                        keepScreenAwake = false
+                        coverAnimationEnabled = true
+                        accentTheme = AccentTheme.systemDefault.rawValue
+                        miniSpectrumEnabled = false
+                        playlistSpectrumEnabled = false
+                        fullSpectrumEnabled = true
+                        player.playbackRate = 1
+                    }
+                }
+                Section("О Яндекс Музыке") {
+                    Text("Полное воспроизведение и офлайн-загрузка зависят от возможностей аккаунта и доступности треков в Яндекс Музыке.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .textFieldStyle(GlassTextFieldStyle())
+            .navigationTitle("Настройки")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
+        .preferredColorScheme(.dark)
+    }
+}
