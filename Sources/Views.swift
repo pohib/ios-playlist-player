@@ -2341,10 +2341,13 @@ struct TrackRow: View {
                         .lineLimit(1)
                 }
                 if !track.isPlayable {
-                    Label("Нужен звук", systemImage: "link.badge.plus")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(Color.orange)
-                        .lineLimit(1)
+                    Label(
+                        track.source == .appleMusic ? "Apple Music · нужен звук" : "Нужен звук",
+                        systemImage: track.source == .appleMusic ? "apple.logo" : "link.badge.plus"
+                    )
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Color.orange)
+                    .lineLimit(1)
                 } else if track.source == .yandex && !offlineAvailable {
                     Label("Яндекс", systemImage: "music.note")
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
