@@ -85,7 +85,8 @@ final class AppleMusicClient {
         var page = try await request.response().items
         var all = Array(page)
         while page.hasNextBatch {
-            page = try await page.nextBatch()
+            guard let next = try await page.nextBatch() else { break }
+            page = next
             all.append(contentsOf: page)
         }
         return all.map {
@@ -162,7 +163,8 @@ final class AppleMusicClient {
         guard var page = initial else { return [] }
         var result = page.compactMap(makeTrack)
         while page.hasNextBatch {
-            page = try await page.nextBatch()
+            guard let next = try await page.nextBatch() else { break }
+            page = next
             result.append(contentsOf: page.compactMap(makeTrack))
         }
         return result
