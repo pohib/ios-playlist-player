@@ -1586,11 +1586,13 @@ struct YandexAccountPlaylistsSheet: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Button(allSelected ? "Снять всё" : "Выбрать все") {
-                                selected = allSelected ? [] : Set(playlists.map(\.id))
+                            if !playlists.isEmpty {
+                                Button(allSelected ? "Снять всё" : "Выбрать все") {
+                                    selected = allSelected ? [] : Set(playlists.map(\.id))
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.accentA)
                             }
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.accentA)
                         }
                         .padding(.horizontal, 18)
                         .padding(.vertical, 14)
@@ -1604,8 +1606,16 @@ struct YandexAccountPlaylistsSheet: View {
                         .padding(.bottom, 8)
                         .disabled(isImporting)
 
-                        List {
-                            ForEach(playlists) { playlist in
+                        if playlists.isEmpty {
+                            ContentUnavailableView(
+                                "Плейлистов нет",
+                                systemImage: "music.note.list",
+                                description: Text("Можно импортировать все песни медиатеки кнопкой выше.")
+                            )
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else {
+                            List {
+                                ForEach(playlists) { playlist in
                                 Button {
                                     if selected.contains(playlist.id) {
                                         selected.remove(playlist.id)
@@ -1645,8 +1655,9 @@ struct YandexAccountPlaylistsSheet: View {
                                 .listRowSeparator(.hidden)
                             }
                         }
-                        .listStyle(.plain)
-                        .scrollContentBackground(.hidden)
+                            .listStyle(.plain)
+                            .scrollContentBackground(.hidden)
+                        }
 
                         VStack(spacing: 9) {
                             if let resultMessage {
@@ -1808,12 +1819,6 @@ struct AppleMusicAccountPlaylistsSheet: View {
                         Button("Повторить") { loadPlaylists() }
                             .buttonStyle(GradientButtonStyle())
                     }
-                } else if playlists.isEmpty {
-                    ContentUnavailableView(
-                        "Плейлистов нет",
-                        systemImage: "music.note.list",
-                        description: Text("В медиатеке Apple Music не найдено плейлистов.")
-                    )
                 } else {
                     VStack(spacing: 0) {
                         HStack {
