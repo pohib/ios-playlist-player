@@ -82,6 +82,7 @@ extension View {
 struct RootView: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var library: LibraryStore
+    @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
     @State private var showPlayer = false
 
     var body: some View {
@@ -101,7 +102,15 @@ struct RootView: View {
             if let busy = library.busy { BusyCard(state: busy) }
         }
         .sheet(isPresented: $showPlayer) { FullPlayerView() }
+        .onAppear { updateIdleTimer() }
+        .onChange(of: player.isPlaying) { _, _ in updateIdleTimer() }
+        .onChange(of: keepScreenAwake) { _, _ in updateIdleTimer() }
         .preferredColorScheme(.dark)
+    }
+
+    private func updateIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = keepScreenAwake && player.isPlaying
+    }
     }
 }
 
