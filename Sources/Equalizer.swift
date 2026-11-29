@@ -480,30 +480,54 @@ struct EqualizerView: View {
             }
         }
 
-        // Кривая через 5 точек
-        let pts: [CGPoint] = (0..<5).map { i in
-            CGPoint(x: x(for: Double(eq.frequencies[i]), width: size.width),
-                    y: y(for: eq.gains[i], height: size.height))
+        // Частотная характеристика: ширина каждой полосы зависит от Q.
+        // Низкий Q даёт широкую полосу, высокий — узкий и выраженный пик.
+        func response(_ frequency: Double, only band: Int? = nil) -> Float {
+            let logF = log2(frequency)
+            var total: Float = 0
+            for i in 0..<5 where band == nil || band == i {
+                let center = max(20, Double(eq.frequencies[i]))
+                let octaves = logF - log2(center)
+                let q = max(Double(EqualizerModel.minQ), Double(eq.qValues[i]))
+                let sigma = 1.0 / sqrt(q)
+                let weight = exp(-0.5 * pow(octaves / sigma, 2))
+                total += eq.gains[i] * Float(weight)
+            }
+            return min(EqualizerModel.maxGain, max(-EqualizerModel.maxGain, total))
         }
-        var curve = Path()
-        curve.move(to: CGPoint(x: insetX, y: pts[0].y))
-        curve.addLine(to: pts[0])
-        for i in 0..<4 {
-            let a = pts[i], b = pts[i + 1]
-            let dx = (b.x - a.x) / 2
-            curve.addCurve(to: b, control1: CGPoint(x: a.x + dx, y: a.y), control2: CGPoint(x: b.x - dx, y: b.y))
-        }
-        curve.addLine(to: CGPoint(x: size.width - insetX, y: pts[4].y))
 
-        var fill = curve
-        let zeroY = y(for: 0, height: size.height)
-        fill.addLine(to: CGPoint(x: size.width - insetX, y: zeroY))
-        fill.addLine(to: CGPoint(x: insetX, y: zeroY))
+        let sampleCount = 220
+        var curve = Path()
+        var selectedCurve = Path()
+        var fill = Path()
+        for sample in 0...sampleCount {
+            let t = Double(sample) / Double(sampleCount)
+            let frequency = pow(10, log10(fLow) + t * (log10(fHigh) - log10(fLow)))
+            let xx = insetX + CGFloat(t) * (size.width - insetX * 2)
+            let yy = y(for: response(frequency), height: size.height)
+            let selectedY = y(for: response(frequency, only: selected), height: size.height)
+            let point = CGPoint(x: xx, y: yy)
+            let selectedPoint = CGPoint(x: xx, y: selectedY)
+            if sample == 0 {
+                curve.move(to: point)
+                selectedCurve.move(to: selectedPoint)
+                fill.move(to: CGPoint(x: xx, y: y(for: 0, height: size.height)))
+                fill.addLine(to: point)
+            } else {
+                curve.addLine(to: point)
+                selectedCurve.addLine(to: selectedPoint)
+                fill.addLine(to: point)
+            }
+        }
+        fill.addLine(to: CGPoint(x: size.width - insetX, y: y(for: 0, height: size.height)))
         fill.closeSubpath()
+
         ctx.fill(fill, with: .linearGradient(Gradient(colors: [Theme.accentA.opacity(0.30), Theme.accentB.opacity(0.02)]),
                                              startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: plotBottom)))
 
-        // Свечение + сама линия
+        // Подсветка вклада выбранной полосы помогает сразу увидеть влияние Q.
+        ctx.stroke(selectedCurve, with: .color(Theme.accentB.opacity(0.9)),
+                   style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [5, 4]))
         ctx.drawLayer { layer in
             layer.addFilter(.blur(radius: 9))
             layer.stroke(curve, with: .color(Theme.accentA.opacity(0.8)), lineWidth: 8)
@@ -511,6 +535,12 @@ struct EqualizerView: View {
         ctx.stroke(curve, with: .linearGradient(accent, startPoint: CGPoint(x: 0, y: 0),
                                                 endPoint: CGPoint(x: size.width, y: 0)),
                    style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+
+        // Частотные маркеры остаются привязаны к центрам полос, а не к вершинам общей кривой.
+        let pts: [CGPoint] = (0..<5).map { i in
+            CGPoint(x: x(for: Double(eq.frequencies[i]), width: size.width),
+                    y: y(for: response(Double(eq.frequencies[i])), height: size.height))
+        }
 
         // Точки, подписи частот
         for i in 0..<5 {
