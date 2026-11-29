@@ -1192,6 +1192,11 @@ private fun PlaylistPlayerApp(
         }
         if (showFullPlayer) {
             FullPlayerDialog(
+                playlists = library,
+                currentTrack = queueTracks.getOrNull(queueIndex),
+                onDeleteTrack = onDeleteTrack,
+                onRemoveOffline = onRemoveOffline,
+                onTransferTracks = onTransferTracks,
                 title = nowPlaying,
                 artist = nowPlayingArtist,
                 artworkUri = nowPlayingArtworkUri,
@@ -2269,6 +2274,11 @@ private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playi
 
 @Composable
 private fun FullPlayerDialog(
+    playlists: List<PlaylistEntity>,
+    currentTrack: TrackEntity?,
+    onDeleteTrack: (String) -> Unit,
+    onRemoveOffline: (TrackEntity) -> Unit,
+    onTransferTracks: (List<TrackEntity>, String, Boolean) -> Unit,
     title: String,
     artist: String,
     artworkUri: String?,
@@ -2298,6 +2308,9 @@ private fun FullPlayerDialog(
     spectrumHistory: List<List<Float>>
 ) {
     var showQueue by remember { mutableStateOf(false) }
+    var showTrackMenu by remember { mutableStateOf(false) }
+    var showTransferDialog by remember { mutableStateOf(false) }
+    var transferMovesTrack by remember { mutableStateOf(false) }
     val coverScale by animateFloatAsState(
         targetValue = if (playing) 1f else 0.96f,
         animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
@@ -2320,6 +2333,49 @@ private fun FullPlayerDialog(
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
                     Text("СЕЙЧАС ИГРАЕТ", color = Color.LightGray, style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.weight(1f))
+                    Box {
+                        IconButton(onClick = { showTrackMenu = true }, enabled = currentTrack != null) {
+                            Icon(Icons.Default.MoreHoriz, "Настройки трека", tint = Color.LightGray)
+                        }
+                        DropdownMenu(expanded = showTrackMenu, onDismissRequest = { showTrackMenu = false }) {
+                            if (currentTrack != null) {
+                                if (playlists.any { it.id == currentTrack.playlistId }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Переместить в плейлист") },
+                                        onClick = {
+                                            transferMovesTrack = true
+                                            showTrackMenu = false
+                                            showTransferDialog = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Скопировать в плейлист") },
+                                        onClick = {
+                                            transferMovesTrack = false
+                                            showTrackMenu = false
+                                            showTransferDialog = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Удалить из плейлиста", color = Color(0xFFFF7777)) },
+                                        onClick = {
+                                            onDeleteTrack(currentTrack.id)
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                }
+                                if (currentTrack.offlineDownload) {
+                                    DropdownMenuItem(
+                                        text = { Text("Удалить скачанный файл", color = Color(0xFFFF7777)) },
+                                        onClick = {
+                                            onRemoveOffline(currentTrack)
+                                            showTrackMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                     IconButton(onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
                 }
                 Box(
@@ -2380,6 +2436,34 @@ private fun FullPlayerDialog(
                     }
                 }
             }
+        }
+        if (showTransferDialog) {
+            AlertDialog(
+                onDismissRequest = { showTransferDialog = false },
+                title = { Text(if (transferMovesTrack) "Переместить трек" else "Скопировать трек") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val destinations = playlists.filter { it.id != currentTrack?.playlistId }
+                        if (destinations.isEmpty()) {
+                            Text("Нет других плейлистов", color = Color.LightGray)
+                        } else {
+                            destinations.forEach { playlist ->
+                                TextButton(
+                                    onClick = {
+                                        currentTrack?.let { onTransferTracks(listOf(it), playlist.id, transferMovesTrack) }
+                                        showTransferDialog = false
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(playlist.title, color = Color.White, textAlign = TextAlign.Start,
+                                        modifier = Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showTransferDialog = false }) { Text("Закрыть") } }
+            )
         }
         if (showQueue) {
             QueueDialog(
