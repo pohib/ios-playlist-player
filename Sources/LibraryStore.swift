@@ -291,9 +291,12 @@ final class LibraryStore: ObservableObject {
         var removed = false
         mutate(id) { playlist in
             guard let index = playlist.tracks.firstIndex(where: { $0.id == trackID }),
-                  Self.isOfflineTrack(playlist.tracks[index]),
-                  let audioURL = AudioPaths.url(for: playlist.tracks[index]) else { return }
-            try? FileManager.default.removeItem(at: audioURL)
+                  Self.isOfflineTrack(playlist.tracks[index]) else { return }
+            if let audioURL = AudioPaths.url(for: playlist.tracks[index]),
+               FileManager.default.fileExists(atPath: audioURL.path) {
+                do { try FileManager.default.removeItem(at: audioURL) }
+                catch { return }
+            }
             playlist.tracks[index].localFilename = nil
             playlist.tracks[index].folder = nil
             playlist.tracks[index].isOfflineDownload = nil
@@ -308,8 +311,10 @@ final class LibraryStore: ObservableObject {
         var removed = 0
         mutate(id) { playlist in
             for index in playlist.tracks.indices where Self.isOfflineTrack(playlist.tracks[index]) {
-                if let audioURL = AudioPaths.url(for: playlist.tracks[index]) {
-                    try? FileManager.default.removeItem(at: audioURL)
+                if let audioURL = AudioPaths.url(for: playlist.tracks[index]),
+                   FileManager.default.fileExists(atPath: audioURL.path) {
+                    do { try FileManager.default.removeItem(at: audioURL) }
+                    catch { continue }
                 }
                 playlist.tracks[index].localFilename = nil
                 playlist.tracks[index].folder = nil
