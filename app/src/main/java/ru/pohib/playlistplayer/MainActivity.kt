@@ -225,8 +225,10 @@ class MainActivity : ComponentActivity() {
                         importMessage = "Загружаю плейлисты аккаунта Яндекс Музыки…"
                         runCatching { repository.importYandexAccountPlaylists() }
                             .onSuccess { result ->
-                                importMessage = "Импортировано плейлистов: ${result.playlists}, треков: ${result.tracks}" +
+                                val summary = "Импортировано плейлистов: ${result.playlists}, треков: ${result.tracks}" +
                                     if (result.failures.isNotEmpty()) ". Ошибок: ${result.failures.size}" else ""
+                                importMessage = summary
+                                yandexAuthMessage = summary
                             }
                             .onFailure { error -> importMessage = error.message ?: "Не удалось получить плейлисты аккаунта." }
                     }
