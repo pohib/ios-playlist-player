@@ -110,11 +110,26 @@ struct PlaylistsView: View {
         .searchable(text: $query, prompt: "Треки и плейлисты")
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Menu {
-                    Button("Эквалайзер", systemImage: "slider.vertical.3") { showEQ = true }
-                    Button("Яндекс Музыка", systemImage: "key.horizontal") { showYandexSettings = true }
-                } label: { Image(systemName: "slider.vertical.3") }
+            ToolbarItemGroup(placement: .topBarLeading) {
+                Button { showEQ = true } label: {
+                    Image(systemName: "slider.vertical.3")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Эквалайзер")
+
+                Button { showYandexSettings = true } label: {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Theme.accentA)
+                        .frame(width: 36, height: 36)
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .stroke(Theme.accentA.opacity(0.28), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Настройки")
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -544,11 +559,11 @@ struct PlaylistDetailView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if isBusy { ProgressView() }
+                editToolsMenu(playlist)
                 if isEditing {
-                    editToolsMenu(playlist)
                     Button("Готово") { isEditing = false; selection = [] }.fontWeight(.semibold)
                 } else {
-                    if isBusy { ProgressView() }
                     Button { isEditing = true; selection = []; filter = "" } label: {
                         Image(systemName: "pencil")
                     }
@@ -1083,7 +1098,7 @@ struct YandexSettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Яндекс Музыка")
+            .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
