@@ -173,7 +173,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private val spectrumPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) enableSpectrumCapture() else {
+        if (granted) {
+            spectrumEnabled = true
+            enableSpectrumCapture()
+        } else {
             spectrumEnabled = false
             importMessage = "Для FFT-спектра требуется разрешение на анализ аудиосессии."
         }
@@ -365,6 +368,7 @@ class MainActivity : ComponentActivity() {
                         eqUserPresets = eqUserPresets + (name to eqGains.toList())
                         eqPresetName = name
                         persistUserPresets()
+                        persistEqualizerSettings()
                     }
                 },
                 onDeleteEqPreset = { name ->
@@ -725,6 +729,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            spectrumEnabled = true
             spectrumPermission.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
