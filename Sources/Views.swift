@@ -116,6 +116,48 @@ extension View {
 
 
 
+struct CustomSearchField: View {
+    @Binding var text: String
+    let prompt: String
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.accentA.opacity(0.95))
+            TextField(prompt, text: $text)
+                .font(.system(size: 16, weight: .regular))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Очистить поиск")
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 46)
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(LinearGradient(
+                    colors: [Color.white.opacity(0.105), Color.white.opacity(0.045)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(LinearGradient(
+                    colors: [Theme.accentA.opacity(0.38), Color.white.opacity(0.12)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing
+                ), lineWidth: 1)
+        }
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var library: LibraryStore
@@ -229,19 +271,23 @@ struct PlaylistsView: View {
 
     var body: some View {
         ScrollView {
-            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                searchContent
-            } else if library.playlists.isEmpty && !isImporting {
-                emptyState
-            } else {
-                grid
+            VStack(spacing: 14) {
+                CustomSearchField(text: $query, prompt: "Треки и плейлисты")
+                    .padding(.horizontal, 16)
+                    .padding(.top, 8)
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    searchContent
+                } else if library.playlists.isEmpty && !isImporting {
+                    emptyState
+                } else {
+                    grid
+                }
             }
         }
         .miniPlayerInset()
         .background { AppBackground() }
         .navigationTitle("Музыка")
         .toolbarBackground(.hidden, for: .navigationBar)
-        .searchable(text: $query, prompt: "Треки и плейлисты")
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
         .toolbar {
             ToolbarItemGroup(placement: .topBarLeading) {
@@ -1008,7 +1054,13 @@ struct PlaylistDetailView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-        .searchable(text: $filter, prompt: "Поиск в плейлисте")
+        .safeAreaInset(edge: .top, spacing: 0) {
+            CustomSearchField(text: $filter, prompt: "Поиск в плейлисте")
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 10)
+                .background(.ultraThinMaterial.opacity(0.72))
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if isEditing {
                 editBar(playlist)
