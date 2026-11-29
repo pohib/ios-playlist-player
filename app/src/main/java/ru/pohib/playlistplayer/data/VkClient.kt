@@ -121,7 +121,7 @@ class VkClient {
                 ?.optString("url")
                 ?.takeIf { it.isNotBlank() }
                 ?: if (format == "mp3") item.optString("url").takeIf { it.startsWith("https://") } else null
-            if (url != null && isSecureStreamUrl(url)) return url
+            if (url != null && isSecureStreamUrl(url)) return@withContext url
         }
         if (item.has("content_restricted") || item.has("restriction_reason")) {
             throw IllegalStateException("VK ограничил воспроизведение этой композиции.")
