@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -111,6 +112,8 @@ class MainActivity : ComponentActivity() {
     private var repeatEnabled by mutableStateOf(false)
     private var positionMs by mutableLongStateOf(0L)
     private var durationMs by mutableLongStateOf(0L)
+    private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
+    private var queueIndex by mutableIntStateOf(0)
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
 
@@ -164,6 +167,8 @@ class MainActivity : ComponentActivity() {
                 repeatEnabled = repeatEnabled,
                 positionMs = positionMs,
                 durationMs = durationMs,
+                queueTracks = queueTracks,
+                queueIndex = queueIndex,
                 onOpenPlaylist = { selectedPlaylistId = it },
                 onCreatePlaylist = { title ->
                     lifecycleScope.launch {
@@ -193,7 +198,8 @@ class MainActivity : ComponentActivity() {
                 onNext = { controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() else it.seekTo(0) } },
                 onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
                 onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } },
-                onSeek = { value -> controller?.seekTo(value) }
+                onSeek = { value -> controller?.seekTo(value) },
+                onSelectQueueItem = { index -> controller?.seekTo(index, 0L); controller?.play() }
             )
         }
     }
@@ -208,6 +214,7 @@ class MainActivity : ComponentActivity() {
                             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
                             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
                             override fun onRepeatModeChanged(repeatMode: Int) { repeatEnabled = repeatMode != Player.REPEAT_MODE_OFF }
+                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { queueIndex = player.currentMediaItemIndex }
                             override fun onMediaMetadataChanged(metadata: MediaMetadata) {
                                 nowPlaying = metadata.title?.toString() ?: "Без названия"
                                 nowPlayingArtist = metadata.artist?.toString().orEmpty()
@@ -240,6 +247,8 @@ class MainActivity : ComponentActivity() {
             importMessage = "Для этого источника воспроизведение пока не подключено"
             return
         }
+        queueTracks = playable
+        queueIndex = index
         val items = playable.map { track ->
             MediaItem.Builder()
                 .setMediaId(track.id)
@@ -295,6 +304,8 @@ private fun PlaylistPlayerApp(
     repeatEnabled: Boolean,
     positionMs: Long,
     durationMs: Long,
+    queueTracks: List<TrackEntity>,
+    queueIndex: Int,
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
@@ -310,7 +321,8 @@ private fun PlaylistPlayerApp(
     onNext: () -> Unit,
     onToggleShuffle: () -> Unit,
     onToggleRepeat: () -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    onSelectQueueItem: (Int) -> Unit
 ) {
     var showFullPlayer by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
@@ -361,6 +373,9 @@ private fun PlaylistPlayerApp(
                 repeat = repeatEnabled,
                 positionMs = positionMs,
                 durationMs = durationMs,
+                queueTracks = queueTracks,
+                queueIndex = queueIndex,
+                onSelectQueueItem = onSelectQueueItem,
                 onDismiss = { showFullPlayer = false },
                 onToggle = onTogglePlayback,
                 onPrevious = onPrevious,
@@ -611,6 +626,9 @@ private fun FullPlayerDialog(
     repeat: Boolean,
     positionMs: Long,
     durationMs: Long,
+    queueTracks: List<TrackEntity>,
+    queueIndex: Int,
+    onSelectQueueItem: (Int) -> Unit,
     onDismiss: () -> Unit,
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
@@ -619,6 +637,7 @@ private fun FullPlayerDialog(
     onRepeat: () -> Unit,
     onSeek: (Long) -> Unit
 ) {
+    var showQueue by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -636,7 +655,7 @@ private fun FullPlayerDialog(
                     IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
                     Text("СЕЙЧАС ИГРАЕТ", color = Color.LightGray, style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.weight(1f))
-                    Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray)
+                    IconButton(onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
                 }
                 Box(
                     Modifier.fillMaxWidth().weight(1f).padding(vertical = 24.dp)
@@ -676,6 +695,57 @@ private fun FullPlayerDialog(
                             Icon(Icons.Default.ArrowBack, null, tint = Color.White, modifier = Modifier.graphicsLayer(rotationZ = 180f))
                         }
                         TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор", color = if (repeat) Pink else Color.LightGray) }
+                    }
+                }
+            }
+        }
+        if (showQueue) {
+            QueueDialog(
+                tracks = queueTracks,
+                currentIndex = queueIndex,
+                onDismiss = { showQueue = false },
+                onSelect = { index ->
+                    onSelectQueueItem(index)
+                    showQueue = false
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun QueueDialog(
+    tracks: List<TrackEntity>,
+    currentIndex: Int,
+    onDismiss: () -> Unit,
+    onSelect: (Int) -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Очередь воспроизведения", color = Color.White, style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f))
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Закрыть", tint = Color.LightGray) }
+                }
+                Text("${tracks.size} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                LazyColumn(Modifier.height(360.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(tracks, key = { it.id }) { track ->
+                        val index = tracks.indexOf(track)
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(if (index == currentIndex) Pink.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.035f))
+                                .clickable { onSelect(index) }.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${index + 1}", color = if (index == currentIndex) Pink else Color.LightGray,
+                                modifier = Modifier.padding(end = 12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(track.title, color = Color.White, maxLines = 1, fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal)
+                                Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            }
+                            if (index == currentIndex) Text("Играет", color = Pink, style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
