@@ -92,6 +92,36 @@ class YandexOAuthClient {
         throw IllegalStateException("Время действия кода входа истекло. Попробуй ещё раз.")
     }
 
+    fun refreshIfNeeded(context: android.content.Context) {
+        val saved = YandexTokenStore.read(context) ?: return
+        if (saved.expiresAtMillis == 0L || saved.expiresAtMillis - System.currentTimeMillis() > 90_000L) return
+        val refresh = saved.refreshToken ?: run {
+            YandexTokenStore.clear(context)
+            return
+        }
+        val body = FormBody.Builder()
+            .add("grant_type", "refresh_token")
+            .add("refresh_token", refresh)
+            .add("client_id", CLIENT_ID)
+            .add("client_secret", CLIENT_SECRET)
+            .build()
+        runCatching {
+            post("https://oauth.yandex.ru/token", body)
+        }.onSuccess { payload ->
+            val access = payload.optString("access_token")
+            if (access.isNotBlank()) {
+                YandexTokenStore.save(
+                    context,
+                    access,
+                    payload.optString("refresh_token").takeIf { it.isNotBlank() } ?: refresh,
+                    payload.optLong("expires_in", 0L)
+                )
+            }
+        }.onFailure {
+            // Keep the existing credentials for transient network failures.
+        }
+    }
+
     private fun post(url: String, body: FormBody): JSONObject {
         val request = Request.Builder().url(url).header("Accept", "application/json").post(body).build()
         http.newCall(request).execute().use { response ->
