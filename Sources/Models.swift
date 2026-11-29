@@ -86,6 +86,8 @@ struct Playlist: Identifiable, Codable {
     var appleMusicID: String?
     
     var spotifyID: String?
+    var isPinned: Bool?
+    var playlistOrder: Int?
 }
 
 extension Playlist {
