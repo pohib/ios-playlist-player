@@ -1911,7 +1911,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                 items(visibleTracks, key = { it.id }) { track ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (track.id in selectedTrackIds) Color(0xFF3B2A50) else Panel)
-                            .clickable {
+                            .hapticClickable(hapticsEnabled = hapticsEnabled) {
                                 if (selectionMode) {
                                     selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
                                 } else onPlayTrack(tracks, tracks.indexOf(track))
@@ -2025,7 +2025,7 @@ private fun SettingsScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     AccentPalette.forEach { (name, color) ->
                         Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(color).clickable { onAccentColorChange(name) },
+                            Modifier.size(36.dp).clip(CircleShape).background(color).hapticClickable(hapticsEnabled = hapticsEnabled) { onAccentColorChange(name) },
                             contentAlignment = Alignment.Center
                         ) {
                             if (accentColorName == name) {
@@ -2906,7 +2906,7 @@ private fun QueueDialog(
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(if (index == currentIndex) AccentColor.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.035f))
-                                .clickable { onSelect(index) }.padding(12.dp),
+                                .hapticClickable(hapticsEnabled = hapticsEnabled) { onSelect(index) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("${index + 1}", color = if (index == currentIndex) AccentColor else Color.LightGray,
