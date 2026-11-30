@@ -173,6 +173,7 @@ class VkClient {
     private var token: String? = null
     private var tokenExpiresAt = 0L
 
+    @Synchronized
     private fun call(method: String, values: Map<String, String>): JSONObject {
         val activeToken = token?.takeIf { System.currentTimeMillis() < tokenExpiresAt - 60_000L }
             ?: ensureAnonymousToken().also { token = it; tokenExpiresAt = System.currentTimeMillis() + 3_300_000L }
