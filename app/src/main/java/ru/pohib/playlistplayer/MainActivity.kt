@@ -73,6 +73,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -2835,16 +2837,22 @@ private fun FullPlayerDialog(
                         HapticTextButton(onClick = onSpeedChange, hapticsEnabled = hapticsEnabled) { Text("Скорость: ${playbackSpeed}×", color = AccentColor) }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        HapticTextButton(onClick = onShuffle, hapticsEnabled = hapticsEnabled) { Text("⤨", color = if (shuffle) AccentColor else Color.LightGray, style = MaterialTheme.typography.titleLarge) }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(44.dp)) { Icon(Icons.Default.ArrowBack, "Предыдущий", tint = Color.White, modifier = Modifier.size(22.dp)) }
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onShuffle, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Default.Shuffle, "Перемешивание", tint = if (shuffle) AccentColor else Color.LightGray, modifier = Modifier.size(20.dp))
+                        }
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(26.dp))
+                        }
                         HapticIconButton(
                             hapticsEnabled = hapticsEnabled, onClick = onToggle,
-                            modifier = Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(AccentColor, Violet)))
-                        ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или пауза", tint = Color.White, modifier = Modifier.size(30.dp)) }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.ArrowBack, "Следующий", tint = Color.White, modifier = Modifier.size(22.dp).graphicsLayer(rotationZ = 180f))
+                            modifier = Modifier.size(60.dp).clip(CircleShape).background(Brush.linearGradient(listOf(AccentColor, Violet)))
+                        ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или пауза", tint = Color.White, modifier = Modifier.size(28.dp)) }
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(42.dp)) {
+                            Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(26.dp))
                         }
-                        HapticTextButton(onClick = onRepeat, hapticsEnabled = hapticsEnabled) { Text("↻", color = if (repeat) AccentColor else Color.LightGray, style = MaterialTheme.typography.titleLarge) }
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onRepeat, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Default.Repeat, "Повтор", tint = if (repeat) AccentColor else Color.LightGray, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
