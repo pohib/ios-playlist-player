@@ -39,6 +39,44 @@ jobs:
           cp -R build/Build/Products/Release-iphoneos/PlaylistPlayer.app Payload/
           zip -r PlaylistPlayer.ipa Payload
 
+      - name: Generate AltStore / SideStore source
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import json
+          import os
+          from pathlib import Path
+
+          ipa = Path("PlaylistPlayer.ipa")
+          source = {
+              "name": "Playlist Player",
+              "identifier": "com.pohib.playlistplayer.source",
+              "sourceURL": "https://github.com/pohib/ios-playlist-player/releases/download/ios-latest/altstore-source.json",
+              "apps": [{
+                  "name": "Playlist Player",
+                  "bundleIdentifier": "com.example.playlistplayer",
+                  "developerName": "pohib",
+                  "subtitle": "Музыкальный плеер и менеджер плейлистов",
+                  "localizedDescription": "Сборка " + os.environ["BUILD_NUMBER"] + " (" + os.environ["COMMIT_SHA"][:7] + ")",
+                  "category": "music",
+                  "versions": [{
+                      "version": "1.0.0",
+                      "buildVersion": os.environ["BUILD_NUMBER"],
+                      "date": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                      "localizedDescription": "Автоматическая сборка " + os.environ["BUILD_NUMBER"],
+                      "downloadURL": "https://github.com/pohib/ios-playlist-player/releases/download/ios-latest/PlaylistPlayer.ipa",
+                      "size": ipa.stat().st_size,
+                      "minOSVersion": "17.0"
+                  }]
+              }],
+              "news": []
+          }
+          Path("altstore-source.json").write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          PY
+
       - name: Publish IPA to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
@@ -47,7 +85,7 @@ jobs:
           prerelease: true
           make_latest: false
           draft: false
-          files: PlaylistPlayer.ipa
+          files: |\n            PlaylistPlayer.ipa\n            altstore-source.json
           overwrite_files: true
           fail_on_unmatched_files: true
           body: |
