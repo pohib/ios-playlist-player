@@ -1416,7 +1416,6 @@ private fun PlaylistPlayerApp(
                 repeat = repeatEnabled,
                 positionMs = positionMs,
                 durationMs = durationMs,
-                volume = volume,
                 playbackSpeed = playbackSpeed,
                 queueTracks = queueTracks,
                 queueIndex = queueIndex,
@@ -1430,7 +1429,6 @@ private fun PlaylistPlayerApp(
                 onShuffle = onToggleShuffle,
                 onRepeat = onToggleRepeat,
                 onSeek = onSeek,
-                onVolumeChange = onVolumeChange,
                 onSpeedChange = onSpeedChange,
                 spectrumEnabled = spectrumEnabled,
                 spectrumHistory = spectrumHistory,
@@ -3075,7 +3073,6 @@ private fun FullPlayerDialog(
     repeat: Boolean,
     positionMs: Long,
     durationMs: Long,
-    volume: Float,
     playbackSpeed: Float,
     queueTracks: List<TrackEntity>,
     queueIndex: Int,
@@ -3089,7 +3086,6 @@ private fun FullPlayerDialog(
     onShuffle: () -> Unit,
     onRepeat: () -> Unit,
     onSeek: (Long) -> Unit,
-    onVolumeChange: (Float) -> Unit,
     onSpeedChange: () -> Unit,
     spectrumEnabled: Boolean,
     spectrumHistory: List<List<Float>>,
@@ -3100,6 +3096,7 @@ private fun FullPlayerDialog(
     var showSleepTimer by remember { mutableStateOf(false) }
     var showTrackMenu by remember { mutableStateOf(false) }
     var coverDragOffset by remember { mutableStateOf(0f) }
+    var seekPreviewMs by remember(queueIndex) { mutableStateOf<Long?>(null) }
     val coverTranslation by animateFloatAsState(coverDragOffset, animationSpec = tween(110), label = "cover-swipe-offset")
     var showTransferDialog by remember { mutableStateOf(false) }
     var transferMovesTrack by remember { mutableStateOf(false) }
@@ -3345,15 +3342,23 @@ private fun FullPlayerDialog(
                                     }
                                 }
                                 .pointerInput(durationMs) {
-                                    detectHorizontalDragGestures(onHorizontalDrag = { change, _ ->
-                                        change.consume()
-                                        if (durationMs > 0L && size.width > 0) {
-                                            onSeek((change.position.x / size.width).coerceIn(0f, 1f).times(durationMs).toLong())
-                                        }
-                                    })
+                                    detectHorizontalDragGestures(
+                                        onHorizontalDrag = { change, _ ->
+                                            change.consume()
+                                            if (durationMs > 0L && size.width > 0) {
+                                                seekPreviewMs = (change.position.x / size.width).coerceIn(0f, 1f).times(durationMs).toLong()
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            seekPreviewMs?.let(onSeek)
+                                            seekPreviewMs = null
+                                        },
+                                        onDragCancel = { seekPreviewMs = null }
+                                    )
                                 }
                         ) {
-                            val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                            val displayedPosition = seekPreviewMs ?: positionMs
+                            val progress = if (durationMs > 0L) (displayedPosition.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
                             val trackHeight = 7.dp.toPx()
                             val knobX = (size.width * progress).coerceIn(9.5.dp.toPx(), (size.width - 9.5.dp.toPx()).coerceAtLeast(9.5.dp.toPx()))
                             drawRoundRect(Color.White.copy(alpha = 0.13f), topLeft = Offset(0f, center.y - trackHeight / 2f),
