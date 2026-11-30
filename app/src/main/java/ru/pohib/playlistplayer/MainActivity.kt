@@ -1649,8 +1649,8 @@ private fun ColumnScope.LibraryScreen(
                             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
                                 TrackArtwork(
                                     cover,
-                                    Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
-                                        .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(16.dp))
+                                    Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(18.dp))
                                         .hapticClickable(hapticsEnabled = hapticsEnabled) { onOpenPlaylist(playlist.id) }
                                 )
                                 if (playlist.isPinned) {
@@ -2763,10 +2763,10 @@ private fun MiniPlayer(
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
             .hapticClickable(hapticsEnabled = hapticsEnabled, onClick = onExpand)
     ) {
         Column(
@@ -2777,12 +2777,12 @@ private fun MiniPlayer(
             )
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AnimatedTrackArtwork(
                     artworkUri,
-                    Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).graphicsLayer {
+                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).graphicsLayer {
                         scaleX = coverScale
                         scaleY = coverScale
                     },
@@ -2792,23 +2792,23 @@ private fun MiniPlayer(
                     Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(artist.ifBlank { "Локальная библиотека" }, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
-                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(22.dp))
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(23.dp))
                 }
-                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.size(32.dp)) {
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.size(36.dp)) {
                     Box(
-                        Modifier.size(28.dp).clip(CircleShape)
+                        Modifier.size(32.dp).clip(CircleShape)
                             .background(Brush.linearGradient(listOf(AccentColor, Violet))),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или поставить на паузу", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 }
-                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(22.dp))
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(23.dp))
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
             }
         }
@@ -2881,8 +2881,8 @@ private fun FullPlayerDialog(
         ) {
             Column(
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color(0xFF0A0A17), Color(0xFF151026), Color(0xFF21123D)))
-                ).padding(horizontal = 16.dp, vertical = 8.dp),
+                    Brush.verticalGradient(listOf(Color(0xFF080812), Color(0xFF141126), Color(0xFF24133D)))
+                ).padding(horizontal = 18.dp, vertical = 10.dp).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -2999,9 +2999,9 @@ private fun FullPlayerDialog(
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
                 }
                 Box(
-                    Modifier.fillMaxWidth(0.68f).aspectRatio(1f).clip(RoundedCornerShape(22.dp))
-                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.025f))))
-                        .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.38f), Violet.copy(alpha = 0.34f))), RoundedCornerShape(28.dp)),
+                    Modifier.fillMaxWidth(0.78f).widthIn(max = 320.dp).aspectRatio(1f).clip(RoundedCornerShape(26.dp))
+                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.025f))))
+                        .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.42f), Violet.copy(alpha = 0.38f))), RoundedCornerShape(28.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedTrackArtwork(
@@ -3017,15 +3017,22 @@ private fun FullPlayerDialog(
                     }
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                    Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray,
+                    Text(artist.ifBlank { "Локальная библиотека" }, color = Color.White.copy(alpha = 0.66f),
                         style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     Slider(
                         value = positionMs.coerceAtMost(durationMs.coerceAtLeast(1L)).toFloat(),
                         onValueChange = { onSeek(it.toLong()) },
                         valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
-                        enabled = durationMs > 0L
+                        enabled = durationMs > 0L,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = AccentColor,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                            activeTickColor = Color.Transparent,
+                            inactiveTickColor = Color.Transparent
+                        )
                     )
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(formatTime(positionMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
