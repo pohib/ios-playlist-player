@@ -43,3 +43,17 @@ internal fun <T, K> clearUpcomingTracks(
         currentIndex = currentIndex
     )
 }
+
+
+/** Returns the edge-scroll direction for a dragged queue item: -1 up, 1 down, 0 idle. */
+internal fun queueAutoScrollDirection(
+    draggedCenter: Float,
+    viewportStart: Float,
+    viewportEnd: Float,
+    edgeSize: Float
+): Int = when {
+    edgeSize <= 0f || viewportEnd <= viewportStart -> 0
+    draggedCenter < viewportStart + edgeSize -> -1
+    draggedCenter > viewportEnd - edgeSize -> 1
+    else -> 0
+}

@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -86,6 +87,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -115,14 +117,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -2429,17 +2435,58 @@ private fun ColumnScope.PlaylistDetailScreen(
                             }
                         }
                     } else {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Button(
                                 onClick = { onDownloadPlaylist(currentPlaylistId.orEmpty()) },
                                 enabled = downloadedCount < totalDownloads && !offlineBatchRunning,
-                                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 5.dp),
-                                modifier = Modifier.height(34.dp)
+                                shape = RoundedCornerShape(15.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White.copy(alpha = 0.035f),
+                                    contentColor = Color.White,
+                                    disabledContainerColor = Color.White.copy(alpha = 0.018f),
+                                    disabledContentColor = Color.White.copy(alpha = 0.34f)
+                                ),
+                                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 9.dp),
+                                modifier = Modifier.fillMaxWidth().height(62.dp).drawWithContent {
+                                    drawContent()
+                                    drawRoundRect(
+                                        color = AccentColor.copy(alpha = if (downloadedCount < totalDownloads) 0.82f else 0.30f),
+                                        topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                                        size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                                        cornerRadius = CornerRadius(15.dp.toPx(), 15.dp.toPx()),
+                                        style = Stroke(
+                                            width = 1.5.dp.toPx(),
+                                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))
+                                        )
+                                    )
+                                }
                             ) {
-                                Text(if (downloadedCount == 0) "Скачать все" else "Докачать", style = MaterialTheme.typography.labelSmall)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(21.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(horizontalAlignment = Alignment.Start) {
+                                        Text(
+                                            if (downloadedCount == 0) "Скачать все" else "Докачать",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            "Сохранить доступные треки офлайн",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.62f)
+                                        )
+                                    }
+                                }
                             }
                             offlineBatchMessage?.takeIf { offlineBatchPlaylistId == currentPlaylistId }?.let {
-                                Text(it, color = Color.LightGray, style = MaterialTheme.typography.labelSmall, maxLines = 2, modifier = Modifier.weight(1f))
+                                Text(it, color = Color.LightGray, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -4196,8 +4243,38 @@ private fun QueueDialog(
     hapticsEnabled: Boolean
 ) {
     val listState = rememberLazyListState()
+    val dragScope = rememberCoroutineScope()
     var draggedIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableStateOf(0f) }
+    var autoScrollDirection by remember { mutableIntStateOf(0) }
+    var autoScrollJob by remember { mutableStateOf<Job?>(null) }
+
+    fun stopAutoScroll() {
+        autoScrollJob?.cancel()
+        autoScrollJob = null
+        autoScrollDirection = 0
+    }
+
+    fun updateAutoScroll(center: Float) {
+        val layout = listState.layoutInfo
+        val direction = queueAutoScrollDirection(
+            draggedCenter = center,
+            viewportStart = layout.viewportStartOffset.toFloat(),
+            viewportEnd = layout.viewportEndOffset.toFloat(),
+            edgeSize = 58f
+        )
+        if (direction == autoScrollDirection) return
+        stopAutoScroll()
+        if (direction != 0 && draggedIndex >= 0) {
+            autoScrollDirection = direction
+            autoScrollJob = dragScope.launch {
+                while (draggedIndex >= 0 && autoScrollDirection == direction) {
+                    listState.scrollBy(direction * 18f)
+                    delay(16)
+                }
+            }
+        }
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -4278,10 +4355,12 @@ private fun QueueDialog(
                                                     dragOffset = 0f
                                                 },
                                                 onDragEnd = {
+                                                    stopAutoScroll()
                                                     draggedIndex = -1
                                                     dragOffset = 0f
                                                 },
                                                 onDragCancel = {
+                                                    stopAutoScroll()
                                                     draggedIndex = -1
                                                     dragOffset = 0f
                                                 },
@@ -4293,6 +4372,7 @@ private fun QueueDialog(
                                                         .firstOrNull { it.index == draggedIndex }
                                                     if (draggedItem != null) {
                                                         val center = draggedItem.offset + draggedItem.size / 2 + dragOffset
+                                                        updateAutoScroll(center)
                                                         val target = listState.layoutInfo.visibleItemsInfo
                                                             .firstOrNull { center >= it.offset && center <= it.offset + it.size }
                                                             ?.index

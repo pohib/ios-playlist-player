@@ -1,3 +1,6 @@
+- Офлайн-блок плейлиста: кнопка «Скачать все» увеличена, перенесена по центру и оформлена полупрозрачной подложкой с акцентной пунктирной рамкой и иконкой загрузки — ближе к iOS.
+- Очередь плеера: добавлена автопрокрутка списка при перетаскивании трека у верхнего/нижнего края; направление автопрокрутки вынесено в чистую функцию и покрыто unit-тестами.
+
 - Android updater cleanup: on app startup, remove interrupted `.part` downloads and delete the cached update APK after its version is installed; retain only a valid APK newer than the installed app so a canceled installation can be retried. Added version-comparison regression tests.
 
 - В очереди полноэкранного плеера добавлена перестановка треков перетаскиванием за отдельный handle после долгого нажатия; перетаскиваемая строка получает лёгкое выделение. Кнопки перемещения вверх/вниз и контекстные действия оставлены как альтернативы.

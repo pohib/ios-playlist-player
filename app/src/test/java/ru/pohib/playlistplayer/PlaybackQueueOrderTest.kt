@@ -5,6 +5,19 @@ import org.junit.Test
 
 class PlaybackQueueOrderTest {
     @Test
+    fun queueDragAutoScrollStartsNearViewportEdges() {
+        assertEquals(-1, queueAutoScrollDirection(40f, 0f, 500f, 58f))
+        assertEquals(1, queueAutoScrollDirection(470f, 0f, 500f, 58f))
+        assertEquals(0, queueAutoScrollDirection(250f, 0f, 500f, 58f))
+    }
+
+    @Test
+    fun queueDragAutoScrollRejectsInvalidViewportAndEdgeSize() {
+        assertEquals(0, queueAutoScrollDirection(10f, 0f, 0f, 58f))
+        assertEquals(0, queueAutoScrollDirection(10f, 0f, 500f, 0f))
+    }
+
+    @Test
     fun keepsResolvedTracksAroundTheSelectedTrackInPlaylistOrder() {
         val tracks = listOf("zero", "one", "two", "three", "four")
 
