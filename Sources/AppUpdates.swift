@@ -125,7 +125,13 @@ enum AppUpdateService {
 
         return AppUpdateInfo(
             releaseName: release.name,
-            releaseNotes: release.body?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+            releaseNotes: release.body?
+                .components(separatedBy: .newlines)
+                .filter { line in
+                    line.range(of: #"(?i)^(Version|Build|Commit):"#, options: .regularExpression) == nil
+                }
+                .joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
             publishedAt: release.publishedAt,
             downloadURL: asset.browserDownloadURL,
             fileSize: asset.size,
