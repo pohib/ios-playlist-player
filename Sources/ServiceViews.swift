@@ -664,6 +664,7 @@ struct AppSettingsView: View {
     @State private var updateInfo: AppUpdateInfo?
     @State private var downloadedIPA: URL?
     @State private var updateStatus: String?
+    @State private var updateSourceError: String?
     @AppStorage("app.update.installer") private var updateInstaller = UpdateInstaller.sideloadly.rawValue
 
     var body: some View {
@@ -853,13 +854,17 @@ struct AppSettingsView: View {
 
                     switch UpdateInstaller(rawValue: updateInstaller) ?? .sideloadly {
                     case .altStore:
-                        Link(destination: UpdateInstaller.altStoreSourceURL) {
+                        Button {
+                            openUpdateSource(.altStore)
+                        } label: {
                             Label("Добавить источник в AltStore", systemImage: "plus.app")
                         }
                         Text("После добавления Playlist Player появится в источнике. Новые сборки будут доступны в AltStore → My Apps.")
                             .font(.footnote).foregroundStyle(.secondary)
                     case .sideStore:
-                        Link(destination: UpdateInstaller.sideStoreSourceURL) {
+                        Button {
+                            openUpdateSource(.sideStore)
+                        } label: {
                             Label("Добавить источник в SideStore", systemImage: "plus.app")
                         }
                         Text("SideStore совместим с AltStore Sources. После добавления источника обновляй приложение через My Apps.")
@@ -888,6 +893,13 @@ struct AppSettingsView: View {
                         ShareLink(item: downloadedIPA) {
                             Label("Передать IPA / открыть в установщике", systemImage: "square.and.arrow.up")
                         }
+                    }
+                    if let updateSourceError {
+                        Label(updateSourceError, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
                     }
                     if let updateStatus {
                         Text(updateStatus)
@@ -1006,6 +1018,36 @@ struct AppSettingsView: View {
         }
         .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
         .preferredColorScheme(.dark)
+    }
+
+    private func openUpdateSource(_ installer: UpdateInstaller) {
+        updateSourceError = nil
+
+        let appName: String
+        let url: URL
+        switch installer {
+        case .altStore:
+            appName = "AltStore"
+            url = UpdateInstaller.altStoreSourceURL
+        case .sideStore:
+            appName = "SideStore"
+            url = UpdateInstaller.sideStoreSourceURL
+        default:
+            return
+        }
+
+        guard UIApplication.shared.canOpenURL(url) else {
+            updateSourceError = "\(appName) не найдено на устройстве. Установи \(appName), затем повтори попытку."
+            return
+        }
+
+        UIApplication.shared.open(url, options: [:]) { success in
+            DispatchQueue.main.async {
+                if !success {
+                    updateSourceError = "Не удалось открыть \(appName) или добавить источник. Проверь, что приложение установлено и обновлено, затем попробуй ещё раз."
+                }
+            }
+        }
     }
 
     private func checkForAppUpdates() {
