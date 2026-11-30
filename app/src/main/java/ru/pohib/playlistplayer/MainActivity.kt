@@ -966,6 +966,24 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+private fun IosAppBackground() {
+    Canvas(Modifier.fillMaxSize()) {
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF0A0A17), Color(0xFF21123D))))
+        val glowRadius = size.width * 0.9f
+        drawCircle(
+            brush = Brush.radialGradient(listOf(AccentColor.copy(alpha = 0.28f), Color.Transparent),
+                center = Offset(size.width * 0.16f, size.height * 0.10f), radius = glowRadius),
+            radius = glowRadius, center = Offset(size.width * 0.16f, size.height * 0.10f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Violet.copy(alpha = 0.19f), Color.Transparent),
+                center = Offset(size.width * 0.90f, size.height * 0.84f), radius = glowRadius * 0.82f),
+            radius = glowRadius * 0.82f, center = Offset(size.width * 0.90f, size.height * 0.84f)
+        )
+    }
+}
+
+@Composable
 private fun IosSearchField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -2477,57 +2495,76 @@ private fun AnimatedTrackArtwork(imageUri: String?, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playing: Boolean, coverAnimationEnabled: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, hapticsEnabled: Boolean, onExpand: () -> Unit) {
+private fun MiniPlayer(
+    title: String,
+    artist: String,
+    artworkUri: String?,
+    playing: Boolean,
+    coverAnimationEnabled: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    onToggle: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    hapticsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+    onExpand: () -> Unit
+) {
     val coverScale by animateFloatAsState(
-        targetValue = if (playing) 1f else 0.96f,
-        animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
+        targetValue = if (playing) 1f else 0.97f,
+        animationSpec = tween(durationMillis = if (coverAnimationEnabled) 420 else 0),
         label = "mini-cover-scale"
     )
-    val transition = rememberInfiniteTransition(label = "mini-spectrum")
-    val phase by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "phase")
+    val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
-            .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.42f), Color.White.copy(alpha = 0.10f))), RoundedCornerShape(18.dp))
+        shape = RoundedCornerShape(22.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+            .hapticClickable(hapticsEnabled = hapticsEnabled, onClick = onExpand)
     ) {
-        Row(
-            Modifier.background(Brush.linearGradient(listOf(Color(0xF52D2544), Color(0xF51B1A32), AccentColor.copy(alpha = 0.13f))))
-                .padding(11.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedTrackArtwork(
-                artworkUri,
-                Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).graphicsLayer {
-                    val scale = coverScale
-                    scaleX = scale
-                    scaleY = scale
-                },
-                enabled = coverAnimationEnabled && playing
+        Column(
+            Modifier.background(
+                Brush.linearGradient(listOf(
+                    Color(0xF70D0D1D), Color(0xF51B1530), Color(0xF722123B), AccentColor.copy(alpha = 0.14f)
+                ))
             )
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
-                    Box(Modifier.fillMaxWidth(if (playing) phase else 0.12f).height(3.dp).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AnimatedTrackArtwork(
+                    artworkUri,
+                    Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).graphicsLayer {
+                        scaleX = coverScale
+                        scaleY = coverScale
+                    },
+                    enabled = coverAnimationEnabled && playing
+                )
+                Column(Modifier.weight(1f).padding(start = 11.dp, end = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(artist.ifBlank { "Локальная библиотека" }, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f)) }
-                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle) {
-                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White)
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.ArrowBack, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.size(38.dp)) {
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(AccentColor, Violet))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или поставить на паузу", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
-                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.graphicsLayer(rotationZ = 180f)) }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HapticTextButton(onClick = onShuffle, hapticsEnabled = hapticsEnabled) { Text(if (shuffle) "Перемешано" else "Перемешать", color = if (shuffle) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
-                    HapticTextButton(onClick = onRepeat, hapticsEnabled = hapticsEnabled) { Text(if (repeat) "Повтор: всё" else "Повтор: выкл.", color = if (repeat) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.ArrowBack, "Следующий трек", tint = Color.White, modifier = Modifier.size(19.dp).graphicsLayer(rotationZ = 180f))
                 }
             }
-            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onExpand) {
-                Icon(Icons.Default.OpenInFull, "Открыть плеер", tint = Color.LightGray)
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
+                Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
             }
         }
     }
