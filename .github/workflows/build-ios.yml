@@ -65,7 +65,7 @@ jobs:
                   "appPermissions": {
                       "entitlements": [],
                       "privacy": {
-                          "NSAppleMusicUsageDescription": "Playlist Player uses Apple Music access to import selected tracks and playlists."
+                          "NSAppleMusicUsageDescription": "Playlist Player использует доступ к Apple Music, чтобы импортировать выбранные треки и плейлисты в локальную медиатеку приложения."
                       }
                   },
                   "versions": [{
