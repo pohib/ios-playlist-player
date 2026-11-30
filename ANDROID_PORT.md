@@ -1,3 +1,4 @@
+- [x] Android in-app updater: verified APKs are stored in the app-private `files/updates/` directory under a single fixed filename, so downloads replace rather than accumulate. On next app launch, remove `.part` leftovers and remove the downloaded APK once its version is already installed (retain a valid newer APK for retry).
 # Android port — feature parity roadmap
 
 Android развивается в отдельной ветке `android-port`. Поведенческий и визуальный ориентир — актуальная iOS-версия из `main`. Этот документ фиксирует именно состояние Android-кода: наличие кнопки или пункта меню само по себе не означает, что сценарий полностью реализован и проверен на устройстве.
