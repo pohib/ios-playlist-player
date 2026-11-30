@@ -17,6 +17,38 @@ import kotlinx.coroutines.ensureActive
 private const val RELEASE_API = "https://api.github.com/repos/pohib/ios-playlist-player/releases/tags/android-latest"
 private const val UPDATE_FILE_NAME = "playlist-player-update.apk"
 
+fun shouldDeleteInstalledUpdateApk(apkVersionCode: Long, installedVersionCode: Long): Boolean =
+    apkVersionCode <= installedVersionCode
+
+/**
+ * Remove temporary downloads and APKs that are already installed (or are invalid).
+ * A newer, valid APK is retained so an interrupted installation can be retried.
+ */
+fun cleanupInstalledUpdateApk(context: Context) {
+    val directory = File(context.filesDir, "updates")
+    File(directory, "$UPDATE_FILE_NAME.part").delete()
+    val apk = File(directory, UPDATE_FILE_NAME)
+    if (!apk.isFile) return
+
+    val archive = runCatching {
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, 0)
+    }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    val installed = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0)
+    }.getOrNull()
+
+    if (archive == null || installed == null) {
+        apk.delete()
+        return
+    }
+
+    val apkCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
+    val installedCode = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+    if (shouldDeleteInstalledUpdateApk(apkCode, installedCode)) apk.delete()
+}
+
 fun isReleaseVersionNewer(releaseVersionCode: Long, installedVersionCode: Long): Boolean =
     releaseVersionCode > installedVersionCode
 
