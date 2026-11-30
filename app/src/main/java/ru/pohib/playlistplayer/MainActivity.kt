@@ -214,6 +214,7 @@ class MainActivity : ComponentActivity() {
     private var yandexLoginPending by mutableStateOf(false)
     private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var queueIndex by mutableIntStateOf(0)
+    private var queueLoadGeneration = 0L
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingTrackAudio by mutableStateOf<TrackEntity?>(null)
@@ -630,10 +631,9 @@ class MainActivity : ComponentActivity() {
                 onMoveQueueItem = { from, to ->
                     val active = controller
                     if (active != null && from in queueTracks.indices && to in queueTracks.indices && from != to) {
-                        val currentId = queueTracks.getOrNull(queueIndex)?.id
                         active.moveMediaItem(from, to)
                         queueTracks = queueTracks.toMutableList().apply { add(to, removeAt(from)) }
-                        queueIndex = queueTracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+                        queueIndex = active.currentMediaItemIndex.coerceIn(0, (queueTracks.size - 1).coerceAtLeast(0))
                     }
                 },
                 onBackToLibrary = { selectedPlaylistId = null },
@@ -743,10 +743,11 @@ class MainActivity : ComponentActivity() {
                 },
                 onSelectQueueItem = { index -> controller?.seekTo(index, 0L); controller?.play() },
                 onRemoveQueueItem = { index ->
-                    controller?.removeMediaItem(index)
+                    val active = controller
+                    active?.removeMediaItem(index)
                     queueTracks = queueTracks.filterIndexed { itemIndex, _ -> itemIndex != index }
-                    if (index < queueIndex) queueIndex = (queueIndex - 1).coerceAtLeast(0)
-                    else if (index == queueIndex) queueIndex = index.coerceAtMost((queueTracks.size - 1).coerceAtLeast(0))
+                    queueIndex = (active?.currentMediaItemIndex ?: queueIndex)
+                        .coerceIn(0, (queueTracks.size - 1).coerceAtLeast(0))
                 }
             )
         }
@@ -852,36 +853,56 @@ class MainActivity : ComponentActivity() {
 
     private fun playQueue(tracks: List<TrackEntity>, startIndex: Int) {
         val selected = tracks.getOrNull(startIndex) ?: return
+        val generation = ++queueLoadGeneration
         lifecycleScope.launch {
-            val playable = mutableListOf<TrackEntity>()
-            val items = mutableListOf<MediaItem>()
-            var firstError: String? = null
-            tracks.forEach { track ->
-                runCatching { mediaItemFor(track) }
-                    .onSuccess { item ->
-                        if (item != null) {
-                            playable += track
-                            items += item
-                        }
-                    }
-                    .onFailure { error -> if (firstError == null) firstError = error.message }
-            }
-            val index = playable.indexOfFirst { it.id == selected.id }
-            if (index < 0 || items.isEmpty()) {
-                importMessage = firstError ?: "Для этого источника воспроизведение пока не подключено"
-                return@launch
-            }
             val active = controller
             if (active == null) {
                 importMessage = "Плеер ещё подключается, попробуй снова через секунду"
                 return@launch
             }
-            queueTracks = playable
-            queueIndex = index
-            active.setMediaItems(items, index, 0L)
+            val selectedItem = runCatching { mediaItemFor(selected) }
+                .onFailure { error -> importMessage = error.message }
+                .getOrNull()
+            if (generation != queueLoadGeneration) return@launch
+            if (selectedItem == null) {
+                importMessage = "Не удалось получить аудио для «${selected.title}». Проверь источник или привяжи локальный файл."
+                return@launch
+            }
+
+            // Start the tapped track immediately; do not wait for every remote item in the playlist.
+            queueTracks = listOf(selected)
+            queueIndex = 0
+            active.setMediaItem(selectedItem)
             active.prepare()
             active.play()
-            importMessage = if (firstError != null) "Часть треков пропущена: ${firstError}" else null
+            importMessage = null
+
+            var skipped = 0
+            for (index in startIndex + 1 until tracks.size) {
+                if (generation != queueLoadGeneration || controller !== active) return@launch
+                val track = tracks[index]
+                val item = runCatching { mediaItemFor(track) }.getOrNull()
+                if (item == null) {
+                    skipped++
+                    continue
+                }
+                active.addMediaItem(active.mediaItemCount, item)
+                queueTracks = queueTracks + track
+            }
+            // Prepend earlier tracks after playback starts so Previous works without delaying Play.
+            for (index in startIndex - 1 downTo 0) {
+                if (generation != queueLoadGeneration || controller !== active) return@launch
+                val track = tracks[index]
+                val item = runCatching { mediaItemFor(track) }.getOrNull()
+                if (item == null) {
+                    skipped++
+                    continue
+                }
+                active.addMediaItem(0, item)
+                queueTracks = listOf(track) + queueTracks
+                queueIndex = active.currentMediaItemIndex.coerceAtLeast(0)
+            }
+            if (skipped > 0) importMessage = "Не удалось добавить в очередь треков: $skipped"
         }
     }
 
@@ -1576,10 +1597,11 @@ private fun ColumnScope.LibraryScreen(
                 }
             }
         } else {
-            val totalDuration = tracks.sumOf { it.durationMs }
+            val uniqueTracks = tracks.distinctBy { it.id }
+            val totalDuration = uniqueTracks.sumOf { it.durationMs.coerceAtLeast(0L) }
             Column(Modifier.weight(1f)) {
                 Text(
-                    "Плейлистов: ${playlists.size} · ${tracks.size} треков" + if (totalDuration > 0) " · ${formatTime(totalDuration)}" else "",
+                    "Плейлистов: ${playlists.size} · ${uniqueTracks.size} треков" + if (totalDuration > 0) " · ${formatLibraryDuration(totalDuration)}" else "",
                     color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
                 )
@@ -1733,6 +1755,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     var selectedTrackIds by remember { mutableStateOf(setOf<String>()) }
     var transferMove by remember { mutableStateOf(false) }
     var showTransferDialog by remember { mutableStateOf(false) }
+    var detailMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
     var editedTitle by remember { mutableStateOf("") }
     var editedArtist by remember { mutableStateOf("") }
     var showVkLinkDialog by remember { mutableStateOf(false) }
@@ -1887,7 +1911,7 @@ private fun ColumnScope.PlaylistDetailScreen(
         Spacer(Modifier.height(3.dp))
         if (tracks.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().height(38.dp),
+                Modifier.fillMaxWidth().height(34.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1921,16 +1945,20 @@ private fun ColumnScope.PlaylistDetailScreen(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = "Найти трек или исполнителя",
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
+                modifier = Modifier.fillMaxWidth().height(42.dp).padding(bottom = 2.dp)
             )
-            TextButton(onClick = {
-                sortMode = when (sortMode) {
-                    "Добавлены" -> "Название"
-                    "Название" -> "Исполнитель"
-                    "Исполнитель" -> "Длительность"
-                    else -> "Добавлены"
-                }
-            }) {
+            TextButton(
+                onClick = {
+                    sortMode = when (sortMode) {
+                        "Добавлены" -> "Название"
+                        "Название" -> "Исполнитель"
+                        "Исполнитель" -> "Длительность"
+                        else -> "Добавлены"
+                    }
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.height(28.dp)
+            ) {
                 Text("Сортировка · $sortMode", color = AccentColor, style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -1939,19 +1967,30 @@ private fun ColumnScope.PlaylistDetailScreen(
         } else if (visibleTracks.isEmpty()) {
             Text("По запросу ничего не найдено", color = Color.LightGray)
         } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(visibleTracks, key = { it.id }) { track ->
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(if (track.id in selectedTrackIds) Color(0xFF3B2A50) else Color.White.copy(alpha = 0.045f))
                             .hapticClickable(hapticsEnabled = hapticsEnabled) {
-                                if (selectionMode) selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
-                                else onPlayTrack(tracks, tracks.indexOf(track))
-                            }.padding(horizontal = 8.dp, vertical = 5.dp),
+                                if (selectionMode) {
+                                    selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
+                                } else {
+                                    val playIndex = playableTracks.indexOfFirst { it.id == track.id }
+                                    if (playIndex >= 0) {
+                                        detailMessage = null
+                                        onPlayTrack(playableTracks, playIndex)
+                                    } else if (track.source == TrackSource.APPLE_MUSIC && !track.appleMusicUrl.isNullOrBlank()) {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(track.appleMusicUrl)))
+                                    } else {
+                                        detailMessage = "Для «${track.title}» ещё не привязан аудиофайл."
+                                    }
+                                }
+                            }.padding(horizontal = 7.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(36.dp).clip(RoundedCornerShape(7.dp)))
                         Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Text(track.artist, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
@@ -1983,7 +2022,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                 }
             }
         }
-        OperationStatus(importMessage, Modifier.padding(top = 8.dp))
+        OperationStatus(detailMessage ?: importMessage, Modifier.padding(top = 4.dp))
     }
 }
 
@@ -3064,9 +3103,9 @@ private fun QueueDialog(
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Закрыть", tint = Color.LightGray) }
                 }
                 Text("${tracks.size} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                LazyColumn(Modifier.height(300.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    items(tracks, key = { it.id }) { track ->
-                        val index = tracks.indexOf(track)
+                LazyColumn(Modifier.heightIn(max = 360.dp).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    items(tracks.indices.toList(), key = { index -> "${tracks[index].id}-$index" }) { index ->
+                        val track = tracks[index]
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(if (index == currentIndex) AccentColor.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.035f))
@@ -3106,4 +3145,13 @@ private fun QueueDialog(
 private fun formatTime(milliseconds: Long): String {
     val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
     return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+}
+
+private fun formatLibraryDuration(milliseconds: Long): String {
+    val totalSeconds = (milliseconds / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds)
+    else "%d:%02d".format(minutes, seconds)
 }
