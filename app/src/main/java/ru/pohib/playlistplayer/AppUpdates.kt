@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
 
 data class AppUpdateInfo(
     val version: String,
@@ -16,7 +17,7 @@ data class AppUpdateInfo(
 )
 
 fun checkLatestAppRelease(context: Context): AppUpdateInfo {
-    val connection = (URL("https://api.github.com/repos/pohib/ios-playlist-player/releases/latest").openConnection() as HttpURLConnection).apply {
+    val connection = (URL("https://api.github.com/repos/pohib/ios-playlist-player/releases/tags/android-latest").openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 10_000
         readTimeout = 10_000
@@ -26,43 +27,29 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
     try {
         val status = connection.responseCode
         if (status !in 200..299) {
-            throw IOException("GitHub вернул HTTP $status. Попробуй позже.")
+            throw IOException(if (status == 404) "Android-релиз пока не опубликован." else "GitHub вернул HTTP $status. Попробуй позже.")
         }
-        val payload = connection.inputStream.bufferedReader().use { it.readText() }
-        val release = JSONObject(payload)
-        val version = release.optString("tag_name").removePrefix("v").trim()
+        val release = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        val releaseName = release.optString("name").ifBlank { "Android — latest build" }
         val releaseUrl = release.optString("html_url")
         val assets = release.optJSONArray("assets")
         val hasAndroidApk = assets != null && (0 until assets.length()).any { index ->
             assets.optJSONObject(index)?.optString("name")?.endsWith(".apk", ignoreCase = true) == true
         }
-        if (version.isBlank() || releaseUrl.isBlank()) {
-            throw IOException("GitHub Release не содержит версии или ссылки.")
-        }
+        if (releaseUrl.isBlank()) throw IOException("GitHub Release не содержит ссылки.")
         @Suppress("DEPRECATION")
-        val current = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0.0.0"
+        val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
+        val current = packageInfo.versionName ?: "0.0.0"
+        val publishedAt = runCatching { Instant.parse(release.optString("published_at")).toEpochMilli() }.getOrDefault(0L)
         return AppUpdateInfo(
-            version = version,
+            version = releaseName,
             currentVersion = current,
             releaseNotes = release.optString("body").trim(),
             releaseUrl = releaseUrl,
             hasAndroidApk = hasAndroidApk,
-            isNewer = hasAndroidApk && compareVersions(version, current) > 0
+            isNewer = hasAndroidApk && publishedAt > packageInfo.lastUpdateTime
         )
     } finally {
         connection.disconnect()
     }
-}
-
-private fun compareVersions(left: String, right: String): Int {
-    fun parts(value: String): List<Int> = value.substringBefore('-')
-        .split('.')
-        .map { it.filter(Char::isDigit).toIntOrNull() ?: 0 }
-    val a = parts(left)
-    val b = parts(right)
-    for (index in 0 until maxOf(a.size, b.size)) {
-        val comparison = (a.getOrElse(index) { 0 }).compareTo(b.getOrElse(index) { 0 })
-        if (comparison != 0) return comparison
-    }
-    return 0
 }
