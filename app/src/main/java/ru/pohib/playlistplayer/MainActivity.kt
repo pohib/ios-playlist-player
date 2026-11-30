@@ -2152,7 +2152,13 @@ private fun SettingsScreen(
                         if (info.releaseNotes.isNotBlank()) {
                             Text(info.releaseNotes.take(500), color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 5)
                         }
-                        if (updateDownloading) {
+                        if (!info.hasPersistentReleaseSignature) {
+                            Text(
+                                "Этот APK не подписан постоянным release-ключом, поэтому Android не сможет безопасно обновить установленную копию. Сначала настрой ключ подписи по инструкции в docs/android-updates.md.",
+                                color = Color(0xFFFFC078),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        } else if (updateDownloading) {
                             LinearProgressIndicator(progress = updateProgress, modifier = Modifier.fillMaxWidth(), color = AccentColor)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text("${(updateProgress * 100).toInt()}%", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
@@ -2227,7 +2233,11 @@ private fun SettingsScreen(
                                 result.onSuccess { info ->
                                     updateInfo = info
                                     downloadedApk = null
-                                    updateMessage = if (info.isNewer) "Найдено обновление. Скачай APK прямо здесь." else "Обновлений нет."
+                                    updateMessage = when {
+                                        !info.isNewer -> "Обновлений нет."
+                                        !info.hasPersistentReleaseSignature -> "Новая сборка найдена, но её release-подпись ещё не настроена."
+                                        else -> "Найдено обновление. Скачай APK прямо здесь."
+                                    }
                                 }.onFailure { error ->
                                     updateInfo = null
                                     updateMessage = error.message ?: "Не удалось проверить обновления."
