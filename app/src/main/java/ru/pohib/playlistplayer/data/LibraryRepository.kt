@@ -288,11 +288,12 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val remoteIds = imported.tracks.mapNotNull { it.yandexId }.toSet()
         val mergedRemote = imported.tracks.map { remote ->
             val previous = remote.yandexId?.let(previousByYandexId::get)
-            if (previous != null) {
-                mergeSyncedTrack(remote, previous, playlistId, nextOrder++)
-            } else {
-                mergeSyncedTrack(remote, null, playlistId, nextOrder++)
-            }
+            mergeSyncedTrack(
+                remote,
+                previous,
+                playlistId,
+                if (previous == null) nextOrder++ else previous.sortOrder
+            )
         }
         val retainedLocal = previousTracks.filter { oldTrack ->
             oldTrack.yandexId == null ||
