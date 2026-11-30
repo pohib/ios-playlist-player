@@ -30,6 +30,7 @@ data class AppUpdateInfo(
     val expectedSha256: String,
     val downloadSize: Long,
     val releaseVersionCode: Long,
+    val hasPersistentReleaseSignature: Boolean,
     val isNewer: Boolean
 ) {
     val hasAndroidApk: Boolean get() = downloadUrl.isNotBlank()
@@ -83,6 +84,7 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
             expectedSha256 = digest,
             downloadSize = size,
             releaseVersionCode = versionCode,
+            hasPersistentReleaseSignature = Regex("(?im)^APK type:\\s*release\\s*$").containsMatchIn(release.optString("body")),
             isNewer = isReleaseVersionNewer(versionCode, currentCode)
         )
     } finally {
