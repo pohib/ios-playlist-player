@@ -62,6 +62,12 @@ jobs:
                   "subtitle": "Музыкальный плеер и менеджер плейлистов",
                   "localizedDescription": "Сборка " + os.environ["BUILD_NUMBER"] + " (" + os.environ["COMMIT_SHA"][:7] + ")",
                   "category": "entertainment",
+                  "appPermissions": {
+                      "entitlements": [],
+                      "privacy": {
+                          "NSAppleMusicUsageDescription": "Playlist Player uses Apple Music access to import selected tracks and playlists."
+                      }
+                  },
                   "versions": [{
                       "version": "1.0.0",
                       "buildVersion": os.environ["BUILD_NUMBER"],
