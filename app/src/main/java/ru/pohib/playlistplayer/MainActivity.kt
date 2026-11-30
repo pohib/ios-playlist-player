@@ -236,7 +236,6 @@ class MainActivity : ComponentActivity() {
     private var queueIndex by mutableIntStateOf(0)
     private var queueLoadGeneration = 0L
     private var queueResolving = false
-    private var pendingQueueNavigation = 0
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingTrackAudio by mutableStateOf<TrackEntity?>(null)
@@ -775,13 +774,23 @@ class MainActivity : ComponentActivity() {
                     }
                     controller?.setPlaybackParameters(PlaybackParameters(playbackSpeed))
                 },
-                onSelectQueueItem = { index -> controller?.seekTo(index, 0L); controller?.play() },
+                onSelectQueueItem = { index -> playQueue(queueTracks, index) },
                 onRemoveQueueItem = { index ->
-                    val active = controller
-                    active?.removeMediaItem(index)
-                    queueTracks = queueTracks.filterIndexed { itemIndex, _ -> itemIndex != index }
-                    queueIndex = (active?.currentMediaItemIndex ?: queueIndex)
-                        .coerceIn(0, (queueTracks.size - 1).coerceAtLeast(0))
+                    if (index in queueTracks.indices) {
+                        val wasCurrent = index == queueIndex
+                        val updated = queueTracks.filterIndexed { itemIndex, _ -> itemIndex != index }
+                        queueTracks = updated
+                        if (updated.isEmpty()) {
+                            ++queueLoadGeneration
+                            queueResolving = false
+                            controller?.stop()
+                            queueIndex = 0
+                        } else if (wasCurrent) {
+                            playQueue(updated, index.coerceAtMost(updated.lastIndex))
+                        } else {
+                            if (index < queueIndex) queueIndex -= 1
+                        }
+                    }
                 }
             )
         }
@@ -797,13 +806,19 @@ class MainActivity : ComponentActivity() {
                             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; updateKeepScreenAwake() }
                             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
                             override fun onRepeatModeChanged(repeatMode: Int) { repeatEnabled = repeatMode != Player.REPEAT_MODE_OFF }
-                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { queueIndex = player.currentMediaItemIndex }
                             override fun onPlaybackStateChanged(playbackState: Int) {
-                                if (playbackState == Player.STATE_ENDED && sleepAfterTrack) {
-                                    sleepAfterTrack = false
-                                    player.pause()
-                                    player.seekTo(0L)
-                                    importMessage = "Таймер сна: воспроизведение остановлено после трека"
+                                if (playbackState == Player.STATE_ENDED) {
+                                    if (sleepAfterTrack) {
+                                        sleepAfterTrack = false
+                                        player.pause()
+                                        player.seekTo(0L)
+                                        importMessage = "Таймер сна: воспроизведение остановлено после трека"
+                                    } else if (player.repeatMode == Player.REPEAT_MODE_ONE) {
+                                        player.seekTo(0L)
+                                        player.play()
+                                    } else {
+                                        advanceQueueAutomatically()
+                                    }
                                 }
                             }
                             override fun onMediaMetadataChanged(metadata: MediaMetadata) {
@@ -886,117 +901,102 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun playQueue(tracks: List<TrackEntity>, startIndex: Int) {
-        val selected = tracks.getOrNull(startIndex) ?: return
+        if (tracks.isEmpty() || startIndex !in tracks.indices) return
+        queueTracks = tracks
+        queueIndex = startIndex
+        queueResolving = true
+        importMessage = null
         val generation = ++queueLoadGeneration
+        resolveAndStartQueueTrack(tracks, startIndex, generation, 0)
+    }
+
+    // iOS PlayerManager keeps the complete logical queue immediately and resolves
+    // only the selected track. This avoids waiting for every VK/Yandex URL before
+    // Next/Previous or queue selection can work.
+    private fun resolveAndStartQueueTrack(
+        tracks: List<TrackEntity>,
+        index: Int,
+        generation: Long,
+        failureCount: Int
+    ) {
+        val selected = tracks.getOrNull(index) ?: return
         lifecycleScope.launch {
             val active = controller
             if (active == null) {
-                importMessage = "Плеер ещё подключается, попробуй снова через секунду"
+                if (generation == queueLoadGeneration) {
+                    queueResolving = false
+                    importMessage = "Плеер ещё подключается, попробуй снова через секунду"
+                }
                 return@launch
             }
 
-            // Resolve and start the tapped track first; playlist expansion must not block playback.
             val selectedItem = runCatching { mediaItemFor(selected) }
                 .onFailure { error ->
                     android.util.Log.e("PlaylistPlayer", "Не удалось запустить трек: ${selected.title}", error)
-                    importMessage = error.message ?: "Не удалось получить аудио для «${selected.title}»."
                 }
                 .getOrNull()
             if (generation != queueLoadGeneration || controller !== active) return@launch
+
             if (selectedItem == null) {
-                queueResolving = false
-                pendingQueueNavigation = 0
-                if (importMessage.isNullOrBlank()) {
-                    importMessage = "Не удалось получить аудио для «${selected.title}». Проверь источник или привяжи локальный файл."
+                if (failureCount < 5) {
+                    val nextIndex = index + 1
+                    if (nextIndex < tracks.size) {
+                        queueIndex = nextIndex
+                        resolveAndStartQueueTrack(tracks, nextIndex, generation, failureCount + 1)
+                    } else {
+                        queueResolving = false
+                        importMessage = "Не удалось получить аудио для «${selected.title}»."
+                    }
+                } else {
+                    queueResolving = false
+                    importMessage = "Не удалось найти доступный аудиопоток в очереди."
                 }
                 return@launch
             }
 
-            queueTracks = listOf(selected)
-            queueIndex = 0
-            queueResolving = true
-            pendingQueueNavigation = 0
-            importMessage = null
             active.setMediaItem(selectedItem)
             active.prepare()
             active.play()
-
-            // Resolve the remaining tracks in the background, then insert them around the playing item.
-            val semaphore = Semaphore(2)
-            val resolved = coroutineScope {
-                tracks.mapIndexedNotNull { index, track ->
-                    if (index == startIndex) null else async(Dispatchers.IO) {
-                        semaphore.withPermit {
-                            index to runCatching { mediaItemFor(track) }
-                                .onFailure { error ->
-                                    android.util.Log.w("PlaylistPlayer", "Не удалось добавить в очередь: ${track.title}", error)
-                                }
-                                .getOrNull()
-                        }
-                    }
-                }.awaitAll().sortedBy { it.first }
-            }
-            if (generation != queueLoadGeneration || controller !== active) return@launch
-
-            val before = resolved.filter { it.first < startIndex && it.second != null }
-            val after = resolved.filter { it.first > startIndex && it.second != null }
-            val beforeItems = before.mapNotNull { it.second }
-            val afterItems = after.mapNotNull { it.second }
-
-            if (beforeItems.isNotEmpty()) active.addMediaItems(0, beforeItems)
-            if (afterItems.isNotEmpty()) active.addMediaItems(active.mediaItemCount, afterItems)
-
-            // Keep the UI queue in a strict one-to-one mapping with Media3's actual items.
-            // Failed resolutions must not leave phantom tracks or shift the current index.
-            val resolvedIndexes = (before.map { it.first } + after.map { it.first }).toSet()
-            queueTracks = orderedQueueTracks(tracks, startIndex, resolvedIndexes)
-            queueIndex = before.size
-            val skipped = tracks.size - queueTracks.size
-            importMessage = if (skipped > 0) {
-                "В очередь добавлено ${queueTracks.size} из ${tracks.size} треков; недоступно: $skipped"
-            } else null
             queueResolving = false
-            val navigation = pendingQueueNavigation
-            pendingQueueNavigation = 0
-            repeat(kotlin.math.abs(navigation)) {
-                if (navigation > 0) skipToNext() else skipToPrevious()
-            }
+            queueIndex = index
         }
     }
 
-    // Match iOS PlayerManager: manual next wraps; previous restarts after 3 seconds,
-    // otherwise moves back and wraps only when repeat-all is enabled.
     private fun skipToNext() {
-        if (queueResolving) {
-            pendingQueueNavigation += 1
-            return
-        }
-        val active = controller ?: return
-        if (active.mediaItemCount == 0) return
-        val current = active.currentMediaItemIndex.coerceAtLeast(0)
-        val target = if (current + 1 < active.mediaItemCount) current + 1 else 0
-        active.seekTo(target, 0L)
-        active.play()
-        queueIndex = target
+        val tracks = queueTracks
+        if (tracks.isEmpty()) return
+        val nextIndex = if (queueIndex + 1 < tracks.size) queueIndex + 1 else 0
+        playQueue(tracks, nextIndex)
     }
 
     private fun skipToPrevious() {
-        if (queueResolving) {
-            pendingQueueNavigation -= 1
+        val tracks = queueTracks
+        if (tracks.isEmpty()) return
+        val active = controller
+        if (!queueResolving && active != null && active.currentPosition > 3_000L) {
+            active.seekTo(0L)
+            active.play()
             return
         }
-        val active = controller ?: return
-        if (active.mediaItemCount == 0) return
-        val current = active.currentMediaItemIndex.coerceAtLeast(0)
-        val target = when {
-            active.currentPosition > 3_000L -> current
-            current > 0 -> current - 1
-            active.repeatMode == Player.REPEAT_MODE_ALL -> active.mediaItemCount - 1
-            else -> 0
+        val previousIndex = when {
+            queueIndex > 0 -> queueIndex - 1
+            active?.repeatMode == Player.REPEAT_MODE_ALL -> tracks.lastIndex
+            else -> queueIndex
         }
-        active.seekTo(target, 0L)
-        active.play()
-        queueIndex = target
+        playQueue(tracks, previousIndex)
+    }
+
+    private fun advanceQueueAutomatically() {
+        val tracks = queueTracks
+        if (tracks.isEmpty()) return
+        if (queueIndex + 1 < tracks.size) {
+            playQueue(tracks, queueIndex + 1)
+        } else if (controller?.repeatMode == Player.REPEAT_MODE_ALL) {
+            playQueue(tracks, 0)
+        } else {
+            controller?.pause()
+            controller?.seekTo(0L)
+        }
     }
 
     private fun updateKeepScreenAwake() {
