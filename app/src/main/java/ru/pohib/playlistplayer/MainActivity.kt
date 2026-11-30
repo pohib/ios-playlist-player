@@ -1210,13 +1210,14 @@ private fun PlaylistPlayerApp(
             primary = AccentColor,
             secondary = AccentColor,
             background = Night,
-            surface = Panel,
+            surface = Color(0xE61A182D),
             onPrimary = Color.White,
             onSecondary = Color.White,
             onBackground = Color.White,
             onSurface = Color.White,
-            surfaceVariant = Color(0xFF30304B),
-            onSurfaceVariant = Color(0xFFD0CDE4)
+            surfaceVariant = Color(0xFF29243F),
+            onSurfaceVariant = Color(0xFFE0DCEE),
+            surfaceTint = AccentColor
         )
     ) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
@@ -1331,6 +1332,8 @@ private fun PlaylistPlayerApp(
         if (showGlobalImportDialog) {
             AlertDialog(
                 onDismissRequest = { showGlobalImportDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
                 title = { Text("Импорт музыки по ссылке") },
                 text = {
                     OutlinedTextField(
@@ -1445,6 +1448,8 @@ private fun ColumnScope.LibraryScreen(
     if (importLinkDialog) {
         AlertDialog(
             onDismissRequest = { importLinkDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Импорт музыки по ссылке") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1486,6 +1491,8 @@ private fun ColumnScope.LibraryScreen(
     if (createDialog) {
         AlertDialog(
             onDismissRequest = { createDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Новый плейлист") },
             text = {
                 OutlinedTextField(value = newPlaylistTitle, onValueChange = { newPlaylistTitle = it },
@@ -1504,6 +1511,8 @@ private fun ColumnScope.LibraryScreen(
     if (renameDialog && actionPlaylist != null) {
         AlertDialog(
             onDismissRequest = { renameDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Переименовать плейлист") },
             text = {
                 OutlinedTextField(value = renameTitle, onValueChange = { renameTitle = it },
@@ -1522,6 +1531,8 @@ private fun ColumnScope.LibraryScreen(
     if (deleteDialog && actionPlaylist != null) {
         AlertDialog(
             onDismissRequest = { deleteDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Удалить плейлист?") },
             text = { Text("«${actionPlaylist!!.title}» и все его записи будут удалены из библиотеки.") },
             confirmButton = {
@@ -1708,6 +1719,8 @@ private fun ColumnScope.LibraryScreen(
             if (!renameDialog && !deleteDialog) {
                 AlertDialog(
                     onDismissRequest = { actionPlaylist = null },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
                     title = { Text(playlist.title) },
                     text = {
                         val index = playlists.indexOfFirst { it.id == playlist.id }
@@ -1817,6 +1830,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     if (showTransferDialog) {
         AlertDialog(
             onDismissRequest = { showTransferDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text(if (transferMove) "Переместить в плейлист" else "Скопировать в плейлист") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1841,6 +1856,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     editingTrack?.let { track ->
         AlertDialog(
             onDismissRequest = { editingTrack = null },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Изменить информацию о треке") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1868,6 +1885,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     if (showVkLinkDialog) {
         AlertDialog(
             onDismissRequest = { showVkLinkDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Привязать аудио VK") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2471,6 +2490,8 @@ private fun SettingsScreen(
     if (showClearOfflineDialog) {
         AlertDialog(
             onDismissRequest = { showClearOfflineDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Очистить офлайн-копии?") },
             text = { Text("Будут удалены все скачанные аудиофайлы. Сами треки и плейлисты останутся в библиотеке.") },
             confirmButton = {
@@ -2568,7 +2589,15 @@ private fun EqualizerDialog(
     var showSave by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = Panel.copy(alpha = 0.96f), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = Color(0xF21A182D),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth().border(
+                1.dp,
+                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.48f), Violet.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f))),
+                RoundedCornerShape(20.dp)
+            )
+        ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -2618,6 +2647,8 @@ private fun EqualizerDialog(
     if (showSave) {
         AlertDialog(
             onDismissRequest = { showSave = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
             title = { Text("Сохранить пресет") },
             text = {
                 OutlinedTextField(value = presetName, onValueChange = { presetName = it.take(32) }, label = { Text("Название") }, singleLine = true)
@@ -2760,7 +2791,7 @@ private fun MiniPlayer(
         Column(
             Modifier.background(
                 Brush.linearGradient(listOf(
-                    Color(0xF70D0D1D), Color(0xF51B1530), Color(0xF722123B), AccentColor.copy(alpha = 0.14f)
+                    Color(0xE80D0D1D), Color(0xE91B1530), Color(0xE922123B), AccentColor.copy(alpha = 0.20f)
                 ))
             )
         ) {
@@ -2869,7 +2900,14 @@ private fun FullPlayerDialog(
         ) {
             Column(
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color(0xFF080812), Color(0xFF141126), Color(0xFF24133D)))
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color(0xFF080812),
+                            0.38f to Color(0xFF17132B),
+                            0.72f to Color(0xFF211438),
+                            1.0f to Color(0xFF301747)
+                        )
+                    )
                 ).padding(horizontal = 18.dp, vertical = 10.dp).verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -3058,6 +3096,8 @@ private fun FullPlayerDialog(
         if (showVkLinkDialog && currentTrack != null) {
             AlertDialog(
                 onDismissRequest = { showVkLinkDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
                 title = { Text("Привязать аудио VK") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3093,6 +3133,8 @@ private fun FullPlayerDialog(
         if (editingCurrentTrack && currentTrack != null) {
             AlertDialog(
                 onDismissRequest = { editingCurrentTrack = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
                 title = { Text("Изменить информацию о треке") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3127,6 +3169,8 @@ private fun FullPlayerDialog(
         if (showTransferDialog) {
             AlertDialog(
                 onDismissRequest = { showTransferDialog = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
                 title = { Text(if (transferMovesTrack) "Переместить трек" else "Скопировать трек") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
