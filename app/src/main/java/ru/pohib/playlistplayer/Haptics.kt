@@ -2,6 +2,8 @@ package ru.pohib.playlistplayer
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.platform.LocalView
@@ -22,4 +24,27 @@ fun Modifier.hapticClickable(
         }
         onClick()
     }
+}
+
+/** IconButton with the same opt-in haptic feedback as custom click targets. */
+@Composable
+fun HapticIconButton(
+    onClick: () -> Unit,
+    hapticsEnabled: Boolean,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val view = LocalView.current
+    IconButton(
+        onClick = {
+            if (hapticsEnabled) {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+            }
+            onClick()
+        },
+        modifier = modifier,
+        enabled = enabled,
+        content = content
+    )
 }
