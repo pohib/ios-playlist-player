@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1
+
+### Исправлено
+- clear installer error when installation method changes
+
 ## 1.3.0
 
 ### Добавлено
