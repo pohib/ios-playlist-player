@@ -81,6 +81,37 @@ class PlaylistDaoOrderingTest {
         assertEquals(listOf("new-first", "new-later"), dao.getTracks("playlist").map { it.id })
     }
 
+    @Test
+    fun playlistAndTrackStateSurvivesDatabaseRecreation() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val databaseName = "playlist-player-persistence-test.db"
+        context.deleteDatabase(databaseName)
+
+        val firstDatabase = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            firstDatabase.playlistDao().upsertPlaylist(
+                PlaylistEntity(id = "persistent", title = "Persistent playlist", sortOrder = 7, isPinned = true)
+            )
+            firstDatabase.playlistDao().upsertTracks(listOf(track("persistent-track", 3)))
+        } finally {
+            firstDatabase.close()
+        }
+
+        val reopenedDatabase = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            assertEquals("Persistent playlist", reopenedDatabase.playlistDao().getPlaylist("persistent")?.title)
+            assertEquals(true, reopenedDatabase.playlistDao().getPlaylist("persistent")?.isPinned)
+            assertEquals(listOf("persistent-track"), reopenedDatabase.playlistDao().getTracks("persistent").map { it.id })
+        } finally {
+            reopenedDatabase.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
     private fun track(id: String, order: Int) = TrackEntity(
         id = id,
         playlistId = "playlist",
