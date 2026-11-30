@@ -50,6 +50,8 @@ final class PlayerManager: ObservableObject {
     private let streamBackend = StreamBackend()
     private let appleMusicPlayer = ApplicationMusicPlayer.shared
     private var isAppleMusicActive = false
+    // Command intent is authoritative while AVFoundation/MusicKit catches up.
+    private var playbackIntent = false
     private var lastApplePlaybackStatus: MusicKit.MusicPlayer.PlaybackStatus = .stopped
     private var active: PlaybackBackend
     private var originalQueue: [Track] = []
@@ -118,14 +120,9 @@ final class PlayerManager: ObservableObject {
 
     func togglePlay() {
         guard currentTrack != nil else { return }
-
-        // Control Center may send togglePlayPause while the published Now Playing
-        // state and the active backend are briefly out of sync. Treat either source
-        // reporting playback as authoritative so a pause request never resumes audio.
-        let backendIsPlaying = isAppleMusicActive
-            ? appleMusicPlayer.state.playbackStatus == .playing
-            : active.isPlaying
-        if isPlaying || backendIsPlaying {
+        // Do not infer the requested action from asynchronous backend state.
+        // MusicKit/AVPlayer can report the previous state briefly after a command.
+        if playbackIntent {
             pauseNow()
         } else {
             resume()
@@ -134,6 +131,7 @@ final class PlayerManager: ObservableObject {
 
     private func resume() {
         guard currentTrack != nil else { return }
+        playbackIntent = true
         if !loaded && !isLoading { startCurrent(); return }
         if isAppleMusicActive {
             Task {
@@ -151,6 +149,7 @@ final class PlayerManager: ObservableObject {
     }
 
     private func pauseNow() {
+        playbackIntent = false
         if isAppleMusicActive {
             appleMusicPlayer.pause()
             isPlaying = false
@@ -342,6 +341,7 @@ final class PlayerManager: ObservableObject {
 
     private func startCurrent() {
         guard queue.indices.contains(position) else { return }
+        playbackIntent = true
         SpectrumModel.shared.reset()
         let track = queue[position]
         loadTask?.cancel()
@@ -413,6 +413,7 @@ final class PlayerManager: ObservableObject {
     }
 
     private func start(_ playable: Playable) throws {
+        playbackIntent = true
         isAppleMusicActive = false
         switch playable {
         case .file(let url):
@@ -466,7 +467,7 @@ final class PlayerManager: ObservableObject {
         if isAppleMusicActive {
             let status = appleMusicPlayer.state.playbackStatus
             let playing = status == .playing
-            if playing != isPlaying && loaded {
+            if playing == playbackIntent && playing != isPlaying && loaded {
                 isPlaying = playing
                 updateNowPlaying()
             }
@@ -484,7 +485,7 @@ final class PlayerManager: ObservableObject {
             return
         }
         let playing = active.isPlaying
-        if playing != isPlaying && loaded {
+        if playing == playbackIntent && playing != isPlaying && loaded {
             isPlaying = playing
             updateNowPlaying()
         }
