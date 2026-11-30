@@ -607,6 +607,36 @@ struct AppleMusicAccountPlaylistsSheet: View {
 
 
 
+private enum UpdateInstaller: String, CaseIterable, Identifiable {
+    case sideloadly
+    case altStore
+    case sideStore
+    case trollStore
+    case scarlet
+    case feather
+    case esign
+    case gBox
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .sideloadly: "Sideloadly"
+        case .altStore: "AltStore Classic"
+        case .sideStore: "SideStore"
+        case .trollStore: "TrollStore"
+        case .scarlet: "Scarlet"
+        case .feather: "Feather"
+        case .esign: "ESign"
+        case .gBox: "GBox"
+        }
+    }
+
+    static let sourceURL = URL(string: "https://github.com/pohib/ios-playlist-player/releases/download/ios-latest/altstore-source.json")!
+    static let altStoreSourceURL = URL(string: "altstore://source?url=https%3A%2F%2Fgithub.com%2Fpohib%2Fios-playlist-player%2Freleases%2Fdownload%2Fios-latest%2Faltstore-source.json")!
+    static let sideStoreSourceURL = URL(string: "sidestore://source?url=https%3A%2F%2Fgithub.com%2Fpohib%2Fios-playlist-player%2Freleases%2Fdownload%2Fios-latest%2Faltstore-source.json")!
+}
+
 struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var player: PlayerManager
@@ -633,6 +663,7 @@ struct AppSettingsView: View {
     @State private var updateInfo: AppUpdateInfo?
     @State private var downloadedIPA: URL?
     @State private var updateStatus: String?
+    @AppStorage("app.update.installer") private var updateInstaller = UpdateInstaller.sideloadly.rawValue
 
     var body: some View {
         NavigationStack {
@@ -793,13 +824,49 @@ struct AppSettingsView: View {
                         .padding(.vertical, 4)
                     }
 
+                    Picker("Способ установки", selection: $updateInstaller) {
+                        ForEach(UpdateInstaller.allCases) { installer in
+                            Text(installer.title).tag(installer.rawValue)
+                        }
+                    }
+
+                    switch UpdateInstaller(rawValue: updateInstaller) ?? .sideloadly {
+                    case .altStore:
+                        Link(destination: UpdateInstaller.altStoreSourceURL) {
+                            Label("Добавить источник в AltStore", systemImage: "plus.app")
+                        }
+                        Text("После добавления Playlist Player появится в источнике. Новые сборки будут доступны в AltStore → My Apps.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case .sideStore:
+                        Link(destination: UpdateInstaller.sideStoreSourceURL) {
+                            Label("Добавить источник в SideStore", systemImage: "plus.app")
+                        }
+                        Text("SideStore совместим с AltStore Sources. После добавления источника обновляй приложение через My Apps.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case .sideloadly:
+                        Text("Скачай IPA, передай его на ПК и установи через Sideloadly с тем же Apple ID и Bundle ID.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case .trollStore:
+                        Text("TrollStore работает только на ограниченном наборе старых версий iOS. На актуальных версиях iOS он не поддерживается. Если он уже установлен на совместимом устройстве, сохрани IPA в «Файлы» и открой через TrollStore.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case .scarlet:
+                        Text("Сохрани IPA в «Файлы», затем открой его через меню «Поделиться» или импортируй из приложения Scarlet. Установка зависит от доступности действующего сертификата.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case .feather:
+                        Text("Сохрани IPA в «Файлы» и импортируй его в Feather. Для установки Feather использует собственный механизм подписи и сертификат.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case .esign:
+                        Text("Сохрани IPA в «Файлы» и импортируй его в ESign. Для установки потребуется настроенная подпись и действующий сертификат.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    case .gBox:
+                        Text("Сохрани IPA в «Файлы» и импортируй его в GBox, если используемая версия поддерживает установку IPA.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+
                     if let downloadedIPA {
                         ShareLink(item: downloadedIPA) {
-                            Label("Передать IPA на компьютер", systemImage: "square.and.arrow.up")
+                            Label("Передать IPA / открыть в установщике", systemImage: "square.and.arrow.up")
                         }
-                        Text("Передай файл на ПК, открой его в Sideloadly и установи с тем же Apple ID и Bundle ID, чтобы заменить текущую копию и сохранить данные.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
                     }
                     if let updateStatus {
                         Text(updateStatus)
