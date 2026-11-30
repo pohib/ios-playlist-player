@@ -94,7 +94,7 @@ class PlaylistDaoOrderingTest {
             firstDatabase.playlistDao().upsertPlaylist(
                 PlaylistEntity(id = "persistent", title = "Persistent playlist", sortOrder = 7, isPinned = true)
             )
-            firstDatabase.playlistDao().upsertTracks(listOf(track("persistent-track", 3)))
+            firstDatabase.playlistDao().upsertTracks(listOf(track("persistent-track", 3, playlistId = "persistent")))
         } finally {
             firstDatabase.close()
         }
@@ -112,9 +112,9 @@ class PlaylistDaoOrderingTest {
         }
     }
 
-    private fun track(id: String, order: Int) = TrackEntity(
+    private fun track(id: String, order: Int, playlistId: String = "playlist") = TrackEntity(
         id = id,
-        playlistId = "playlist",
+        playlistId = playlistId,
         source = TrackSource.YANDEX,
         artist = "Artist",
         title = id,
