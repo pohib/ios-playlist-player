@@ -1142,7 +1142,6 @@ private fun PlaylistPlayerApp(
     val trackList by tracks.collectAsState(initial = emptyList())
     val favoriteList by favoriteTracks.collectAsState(initial = emptyList())
     val favoriteKeys = remember(favoriteList) { favoriteList.map { it.favoriteKey }.toSet() }
-    var showMainMenu by remember { mutableStateOf(false) }
     var showAddMenu by remember { mutableStateOf(false) }
     var showGlobalImportDialog by remember { mutableStateOf(false) }
     var globalImportLink by remember { mutableStateOf("") }
@@ -1206,13 +1205,13 @@ private fun PlaylistPlayerApp(
                             }
                             val allPlaylistTracks = remember(library, trackList) {
                                 library.sortedBy { it.sortOrder }.flatMap { playlist ->
-                                    trackList.filter { it.playlistId == playlist.id }.sortedBy { it.sortOrder }
+                                    trackList.filter { it.playlistId == playlist.id && it.isPlayable }.sortedBy { it.sortOrder }
                                 }
                             }
                             IconButton(
                                 onClick = { if (allPlaylistTracks.isNotEmpty()) onPlayTrack(allPlaylistTracks, 0) },
                                 enabled = allPlaylistTracks.isNotEmpty(),
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f))
                             ) { Icon(Icons.Default.PlayArrow, contentDescription = "Слушать все плейлисты", tint = if (allPlaylistTracks.isNotEmpty()) Color.White else Color.Gray, modifier = Modifier.size(23.dp)) }
                             Box {
                                 IconButton(
@@ -1947,7 +1946,11 @@ private fun ColumnScope.PlaylistDetailScreen(
                                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                     if (track.isPlayable) {
                                         DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { onPlayNext(track); menuExpanded = false })
-                                        DropdownMenuItem(text = { Text("В избранное") }, onClick = { onToggleFavorite(track); menuExpanded = false })
+                                        DropdownMenuItem(text = { Text(if (track.favoriteKey in favoriteKeys) "Убрать из избранного" else "В избранное") }, onClick = { onToggleFavorite(track); menuExpanded = false })
+                                    }
+                                    if (sortMode == "Добавлены") {
+                                        DropdownMenuItem(text = { Text("Переместить выше") }, onClick = { onReorderTrack(track, -1); menuExpanded = false })
+                                        DropdownMenuItem(text = { Text("Переместить ниже") }, onClick = { onReorderTrack(track, 1); menuExpanded = false })
                                     }
                                     DropdownMenuItem(text = { Text("Изменить название и исполнителя") }, onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist; menuExpanded = false })
                                     if (track.source in setOf(TrackSource.VK, TrackSource.YANDEX)) {
