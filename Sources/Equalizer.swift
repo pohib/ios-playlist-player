@@ -353,7 +353,13 @@ struct EqualizerView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
                     .padding(.bottom, 14)
-                    .background(.ultraThinMaterial)
+                    .background {
+                        LinearGradient(
+                            colors: [Theme.bgTop.opacity(0.96), Theme.bgBottom.opacity(0.90)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    }
                     .overlay(alignment: .bottom) {
                         Rectangle()
                             .fill(Color.white.opacity(0.08))
