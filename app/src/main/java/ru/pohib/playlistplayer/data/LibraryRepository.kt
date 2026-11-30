@@ -222,7 +222,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             old.appleMusicId == null || old.addedManually ||
                 (!playlist.removeMissingOnSync && old.appleMusicId !in remoteIds)
         }
-        dao.replacePlaylist(playlist, (merged + retained).distinctBy { it.id })
+        replaceSyncedPlaylist(playlist, previous, (merged + retained).distinctBy { it.id })
         return ImportResult(1, merged.count { it.appleMusicId !in previousById }, emptyList())
     }
 
@@ -301,8 +301,24 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
                 (!playlist.removeMissingOnSync && oldTrack.yandexId !in remoteIds)
         }
         val tracks = (mergedRemote + retainedLocal).distinctBy { it.id }
-        dao.replacePlaylist(playlist, tracks)
+        replaceSyncedPlaylist(playlist, previousTracks, tracks)
         ImportResult(1, mergedRemote.count { it.yandexId !in previousByYandexId }, emptyList())
+    }
+
+    /**
+     * Replaces the synced playlist first, then removes managed files belonging only
+     * to entries that disappeared. Cleanup runs after the DB update so shared files
+     * still referenced by favorites or another playlist are never deleted.
+     */
+    internal suspend fun replaceSyncedPlaylist(
+        playlist: PlaylistEntity,
+        previousTracks: List<TrackEntity>,
+        syncedTracks: List<TrackEntity>
+    ) {
+        val retainedIds = syncedTracks.mapTo(mutableSetOf()) { it.id }
+        val removedTracks = previousTracks.filterNot { it.id in retainedIds }
+        dao.replacePlaylist(playlist, syncedTracks)
+        removedTracks.forEach { removeManagedAudio(it) }
     }
 
 
@@ -363,7 +379,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             old.vkAudioId == null || old.addedManually ||
                 (!playlist.removeMissingOnSync && old.vkAudioId !in remoteIds)
         }
-        dao.replacePlaylist(playlist, (merged + retained).distinctBy { it.id })
+        replaceSyncedPlaylist(playlist, previous, (merged + retained).distinctBy { it.id })
         ImportResult(1, merged.count { it.vkAudioId !in previousById }, emptyList())
     }
 
