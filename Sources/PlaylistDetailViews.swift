@@ -220,9 +220,12 @@ struct PlaylistDetailView: View {
                 Divider()
                 Button("Привести порядок к исходному", systemImage: "list.number") { sync(matchOrder: true) }
                     .disabled(isBusy)
-                Toggle("Удалять пропавшие при обновлении", isOn: Binding(
+                Toggle(isOn: Binding(
                     get: { playlist.removeMissingOnSync ?? false },
-                    set: { library.setRemoveMissing($0, id: playlistID) }))
+                    set: { library.setRemoveMissing($0, id: playlistID) }
+                )) {
+                    Label("Удалять пропавшие при обновлении", systemImage: "trash.slash")
+                }
             }
             Divider()
             ShareLink(item: exportText(playlist)) {
