@@ -11,6 +11,9 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 private const val RELEASE_API = "https://api.github.com/repos/pohib/ios-playlist-player/releases/tags/android-latest"
 private const val UPDATE_FILE_NAME = "playlist-player-update.apk"
@@ -78,14 +81,14 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
             expectedSha256 = digest,
             downloadSize = size,
             releaseVersionCode = versionCode,
-            isNewer = versionCode > currentCode
+            isNewer = versionCode == 0L || versionCode > currentCode
         )
     } finally {
         connection.disconnect()
     }
 }
 
-fun downloadLatestAppRelease(
+suspend fun downloadLatestAppRelease(
     context: Context,
     info: AppUpdateInfo,
     onProgress: (downloaded: Long, total: Long) -> Unit
@@ -99,6 +102,7 @@ fun downloadLatestAppRelease(
     val temporary = File(targetDirectory, "$UPDATE_FILE_NAME.part")
     target.delete()
     temporary.delete()
+    val taskContext = currentCoroutineContext()
     val connection = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
         requestMethod = "GET"
         connectTimeout = 15_000
@@ -116,6 +120,7 @@ fun downloadLatestAppRelease(
             FileOutputStream(temporary).buffered().use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE * 4)
                 while (true) {
+                    taskContext.ensureActive()
                     val count = input.read(buffer)
                     if (count < 0) break
                     output.write(buffer, 0, count)
@@ -133,7 +138,7 @@ fun downloadLatestAppRelease(
         validateUpdateApk(context, temporary, info.releaseVersionCode)
         if (!temporary.renameTo(target)) throw IOException("Не удалось сохранить загруженный APK.")
         return target
-    } catch (error: Throwable) {
+    } catch (error: Exception) {
         temporary.delete()
         target.delete()
         throw error
