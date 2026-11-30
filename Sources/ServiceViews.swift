@@ -802,27 +802,34 @@ struct AppSettingsView: View {
                                     .textSelection(.enabled)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
-                            Text("Размер IPA: \(ByteCountFormatter.string(fromByteCount: Int64(updateInfo.fileSize), countStyle: .file))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if updateInfo.isUpdateAvailable {
-                                Button {
-                                    downloadAppUpdate()
-                                } label: {
-                                    HStack {
-                                        if isDownloadingUpdate {
-                                            ProgressView()
-                                        } else {
-                                            Label("Скачать IPA", systemImage: "arrow.down.circle")
+
+                            VStack(alignment: .leading, spacing: 9) {
+                                Divider()
+                                Text("Установка обновления")
+                                    .font(.footnote.weight(.semibold))
+                                Text("Размер IPA: \(ByteCountFormatter.string(fromByteCount: Int64(updateInfo.fileSize), countStyle: .file))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if updateInfo.isUpdateAvailable {
+                                    Button {
+                                        downloadAppUpdate()
+                                    } label: {
+                                        HStack {
+                                            if isDownloadingUpdate {
+                                                ProgressView()
+                                            } else {
+                                                Label("Скачать IPA", systemImage: "arrow.down.circle")
+                                            }
                                         }
                                     }
+                                    .disabled(isDownloadingUpdate)
+                                } else {
+                                    Label("Установлена последняя версия", systemImage: "checkmark.circle.fill")
+                                        .font(.footnote)
+                                        .foregroundStyle(.green)
                                 }
-                                .disabled(isDownloadingUpdate)
-                            } else {
-                                Label("Установлена последняя версия", systemImage: "checkmark.circle.fill")
-                                    .font(.footnote)
-                                    .foregroundStyle(.green)
                             }
+                            .padding(.top, 4)
                         }
                         .padding(.vertical, 4)
                     }
