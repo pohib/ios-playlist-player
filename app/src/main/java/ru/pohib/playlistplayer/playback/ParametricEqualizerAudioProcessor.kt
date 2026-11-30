@@ -69,6 +69,21 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
         val channels = inputAudioFormat.channelCount
         if (channels <= 0) return
         val settings = ParametricEqSettings.snapshot().sanitized()
+        val bytesPerSample = if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+        val sampleCount = inputBuffer.remaining() / bytesPerSample
+        val output = replaceOutputBuffer(sampleCount * bytesPerSample).order(ByteOrder.nativeOrder())
+
+        // A disabled or completely flat EQ must be bit-transparent. Apart from
+        // avoiding needless work, this prevents a 16-bit round-trip from losing
+        // one least-significant bit and clears stale filter history on bypass.
+        if (!settings.enabled || settings.gains.all { abs(it) < 0.0001f }) {
+            z1.forEach { it.fill(0.0) }
+            z2.forEach { it.fill(0.0) }
+            output.put(inputBuffer)
+            output.flip()
+            return
+        }
+
         val coefficients = if (settings.enabled) {
             (0..4).map { band ->
                 coefficient(
@@ -83,10 +98,6 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
         val compensation = if (settings.enabled) {
             10.0.pow((-max(0f, settings.gains.maxOrNull() ?: 0f) * 0.7f).toDouble() / 20.0)
         } else 1.0
-        val bytesPerSample = if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) 4 else 2
-        val sampleCount = inputBuffer.remaining() / bytesPerSample
-        val output = replaceOutputBuffer(sampleCount * bytesPerSample).order(ByteOrder.nativeOrder())
-
         repeat(sampleCount) { sampleIndex ->
             val channel = sampleIndex % channels
             val input = if (bytesPerSample == 4) inputBuffer.getFloat().toDouble()
@@ -101,7 +112,7 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
             }
             value = (value * compensation).coerceIn(-1.0, 1.0)
             if (bytesPerSample == 4) output.putFloat(value.toFloat())
-            else output.putShort((value * 32767.0).toInt().coerceIn(-32768, 32767).toShort())
+            else output.putShort((value * 32768.0).toInt().coerceIn(-32768, 32767).toShort())
         }
         inputBuffer.position(inputBuffer.limit())
         output.flip()
