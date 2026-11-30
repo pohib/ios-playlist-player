@@ -34,8 +34,8 @@ jobs:
             -configuration Release \
             -derivedDataPath build \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            MARKETING_VERSION=1.2.2 \
-            INFOPLIST_KEY_CFBundleShortVersionString=1.2.2 \
+            MARKETING_VERSION=1.2.4 \
+            INFOPLIST_KEY_CFBundleShortVersionString=1.2.4 \
             INFOPLIST_KEY_CFBundleVersion="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build | tee build.log
@@ -46,7 +46,7 @@ jobs:
           VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
           BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
           echo "Built app version: $VERSION ($BUILD)"
-          test "$VERSION" = "1.2.2"
+          test "$VERSION" = "1.2.4"
           test "$BUILD" = "$GITHUB_RUN_NUMBER"
 
       - name: Package unsigned .ipa
@@ -58,7 +58,7 @@ jobs:
       - name: Generate AltStore / SideStore source
         env:
           BUILD_NUMBER: ${{ github.run_number }}
-          APP_VERSION: "1.2.2"
+          APP_VERSION: "1.2.4"
           COMMIT_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY'
@@ -89,7 +89,7 @@ jobs:
                       "version": os.environ["APP_VERSION"],
                       "buildVersion": os.environ["BUILD_NUMBER"],
                       "date": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                      "localizedDescription": "Playlist Player 1.2.2 — кнопка меню воспроизведения на главном экране получила значок Play.",
+                      "localizedDescription": "Playlist Player 1.2.4 — исправлена обработка ошибок при добавлении источника в AltStore и SideStore.",
                       "downloadURL": "https://github.com/pohib/ios-playlist-player/releases/download/ios-latest/PlaylistPlayer.ipa",
                       "size": ipa.stat().st_size,
                       "minOSVersion": "17.0"
@@ -104,7 +104,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ios-latest
-          name: iOS — 1.2.2
+          name: iOS — 1.2.4
           prerelease: true
           make_latest: false
           draft: false
@@ -114,15 +114,19 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           body: |
-            Version: 1.2.2
+            Version: 1.2.4
             Build: ${{ github.run_number }}
             Commit: ${{ github.sha }}
 
+            ## Исправлено
+            - При добавлении источника в AltStore или SideStore приложение проверяет наличие установщика и показывает понятную ошибку, если его нет или ссылку не удалось открыть.
+
             ## Изменено
-            - Кнопка скачивания IPA и статус актуальной версии вынесены в отдельный подблок установки, отдельно от сводки изменений.
-            - Действия воспроизведения всех плейлистов по порядку и вперемешку перенесены в отдельное меню на главном экране рядом с редактированием и добавлением.
-            - Значок меню воспроизведения заменён на Play, чтобы назначение меню было понятнее.
-            - Версия и номер сборки явно записываются в Info.plist, а CI проверяет метаданные готового приложения перед публикацией.
+            - Для функции удаления пропавших при обновлении треков используется обычный значок корзины вместо зачёркнутой корзины.
+            - Кнопка входа через Spotify остаётся активной без Client ID и показывает предупреждение с просьбой сначала заполнить поле.
+            - Кнопка скачивания IPA и статус актуальной версии вынесены в отдельный подблок установки.
+            - Действия воспроизведения всех плейлистов по порядку и вперемешку доступны в отдельном меню на главном экране.
+            - Версия и номер сборки проверяются перед публикацией IPA.
           generate_release_notes: false
 
       - uses: actions/upload-artifact@v4
