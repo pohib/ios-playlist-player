@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -2798,8 +2799,8 @@ private fun SettingsScreen(
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("FFT-спектрограмма", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("40 частотных полос · история 72 кадра", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text("Анализатор спектра", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Живые градиентные полосы и пики", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = spectrumEnabled, onCheckedChange = onSpectrumToggle)
                 }
@@ -2920,19 +2921,87 @@ private fun EqualizerDialog(
     onDeletePreset: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val preferences = remember(context) { context.getSharedPreferences("audio-effects", android.content.Context.MODE_PRIVATE) }
+    var frequencies by remember {
+        mutableStateOf(
+            preferences.getString("frequencies", "60,230,910,3600,14000").orEmpty()
+                .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
+                .let { values -> if (values.size == 5) values.map { it.coerceIn(20f, 20000f) } else listOf(60f, 230f, 910f, 3600f, 14000f) }
+        )
+    }
+    var qValues by remember {
+        mutableStateOf(
+            preferences.getString("q_values", "1,1,1,1,1").orEmpty()
+                .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
+                .let { values -> if (values.size == 5) values.map { it.coerceIn(0.3f, 10f) } else List(5) { 1f } }
+        )
+    }
+    var selectedBand by remember { mutableIntStateOf(0) }
     var showSave by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
-    Dialog(onDismissRequest = onDismiss) {
+
+    fun frequencyRange(band: Int): ClosedFloatingPointRange<Float> {
+        val lower = if (band == 0) 20f else frequencies[band - 1] * 1.03f
+        val upper = if (band == 4) 20000f else frequencies[band + 1] / 1.03f
+        return lower.coerceAtMost(upper)..upper.coerceAtLeast(lower)
+    }
+    fun saveCurveSettings() {
+        preferences.edit().putString("frequencies", frequencies.joinToString(","))
+            .putString("q_values", qValues.joinToString(",")).apply()
+    }
+    fun updateFrequency(band: Int, value: Float) {
+        val range = frequencyRange(band)
+        frequencies = frequencies.toMutableList().also { it[band] = value.coerceIn(range.start, range.endInclusive) }
+        saveCurveSettings()
+    }
+    fun responseAt(frequency: Float, onlyBand: Int? = null): Float {
+        val logFrequency = kotlin.math.ln(frequency.coerceAtLeast(20f))
+        var total = 0f
+        for (index in 0..4) {
+            if (onlyBand != null && onlyBand != index) continue
+            val q = qValues[index].coerceIn(0.3f, 10f)
+            val distance = logFrequency - kotlin.math.ln(frequencies[index])
+            val sigma = 1f / kotlin.math.sqrt(q)
+            val weight = kotlin.math.exp(-0.5f * (distance / sigma) * (distance / sigma))
+            total += gains.getOrElse(index) { 0f } * weight
+        }
+        return total.coerceIn(-12f, 12f)
+    }
+    fun frequencyAtX(x: Float, width: Float): Float {
+        val t = (x / width.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        return 20f * kotlin.math.exp(t * kotlin.math.ln(1000f))
+    }
+    fun gainAtY(y: Float, height: Float): Float =
+        (12f - (y / height.coerceAtLeast(1f)).coerceIn(0f, 1f) * 24f).coerceIn(-12f, 12f)
+    fun updateFromGraph(position: Offset, band: Int, width: Float, height: Float) {
+        val range = frequencyRange(band)
+        updateFrequency(band, frequencyAtX(position.x, width).coerceIn(range.start, range.endInclusive))
+        onGainChange(band, gainAtY(position.y, height))
+    }
+    fun nearestBand(position: Offset, width: Float, height: Float): Int =
+        (0..4).minByOrNull { index ->
+            val x = (kotlin.math.ln(frequencies[index] / 20f) / kotlin.math.ln(1000f)) * width
+            val y = ((12f - responseAt(frequencies[index])) / 24f) * height
+            val dx = (position.x - x) / width.coerceAtLeast(1f)
+            val dy = (position.y - y) / height.coerceAtLeast(1f)
+            dx * dx + dy * dy
+        } ?: 0
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             color = Color(0xF21A182D),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().border(
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).border(
                 1.dp,
                 Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.48f), Violet.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f))),
-                RoundedCornerShape(20.dp)
+                RoundedCornerShape(24.dp)
             )
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 760.dp).verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Эквалайзер", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -2940,11 +3009,118 @@ private fun EqualizerDialog(
                     }
                     Switch(checked = enabled, onCheckedChange = onEnabledChange)
                 }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    listOf("НЧ", "БАС", "СЧ", "ВЧ", "ВЕРХ").forEachIndexed { index, label ->
+                        val active = selectedBand == index
+                        TextButton(
+                            onClick = { selectedBand = index },
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                                .background(if (active) AccentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.035f)),
+                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp)
+                        ) {
+                            Text(label, color = if (active) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Text("Кривая АЧХ", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Canvas(
+                    Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF100F20).copy(alpha = 0.88f))
+                        .pointerInput(enabled) {
+                            detectDragGestures(
+                                onDragStart = { point -> if (enabled) selectedBand = nearestBand(point, size.width.toFloat(), size.height.toFloat()) },
+                                onDrag = { change, _ ->
+                                    if (enabled) {
+                                        change.consume()
+                                        updateFromGraph(change.position, selectedBand, size.width.toFloat(), size.height.toFloat())
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    val width = size.width
+                    val height = size.height
+                    val xFor = { frequency: Float ->
+                        (kotlin.math.ln(frequency / 20f) / kotlin.math.ln(1000f)) * width
+                    }
+                    val yFor = { gain: Float -> ((12f - gain.coerceIn(-12f, 12f)) / 24f) * height }
+                    for (db in listOf(-12f, -6f, 0f, 6f, 12f)) {
+                        val y = yFor(db)
+                        drawLine(
+                            color = if (db == 0f) Color.White.copy(alpha = 0.30f) else Color.White.copy(alpha = 0.09f),
+                            start = Offset(0f, y), end = Offset(width, y),
+                            strokeWidth = if (db == 0f) 1.2.dp.toPx() else 0.7.dp.toPx()
+                        )
+                    }
+                    val curve = androidx.compose.ui.graphics.Path()
+                    val fill = androidx.compose.ui.graphics.Path()
+                    val selectedCurve = androidx.compose.ui.graphics.Path()
+                    val samples = 160
+                    for (sample in 0..samples) {
+                        val t = sample.toFloat() / samples
+                        val frequency = frequencyAtX(t * width, width)
+                        val point = Offset(t * width, yFor(responseAt(frequency)))
+                        val selectedPoint = Offset(t * width, yFor(responseAt(frequency, selectedBand)))
+                        if (sample == 0) {
+                            curve.moveTo(point.x, point.y)
+                            fill.moveTo(point.x, height)
+                            fill.lineTo(point.x, point.y)
+                            selectedCurve.moveTo(selectedPoint.x, selectedPoint.y)
+                        } else {
+                            curve.lineTo(point.x, point.y)
+                            fill.lineTo(point.x, point.y)
+                            selectedCurve.lineTo(selectedPoint.x, selectedPoint.y)
+                        }
+                    }
+                    fill.lineTo(width, height)
+                    fill.close()
+                    drawPath(fill, Brush.verticalGradient(listOf(AccentColor.copy(alpha = 0.22f), Violet.copy(alpha = 0.015f))))
+                    drawPath(selectedCurve, color = Violet.copy(alpha = 0.62f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()))
+                    drawPath(
+                        curve,
+                        brush = Brush.horizontalGradient(listOf(Color(0xFF38D9F5), AccentColor, Color(0xFFFF68C7))),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    )
+                    for (index in 0..4) {
+                        val point = Offset(xFor(frequencies[index]), yFor(responseAt(frequencies[index])))
+                        val active = index == selectedBand
+                        if (active) drawCircle(AccentColor.copy(alpha = 0.20f), radius = 15.dp.toPx(), center = point)
+                        drawCircle(if (active) Color.White else AccentColor, radius = if (active) 6.dp.toPx() else 4.dp.toPx(), center = point)
+                        drawCircle(AccentColor, radius = if (active) 3.dp.toPx() else 2.dp.toPx(), center = point)
+                    }
+                }
+                Text("Перетаскивай точки на графике: вверх/вниз — усиление, влево/вправо — частота.", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                val bandGain = gains.getOrElse(selectedBand) { 0f }
+                val range = frequencyRange(selectedBand)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Полоса " + (selectedBand + 1) + " · " + String.format(java.util.Locale.getDefault(), "%.1f дБ", bandGain), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(frequencies[selectedBand].toInt().toString() + " Гц", color = AccentColor, fontWeight = FontWeight.Bold)
+                }
+                Slider(value = bandGain, onValueChange = { onGainChange(selectedBand, it) }, valueRange = -12f..12f, enabled = enabled)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Частота", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Text(frequencies[selectedBand].toInt().toString() + " Гц", color = AccentColor, style = MaterialTheme.typography.labelMedium)
+                }
+                Slider(value = frequencies[selectedBand], onValueChange = { updateFrequency(selectedBand, it) },
+                    valueRange = range.start..range.endInclusive, enabled = enabled)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Добротность Q", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    Text(String.format(java.util.Locale.getDefault(), "%.2f", qValues[selectedBand]), color = AccentColor, style = MaterialTheme.typography.labelMedium)
+                }
+                Slider(
+                    value = qValues[selectedBand],
+                    onValueChange = { value ->
+                        qValues = qValues.toMutableList().also { it[selectedBand] = value.coerceIn(0.3f, 10f) }
+                        saveCurveSettings()
+                    },
+                    valueRange = 0.3f..10f, enabled = enabled
+                )
+                Text("Частота и Q формируют кривую АЧХ. Системный Android Equalizer может использовать фиксированные частоты полос — это зависит от устройства.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                 AudioEffectsController.labels.forEachIndexed { index, label ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
-                            Text(String.format(java.util.Locale.getDefault(), "%+.1f дБ", gains.getOrElse(index) { 0f }), color = AccentColor, style = MaterialTheme.typography.labelMedium)
+                            Text(label, color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall)
+                            Text(String.format(java.util.Locale.getDefault(), "%+.1f дБ", gains.getOrElse(index) { 0f }), color = AccentColor, style = MaterialTheme.typography.labelSmall)
                         }
                         Slider(value = gains.getOrElse(index) { 0f }, onValueChange = { onGainChange(index, it) }, valueRange = -12f..12f, enabled = enabled)
                     }
@@ -2981,12 +3157,10 @@ private fun EqualizerDialog(
     if (showSave) {
         AlertDialog(
             onDismissRequest = { showSave = false },
-                containerColor = Color(0xF21A182D),
-                tonalElevation = 0.dp,
+            containerColor = Color(0xF21A182D),
+            tonalElevation = 0.dp,
             title = { Text("Сохранить пресет") },
-            text = {
-                OutlinedTextField(value = presetName, onValueChange = { presetName = it.take(32) }, label = { Text("Название") }, singleLine = true)
-            },
+            text = { OutlinedTextField(value = presetName, onValueChange = { presetName = it.take(32) }, label = { Text("Название") }, singleLine = true) },
             confirmButton = {
                 TextButton(onClick = {
                     onSavePreset(presetName)
@@ -2998,7 +3172,6 @@ private fun EqualizerDialog(
         )
     }
 }
-
 @Composable
 private fun SpectrumAnalyzerBackground(
     history: List<List<Float>>,
