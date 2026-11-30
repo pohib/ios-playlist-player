@@ -491,19 +491,52 @@ struct MiniPlayer: View {
             .padding(.bottom, 8)
         }
         .background {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(alignment: .bottom) {
-                    RoundedRectangle(cornerRadius: 22, style: .continuous)
-                        .fill(Theme.accentGradient.opacity(0.12))
-                        .blur(radius: 18)
-                        .padding(8)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+            ZStack {
+                shape.fill(LinearGradient(
+                    colors: [
+                        Theme.bgTop.opacity(0.97),
+                        Color(red: 0.105, green: 0.085, blue: 0.17).opacity(0.97),
+                        Theme.bgBottom.opacity(0.98)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+                shape.fill(LinearGradient(
+                    colors: [
+                        Theme.accentA.opacity(player.isPlaying ? 0.25 : 0.13),
+                        Theme.accentB.opacity(player.isPlaying ? 0.21 : 0.11),
+                        Color.clear
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ))
+                shape.fill(RadialGradient(
+                    colors: [
+                        Theme.accentB.opacity(player.isPlaying ? 0.20 : 0.10),
+                        Color.clear
+                    ],
+                    center: .topTrailing,
+                    startRadius: 4,
+                    endRadius: 230
+                ))
+                shape.stroke(
+                    LinearGradient(
+                        colors: [
+                            Theme.accentA.opacity(player.isPlaying ? 0.62 : 0.34),
+                            Color.white.opacity(0.18),
+                            Theme.accentB.opacity(player.isPlaying ? 0.42 : 0.22)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+            }
+            .clipShape(shape)
         }
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous)
-            .stroke(player.isPlaying ? Theme.accentA.opacity(0.52) : Color.white.opacity(0.12), lineWidth: 1))
-        .shadow(color: Theme.accentB.opacity(player.isPlaying ? 0.18 : 0.07), radius: 18, y: 7)
+        .shadow(color: Theme.accentA.opacity(player.isPlaying ? 0.20 : 0.09), radius: 20, y: 8)
+        .shadow(color: Theme.accentB.opacity(player.isPlaying ? 0.16 : 0.07), radius: 12, y: 3)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
     }
