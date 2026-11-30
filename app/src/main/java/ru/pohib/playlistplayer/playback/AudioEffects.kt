@@ -53,11 +53,75 @@ class AudioEffectsController {
     }
 }
 
-/** FFT visualizer for the active playback session; values are normalized to 0..1. */
-class AudioSpectrumCapture(private val onFrame: (List<Float>) -> Unit) {
-    companion object { const val BAR_COUNT = 40 }
+/**
+ * Converts Android Visualizer's packed 8-bit FFT frame into 40 logarithmic bands.
+ * Magnitudes are averaged as power per band, mapped to a useful dB window and
+ * smoothed with separate attack/release coefficients so changes in the music
+ * remain visible without making the bars flicker.
+ */
+internal object SpectrumFftProcessor {
+    const val BAR_COUNT = 40
+    private const val MIN_FREQUENCY_HZ = 30f
+    private const val MAX_FREQUENCY_HZ = 16_000f
+    private const val FFT_BYTE_SCALE = 128f
+    private const val FLOOR_DB = -54f
+    private const val CEILING_DB = -6f
+    private const val ATTACK = 0.72f
+    private const val RELEASE = 0.24f
+
+    fun decode(
+        fft: ByteArray,
+        samplingRateMilliHz: Int,
+        previous: List<Float> = emptyList()
+    ): List<Float> {
+        if (fft.size < 8 || samplingRateMilliHz <= 0) return List(BAR_COUNT) { 0f }
+
+        val sampleRateHz = samplingRateMilliHz / 1000f
+        val binHz = sampleRateHz / fft.size
+        val bins = fft.size / 2
+        val maxHz = min(MAX_FREQUENCY_HZ, sampleRateHz / 2f - 1f)
+        if (binHz <= 0f || maxHz <= MIN_FREQUENCY_HZ) return List(BAR_COUNT) { 0f }
+
+        val logRange = ln(maxHz / MIN_FREQUENCY_HZ)
+        return List(BAR_COUNT) { bar ->
+            val lowHz = MIN_FREQUENCY_HZ * kotlin.math.exp(logRange * bar / BAR_COUNT)
+            val highHz = MIN_FREQUENCY_HZ * kotlin.math.exp(logRange * (bar + 1) / BAR_COUNT)
+            val firstBin = (lowHz / binHz).toInt().coerceIn(1, bins - 1)
+            val lastBin = kotlin.math.ceil(highHz / binHz).toInt().coerceIn(firstBin, bins - 1)
+
+            var powerSum = 0.0
+            var binCount = 0
+            for (bin in firstBin..lastBin) {
+                // Visualizer stores DC and Nyquist in bytes 0 and 1, then
+                // interleaved real/imaginary values for bins 1..N/2-1.
+                val real = fft[bin * 2].toInt()
+                val imaginary = fft[bin * 2 + 1].toInt()
+                powerSum += (real * real + imaginary * imaginary).toDouble()
+                binCount++
+            }
+
+            val rmsMagnitude = kotlin.math.sqrt(powerSum / binCount.coerceAtLeast(1)).toFloat()
+            val normalizedMagnitude = (rmsMagnitude / FFT_BYTE_SCALE).coerceAtLeast(0.0001f)
+            val db = 20f * (ln(normalizedMagnitude) / ln(10f))
+            val linearLevel = ((db - FLOOR_DB) / (CEILING_DB - FLOOR_DB)).coerceIn(0f, 1f)
+            val target = linearLevel.toDouble().let { kotlin.math.pow(it, 0.86).toFloat() }
+
+            val old = previous.getOrNull(bar)?.coerceIn(0f, 1f) ?: target
+            val coefficient = if (target > old) ATTACK else RELEASE
+            (old + (target - old) * coefficient).coerceIn(0f, 1f)
+        }
+    }
+}
+
+/** Real-time FFT visualizer for the active Media3 playback session. */
+class AudioSpectrumCapture(
+    private val onFrame: (List<Float>) -> Unit,
+    private val onError: (Throwable) -> Unit = {}
+) {
+    companion object { const val BAR_COUNT = SpectrumFftProcessor.BAR_COUNT }
 
     private var visualizer: Visualizer? = null
+    private var smoothedLevels: List<Float> = emptyList()
 
     fun start(audioSessionId: Int) {
         if (audioSessionId <= 0) return
@@ -66,42 +130,29 @@ class AudioSpectrumCapture(private val onFrame: (List<Float>) -> Unit) {
             visualizer = Visualizer(audioSessionId).also { capture ->
                 val range = Visualizer.getCaptureSizeRange()
                 capture.captureSize = range[1]
+                capture.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
                 capture.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                     override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) = Unit
 
                     override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
-                        if (fft == null || fft.size < 8) return
-                        val bins = fft.size / 2
-                        val sampleRateHz = samplingRate / 1000f
-                        val binHz = sampleRateHz / fft.size
-                        val minHz = 30f
-                        val maxHz = min(16000f, sampleRateHz / 2f - 1f).coerceAtLeast(minHz + 1f)
-                        val values = ArrayList<Float>(BAR_COUNT)
-                        for (bar in 0 until BAR_COUNT) {
-                            val lowHz = minHz * Math.pow((maxHz / minHz).toDouble(), bar.toDouble() / BAR_COUNT).toFloat()
-                            val highHz = minHz * Math.pow((maxHz / minHz).toDouble(), (bar + 1).toDouble() / BAR_COUNT).toFloat()
-                            val first = max(1, (lowHz / binHz).toInt()).coerceAtMost(bins - 1)
-                            val last = max(first, (highHz / binHz).toInt()).coerceAtMost(bins - 1)
-                            var peak = 0f
-                            for (index in first..last) {
-                                val real = fft[index * 2].toInt()
-                                val imaginary = fft[index * 2 + 1].toInt()
-                                peak = max(peak, sqrt((real * real + imaginary * imaginary).toFloat()))
-                            }
-                            val db = 20f * (ln(max(peak, 0.0001f)) / ln(10f))
-                            values += ((db + 42f) / 42f).coerceIn(0f, 1f)
-                        }
-                        onFrame(values)
+                        if (fft == null) return
+                        val next = SpectrumFftProcessor.decode(fft, samplingRate, smoothedLevels)
+                        smoothedLevels = next
+                        onFrame(next)
                     }
-                }, Visualizer.getMaxCaptureRate() / 2, false, true)
+                }, Visualizer.getMaxCaptureRate(), false, true)
                 capture.enabled = true
             }
-        }.onFailure { stop() }
+        }.onFailure { error ->
+            stop()
+            onError(error)
+        }
     }
 
     fun stop() {
         runCatching { visualizer?.enabled = false }
         runCatching { visualizer?.release() }
         visualizer = null
+        smoothedLevels = emptyList()
     }
 }
