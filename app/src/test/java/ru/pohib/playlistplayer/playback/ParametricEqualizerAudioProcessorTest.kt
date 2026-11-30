@@ -5,7 +5,6 @@ import androidx.media3.common.audio.AudioProcessor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
@@ -26,7 +25,7 @@ class ParametricEqualizerAudioProcessorTest {
         samples.forEach(input::putShort)
         input.flip()
         processor.queueInput(input)
-        val output = processor.output
+        val output = processor.getOutput()
         val result = ShortArray(output.remaining() / 2)
         output.order(ByteOrder.nativeOrder()).asShortBuffer().get(result)
         return result
@@ -37,7 +36,7 @@ class ParametricEqualizerAudioProcessorTest {
         ParametricEqSettings.update(ParametricEqParameters(enabled = true))
         val processor = configuredProcessor()
         val input = shortArrayOf(0, 1000, -1000, 16000, -16000, 32767, -32768, 42)
-        assertTrue(process(input.contentEquals(processor.let { process(it, input) }))
+        assertTrue(input.contentEquals(process(processor, input)))
         processor.reset()
     }
 
