@@ -182,4 +182,72 @@ class LibraryRepositoryFileCleanupTest {
         localUri = Uri.fromFile(audio).toString(),
         localFilename = audio.name
     )
+
+    @Test
+    fun clearOfflineDownloadsPreservesFilesStillReferencedByOtherTracks() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val offlineDirectory = File(context.filesDir, "offline").apply { mkdirs() }
+        val shared = File(offlineDirectory, "shared.mp3").apply { writeBytes(ByteArray(2048)) }
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "downloaded", title = "Downloaded"))
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "linked", title = "Linked"))
+        database.playlistDao().upsertTracks(listOf(
+            TrackEntity(
+                id = "offline-copy",
+                playlistId = "downloaded",
+                source = TrackSource.YANDEX,
+                artist = "Artist",
+                title = "Offline",
+                localUri = Uri.fromFile(shared).toString(),
+                localFilename = shared.name,
+                offlineDownload = true
+            ),
+            TrackEntity(
+                id = "linked-copy",
+                playlistId = "linked",
+                source = TrackSource.YANDEX,
+                artist = "Artist",
+                title = "Linked",
+                localUri = Uri.fromFile(shared).toString(),
+                localFilename = shared.name
+            )
+        ))
+
+        val removed = repository.clearOfflineDownloads()
+
+        assertTrue("The non-offline library entry must keep its shared file", shared.exists())
+        assertTrue(removed == 1)
+        assertTrue(database.playlistDao().getTrack("offline-copy")?.localUri == null)
+        assertTrue(database.playlistDao().getTrack("offline-copy")?.offlineDownload == false)
+        assertTrue(database.playlistDao().getTrack("linked-copy")?.localUri == Uri.fromFile(shared).toString())
+    }
+
+    @Test
+    fun clearOfflineDownloadsDeletesOrphanedFilesAndResetsOfflineEntries() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val offlineDirectory = File(context.filesDir, "offline").apply { mkdirs() }
+        val orphan = File(offlineDirectory, "orphan.mp3").apply { writeBytes(ByteArray(2048)) }
+        database.playlistDao().upsertPlaylist(PlaylistEntity(id = "downloaded", title = "Downloaded"))
+        database.playlistDao().upsertTracks(listOf(
+            TrackEntity(
+                id = "offline-copy",
+                playlistId = "downloaded",
+                source = TrackSource.YANDEX,
+                artist = "Artist",
+                title = "Offline",
+                localUri = Uri.fromFile(orphan).toString(),
+                localFilename = orphan.name,
+                offlineDownload = true
+            )
+        ))
+
+        val removed = repository.clearOfflineDownloads()
+
+        assertTrue(removed == 1)
+        assertFalse("Unreferenced offline files should be removed", orphan.exists())
+        val updated = database.playlistDao().getTrack("offline-copy")
+        assertTrue(updated?.localUri == null)
+        assertTrue(updated?.localFilename == null)
+        assertTrue(updated?.offlineDownload == false)
+    }
+
 }

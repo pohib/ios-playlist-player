@@ -151,15 +151,18 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
 
     suspend fun clearOfflineDownloads(): Int = withContext(Dispatchers.IO) {
         val tracks = dao.getOfflineTracks()
-        tracks.forEach { track ->
-            track.localFilename?.let { File(File(context.filesDir, "offline"), it).delete() }
-        }
         if (tracks.isNotEmpty()) {
             dao.upsertTracks(tracks.map {
                 it.copy(localUri = null, localFilename = null, offlineDownload = false)
             })
         }
-        File(context.filesDir, "offline").listFiles()?.filter { it.isFile }?.forEach { it.delete() }
+
+        // Other library entries may intentionally reference the same managed file.
+        // Delete only files that are no longer referenced after offline links are cleared.
+        val referencedFilenames = dao.getAllTracks().mapNotNull { it.localFilename }.toSet()
+        File(context.filesDir, "offline").listFiles()
+            ?.filter { it.isFile && it.name !in referencedFilenames }
+            ?.forEach { it.delete() }
         tracks.size
     }
     private val audioExtensions = setOf("mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "aiff", "aif")
