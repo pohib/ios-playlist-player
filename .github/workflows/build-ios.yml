@@ -42,6 +42,7 @@ jobs:
       - name: Generate AltStore / SideStore source
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          APP_VERSION: "1.1.0"
           COMMIT_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY'
@@ -69,10 +70,10 @@ jobs:
                       }
                   },
                   "versions": [{
-                      "version": "1.0.0",
+                      "version": os.environ["APP_VERSION"],
                       "buildVersion": os.environ["BUILD_NUMBER"],
                       "date": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                      "localizedDescription": "Автоматическая сборка " + os.environ["BUILD_NUMBER"],
+                      "localizedDescription": "Playlist Player 1.1.0 — добавлено случайное воспроизведение всей библиотеки; улучшено определение обновлений и отображение списка изменений.",
                       "downloadURL": "https://github.com/pohib/ios-playlist-player/releases/download/ios-latest/PlaylistPlayer.ipa",
                       "size": ipa.stat().st_size,
                       "minOSVersion": "17.0"
@@ -87,7 +88,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ios-latest
-          name: iOS — latest build
+          name: iOS — 1.1.0
           prerelease: true
           make_latest: false
           draft: false
@@ -97,8 +98,19 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           body: |
+            Version: 1.1.0
             Build: ${{ github.run_number }}
             Commit: ${{ github.sha }}
+
+            ## Добавлено
+            - Случайное воспроизведение всей доступной музыки из меню добавления на главном экране.
+
+            ## Изменено
+            - Сравнение обновлений теперь учитывает версию приложения и номер сборки отдельно.
+            - В настройках отображаются установленная и последняя версии, а также список изменений релиза.
+
+            ## Удалено
+            - Убрано ложное предложение обновиться, когда установленная версия уже актуальна.
           generate_release_notes: false
 
       - uses: actions/upload-artifact@v4
