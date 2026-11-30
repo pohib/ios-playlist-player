@@ -658,6 +658,7 @@ struct AppSettingsView: View {
     @State private var spotifyConnected = SpotifyCredentials.isConnected
     @State private var spotifyStatus: String?
     @State private var isSpotifySigningIn = false
+    @State private var showSpotifyClientIDWarning = false
     @State private var isCheckingUpdates = false
     @State private var isDownloadingUpdate = false
     @State private var updateInfo: AppUpdateInfo?
@@ -739,7 +740,12 @@ struct AppSettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                         .textSelection(.enabled)
                     Button {
-                        SpotifyCredentials.clientID = spotifyClientID
+                        let clientID = spotifyClientID.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !clientID.isEmpty else {
+                            showSpotifyClientIDWarning = true
+                            return
+                        }
+                        SpotifyCredentials.clientID = clientID
                         isSpotifySigningIn = true
                         spotifyStatus = nil
                         Task {
@@ -757,7 +763,12 @@ struct AppSettingsView: View {
                                   systemImage: "music.note")
                         }
                     }
-                    .disabled(isSpotifySigningIn || spotifyClientID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isSpotifySigningIn)
+                    .alert("Нужен Spotify Client ID", isPresented: $showSpotifyClientIDWarning) {
+                        Button("Понятно", role: .cancel) { }
+                    } message: {
+                        Text("Сначала добавь Spotify Client ID в поле выше, затем повтори вход.")
+                    }
                     if spotifyConnected {
                         Label("Spotify подключён", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                         Button("Отключить Spotify", role: .destructive) {
