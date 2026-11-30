@@ -11,3 +11,35 @@ internal fun <T> orderedQueueTracks(
         .filter { it == currentIndex || it in resolvedNeighbourIndexes }
         .map(tracks::get)
 }
+
+
+/** Snapshot produced when the user removes every track after the current one. */
+internal data class PlaybackQueueSnapshot<T>(
+    val tracks: List<T>,
+    val originalTracks: List<T>,
+    val currentIndex: Int
+)
+
+/**
+ * Keeps playback history and the current item, removing only upcoming tracks.
+ * The original (pre-shuffle) order is filtered by stable item identity so
+ * disabling shuffle cannot resurrect removed future tracks.
+ */
+internal fun <T, K> clearUpcomingTracks(
+    tracks: List<T>,
+    currentIndex: Int,
+    originalTracks: List<T>,
+    keyOf: (T) -> K
+): PlaybackQueueSnapshot<T> {
+    if (currentIndex !in tracks.indices) {
+        return PlaybackQueueSnapshot(emptyList(), emptyList(), 0)
+    }
+    val retained = tracks.take(currentIndex + 1)
+    val retainedKeys = retained.mapTo(mutableSetOf(), keyOf)
+    val retainedOriginal = originalTracks.filter { keyOf(it) in retainedKeys }
+    return PlaybackQueueSnapshot(
+        tracks = retained,
+        originalTracks = retainedOriginal.ifEmpty { retained },
+        currentIndex = currentIndex
+    )
+}
