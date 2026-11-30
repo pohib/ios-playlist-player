@@ -851,6 +851,9 @@ struct AppSettingsView: View {
                             Text(installer.title).tag(installer.rawValue)
                         }
                     }
+                    .onChange(of: updateInstaller) { _, _ in
+                        updateSourceError = nil
+                    }
 
                     switch UpdateInstaller(rawValue: updateInstaller) ?? .sideloadly {
                     case .altStore:
