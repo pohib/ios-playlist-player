@@ -25,6 +25,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
@@ -93,6 +94,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -1160,6 +1162,7 @@ private fun PlaylistPlayerApp(
             onSurfaceVariant = Color(0xFFD0CDE4)
         )
     ) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
         Box(Modifier.fillMaxSize()) {
             IosAppBackground()
             Scaffold(
@@ -1337,6 +1340,7 @@ private fun PlaylistPlayerApp(
                 spectrumHistory = spectrumHistory,
                 hapticsEnabled = hapticsEnabled
             )
+        }
         }
     }
 }
