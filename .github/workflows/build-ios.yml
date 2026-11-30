@@ -29,6 +29,7 @@ jobs:
             -sdk iphoneos \
             -configuration Release \
             -derivedDataPath build \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build | tee build.log
 
@@ -49,7 +50,7 @@ jobs:
           files: PlaylistPlayer.ipa
           overwrite_files: true
           fail_on_unmatched_files: true
-          generate_release_notes: false
+          body: |\n            Build: ${{ github.run_number }}\n            Commit: ${{ github.sha }}\n          generate_release_notes: false
 
       - uses: actions/upload-artifact@v4
         if: always()
