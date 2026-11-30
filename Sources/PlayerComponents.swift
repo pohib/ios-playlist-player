@@ -109,7 +109,7 @@ struct DownloadPanel: View {
                         } label: {
                             HStack(spacing: 7) {
                                 Image(systemName: done == total ? "checkmark.circle.fill" : "arrow.down.circle.fill")
-                                    .foregroundStyle(Color.white)
+                                    .foregroundStyle(Color(red: 0.62, green: 0.96, blue: 0.85))
                                 Text(done == total ? "Всё скачано" : (done == 0 ? "Скачать все" : "Докачать"))
                                     .foregroundStyle(Color.white)
                             }
@@ -117,10 +117,23 @@ struct DownloadPanel: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.82)
                             .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(Theme.accentGradient, in: Capsule())
-                            .overlay(Capsule().stroke(Color.white.opacity(0.24), lineWidth: 0.7))
-                            .shadow(color: Theme.accentA.opacity(0.28), radius: 8, y: 3)
+                            .frame(maxWidth: .infinity, minHeight: 42)
+                            .background(
+                                LinearGradient(
+                                    colors: [
+                                        Color(red: 0.08, green: 0.43, blue: 0.39),
+                                        Color(red: 0.07, green: 0.29, blue: 0.34)
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(Color(red: 0.40, green: 0.86, blue: 0.74).opacity(0.42), lineWidth: 1)
+                            )
+                            .shadow(color: Color(red: 0.08, green: 0.55, blue: 0.47).opacity(0.22), radius: 7, y: 3)
                         }
                         .buttonStyle(.plain)
                         .layoutPriority(1)
