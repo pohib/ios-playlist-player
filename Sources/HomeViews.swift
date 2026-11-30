@@ -336,6 +336,28 @@ struct PlaylistsView: View {
                         Image(systemName: "pencil").font(.system(size: 16, weight: .semibold))
                     }
                     .accessibilityLabel("Редактировать плейлисты")
+
+                    Menu {
+                        Button("Слушать все плейлисты по порядку", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                            let tracks = library.orderedPlaylists.flatMap(\.playable)
+                            guard !tracks.isEmpty else { return }
+                            player.shuffle = false
+                            player.play(tracks, startAt: 0)
+                        }
+                        .disabled(library.orderedPlaylists.allSatisfy { $0.playable.isEmpty })
+
+                        Button("Слушать все плейлисты вперемешку", systemImage: "shuffle") {
+                            let tracks = library.orderedPlaylists.flatMap(\.playable)
+                            guard !tracks.isEmpty else { return }
+                            player.shuffle = true
+                            player.play(tracks, startAt: 0)
+                        }
+                        .disabled(library.orderedPlaylists.allSatisfy { $0.playable.isEmpty })
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 18, weight: .semibold))
+                    }
+                    .accessibilityLabel("Дополнительные действия")
                 }
                 Menu {
                     Button("Добавить трек или плейлист по ссылке", systemImage: "link") { linkText = ""; showImport = true }
@@ -356,20 +378,7 @@ struct PlaylistsView: View {
                         showLocalImporter = true
                     }
                     Button("Новый плейлист", systemImage: "plus.rectangle.on.folder") { newTitle = ""; showNewLocal = true }
-                    Button("Слушать всю музыку по порядку", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                        let tracks = library.orderedPlaylists.flatMap(\.playable)
-                        guard !tracks.isEmpty else { return }
-                        player.shuffle = false
-                        player.play(tracks, startAt: 0)
-                    }
-                    .disabled(library.orderedPlaylists.allSatisfy { $0.playable.isEmpty })
-                    Button("Слушать всю музыку вперемешку", systemImage: "shuffle") {
-                        let tracks = library.orderedPlaylists.flatMap(\.playable)
-                        guard !tracks.isEmpty else { return }
-                        player.shuffle = true
-                        player.play(tracks, startAt: 0)
-                    }
-                    .disabled(library.orderedPlaylists.allSatisfy { $0.playable.isEmpty })
+
                 } label: {
                     Image(systemName: "plus.circle.fill").font(.title3)
                 }
