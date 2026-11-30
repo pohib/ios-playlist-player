@@ -33,6 +33,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -117,6 +119,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1403,6 +1406,10 @@ private fun PlaylistPlayerApp(
                 title = nowPlaying,
                 artist = nowPlayingArtist,
                 artworkUri = nowPlayingArtworkUri,
+                sleepRemainingSeconds = sleepRemainingSeconds,
+                sleepAfterTrack = sleepAfterTrack,
+                onSetSleepTimer = onSetSleepTimer,
+                onSleepAfterTrack = onSleepAfterTrack,
                 playing = isPlaying,
                 coverAnimationEnabled = coverAnimationEnabled,
                 shuffle = shuffleEnabled,
@@ -3058,6 +3065,10 @@ private fun FullPlayerDialog(
     title: String,
     artist: String,
     artworkUri: String?,
+    sleepRemainingSeconds: Long,
+    sleepAfterTrack: Boolean,
+    onSetSleepTimer: (Int?) -> Unit,
+    onSleepAfterTrack: () -> Unit,
     playing: Boolean,
     coverAnimationEnabled: Boolean,
     shuffle: Boolean,
@@ -3086,7 +3097,10 @@ private fun FullPlayerDialog(
 ) {
     val context = LocalContext.current
     var showQueue by remember { mutableStateOf(false) }
+    var showSleepTimer by remember { mutableStateOf(false) }
     var showTrackMenu by remember { mutableStateOf(false) }
+    var coverDragOffset by remember { mutableStateOf(0f) }
+    val coverTranslation by animateFloatAsState(coverDragOffset, animationSpec = tween(110), label = "cover-swipe-offset")
     var showTransferDialog by remember { mutableStateOf(false) }
     var transferMovesTrack by remember { mutableStateOf(false) }
     var editingCurrentTrack by remember { mutableStateOf(false) }
@@ -3105,20 +3119,36 @@ private fun FullPlayerDialog(
             color = Night,
             shape = RoundedCornerShape(0.dp)
         ) {
-            Column(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color(0xFF080812),
-                            0.38f to Color(0xFF17132B),
-                            0.72f to Color(0xFF211438),
-                            1.0f to Color(0xFF301747)
-                        )
+            Box(Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color(0xFF080812),
+                        0.38f to Color(0xFF17132B),
+                        0.72f to Color(0xFF211438),
+                        1.0f to Color(0xFF301747)
                     )
-                ).padding(horizontal = 18.dp, vertical = 10.dp).verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+                )
+            )) {
+                if (!artworkUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = artworkUri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().blur(76.dp).graphicsLayer {
+                            scaleX = 1.35f
+                            scaleY = 1.35f
+                            alpha = 0.30f
+                        }
+                    )
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+                        listOf(Color(0xC9080812), Color(0xB817132B), Color(0xD9301747))
+                    )))
+                }
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.Close, "Закрыть", tint = Color.White) }
                     Text("СЕЙЧАС ИГРАЕТ", color = Color.LightGray, style = MaterialTheme.typography.labelMedium,
@@ -3231,76 +3261,192 @@ private fun FullPlayerDialog(
                     }
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
                 }
-                Box(
-                    Modifier.fillMaxWidth(0.78f).widthIn(max = 320.dp).aspectRatio(1f).clip(RoundedCornerShape(26.dp))
-                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.025f))))
-                        .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.42f), Violet.copy(alpha = 0.38f))), RoundedCornerShape(28.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedTrackArtwork(
-                        artworkUri,
-                        Modifier.fillMaxSize().padding(9.dp).clip(RoundedCornerShape(22.dp)).graphicsLayer {
-                            scaleX = coverScale
-                            scaleY = coverScale
-                        },
-                        enabled = coverAnimationEnabled && playing
-                    )
-                    if (spectrumEnabled) {
-                        SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
-                    }
-                }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(artist.ifBlank { "Локальная библиотека" }, color = Color.White.copy(alpha = 0.66f),
-                        style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                    Slider(
-                        value = positionMs.coerceAtMost(durationMs.coerceAtLeast(1L)).toFloat(),
-                        onValueChange = { onSeek(it.toLong()) },
-                        valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
-                        enabled = durationMs > 0L,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = AccentColor,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.16f),
-                            activeTickColor = Color.Transparent,
-                            inactiveTickColor = Color.Transparent
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxWidth(0.82f).widthIn(max = 340.dp).aspectRatio(1f)
+                            .graphicsLayer { translationX = coverTranslation }
+                            .clip(RoundedCornerShape(28.dp))
+                            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.025f))))
+                            .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.46f), Violet.copy(alpha = 0.40f))), RoundedCornerShape(30.dp))
+                            .pointerInput(queueIndex) {
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        coverDragOffset = (coverDragOffset + dragAmount).coerceIn(-150f, 150f)
+                                    },
+                                    onDragEnd = {
+                                        if (coverDragOffset < -64f) onNext()
+                                        else if (coverDragOffset > 64f) onPrevious()
+                                        coverDragOffset = 0f
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AnimatedTrackArtwork(
+                            artworkUri,
+                            Modifier.fillMaxSize().padding(9.dp).clip(RoundedCornerShape(22.dp)).graphicsLayer {
+                                scaleX = coverScale
+                                scaleY = coverScale
+                            },
+                            enabled = coverAnimationEnabled && playing
                         )
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(formatTime(positionMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                        Text(formatTime(durationMs), color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Громкость", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                        Slider(value = volume, onValueChange = onVolumeChange, modifier = Modifier.weight(1f))
-                        Text("${(volume * 100).toInt()}%", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        HapticTextButton(onClick = onSpeedChange, hapticsEnabled = hapticsEnabled) { Text("Скорость: ${playbackSpeed}×", color = AccentColor) }
-                    }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onShuffle, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.Shuffle, "Перемешивание", tint = if (shuffle) AccentColor else Color.LightGray, modifier = Modifier.size(20.dp))
+                        if (spectrumEnabled) {
+                            SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
                         }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(42.dp)) {
-                            Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(26.dp))
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White.copy(alpha = 0.48f), modifier = Modifier.size(25.dp))
                         }
-                        HapticIconButton(
-                            hapticsEnabled = hapticsEnabled, onClick = onToggle,
-                            modifier = Modifier.size(60.dp).clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(AccentColor, Violet, Color(0xFF8A55E8))))
-                                .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape)
-                        ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или пауза", tint = Color.White, modifier = Modifier.size(28.dp)) }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(42.dp)) {
-                            Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(26.dp))
-                        }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onRepeat, modifier = Modifier.size(38.dp)) {
-                            Icon(Icons.Default.Repeat, "Повтор", tint = if (repeat) AccentColor else Color.LightGray, modifier = Modifier.size(20.dp))
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White.copy(alpha = 0.48f), modifier = Modifier.size(25.dp))
                         }
                     }
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(title.ifBlank { " " }, color = Color.White, style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold, maxLines = 2)
+                        Text(artist.ifBlank { "Локальная библиотека" }, color = Color.White.copy(alpha = 0.66f),
+                            style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    }
+                    if (currentTrack != null) {
+                        HapticIconButton(
+                            hapticsEnabled = hapticsEnabled,
+                            onClick = { onToggleFavorite(currentTrack) },
+                            modifier = Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.075f))
+                        ) {
+                            Icon(
+                                if (currentTrack.favoriteKey in favoriteKeys) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                                "В избранное", tint = if (currentTrack.favoriteKey in favoriteKeys) AccentColor else Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    color = Color.White.copy(alpha = 0.055f),
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth().border(
+                        1.dp,
+                        Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.28f), Violet.copy(alpha = 0.22f), Color.White.copy(alpha = 0.07f))),
+                        RoundedCornerShape(22.dp)
+                    )
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Canvas(
+                            Modifier.fillMaxWidth().height(28.dp)
+                                .pointerInput(durationMs) {
+                                    detectTapGestures { offset ->
+                                        if (durationMs > 0L && size.width > 0) {
+                                            onSeek((offset.x / size.width).coerceIn(0f, 1f).times(durationMs).toLong())
+                                        }
+                                    }
+                                }
+                                .pointerInput(durationMs) {
+                                    detectHorizontalDragGestures(onHorizontalDrag = { change, _ ->
+                                        change.consume()
+                                        if (durationMs > 0L && size.width > 0) {
+                                            onSeek((change.position.x / size.width).coerceIn(0f, 1f).times(durationMs).toLong())
+                                        }
+                                    })
+                                }
+                        ) {
+                            val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+                            val trackHeight = 7.dp.toPx()
+                            val knobX = (size.width * progress).coerceIn(9.5.dp.toPx(), (size.width - 9.5.dp.toPx()).coerceAtLeast(9.5.dp.toPx()))
+                            drawRoundRect(Color.White.copy(alpha = 0.13f), topLeft = Offset(0f, center.y - trackHeight / 2f),
+                                size = Size(size.width, trackHeight), cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f))
+                            drawRoundRect(Brush.horizontalGradient(listOf(AccentColor, Violet)), topLeft = Offset(0f, center.y - trackHeight / 2f),
+                                size = Size(size.width * progress, trackHeight), cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f))
+                            drawCircle(AccentColor.copy(alpha = 0.28f), radius = 14.dp.toPx(), center = Offset(knobX, center.y))
+                            drawCircle(Color.White, radius = 9.5.dp.toPx(), center = Offset(knobX, center.y))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(formatTime(positionMs), color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall)
+                            Text(formatTime(durationMs), color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall)
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onShuffle, modifier = Modifier.size(42.dp)) {
+                                Icon(Icons.Default.Shuffle, "Перемешивание", tint = if (shuffle) AccentColor else Color.White.copy(alpha = 0.58f), modifier = Modifier.size(21.dp))
+                            }
+                            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(46.dp)) {
+                                Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(29.dp))
+                            }
+                            HapticIconButton(
+                                hapticsEnabled = hapticsEnabled, onClick = onToggle,
+                                modifier = Modifier.size(68.dp).clip(CircleShape)
+                                    .background(Brush.linearGradient(listOf(AccentColor, Violet, Color(0xFF8A55E8))))
+                                    .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                            ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или пауза", tint = Color.White, modifier = Modifier.size(31.dp)) }
+                            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(46.dp)) {
+                                Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(29.dp))
+                            }
+                            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onRepeat, modifier = Modifier.size(42.dp)) {
+                                Icon(Icons.Default.Repeat, "Повтор", tint = if (repeat) AccentColor else Color.White.copy(alpha = 0.58f), modifier = Modifier.size(21.dp))
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    HapticTextButton(onClick = { showQueue = true }, hapticsEnabled = hapticsEnabled) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Default.QueueMusic, null, tint = Color.White.copy(alpha = 0.86f), modifier = Modifier.size(17.dp))
+                            Text("Очередь", color = Color.White.copy(alpha = 0.86f))
+                        }
+                    }
+                    HapticTextButton(onClick = { showSleepTimer = true }, hapticsEnabled = hapticsEnabled) {
+                        Text("Таймер", color = Color.White.copy(alpha = 0.86f))
+                    }
+                    HapticTextButton(onClick = onSpeedChange, hapticsEnabled = hapticsEnabled) {
+                        Text("${playbackSpeed.toString().removeSuffix(".0")}×", color = AccentColor, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (sleepRemainingSeconds > 0L || sleepAfterTrack) {
+                    Text(
+                        if (sleepAfterTrack) "Остановится после текущего трека" else "Таймер сна · ${formatTime(sleepRemainingSeconds * 1000L)}",
+                        color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall
+                    )
+                }
+
             }
+            }
+        }
+        if (showSleepTimer) {
+            AlertDialog(
+                onDismissRequest = { showSleepTimer = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
+                title = { Text("Таймер сна", color = Color.White) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            when {
+                                sleepRemainingSeconds > 0L -> "Остановка через ${formatTime(sleepRemainingSeconds * 1000L)}"
+                                sleepAfterTrack -> "Остановка после текущего трека"
+                                else -> "Выбери, когда остановить воспроизведение"
+                            }, color = Color.LightGray
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            listOf(15, 30, 45, 60).forEach { minutes ->
+                                TextButton(onClick = { onSetSleepTimer(minutes); showSleepTimer = false }, modifier = Modifier.weight(1f)) {
+                                    Text("${minutes}м", color = AccentColor)
+                                }
+                            }
+                        }
+                        TextButton(onClick = { onSleepAfterTrack(); showSleepTimer = false }) {
+                            Text("После текущего трека", color = AccentColor)
+                        }
+                        TextButton(onClick = { onSetSleepTimer(null); showSleepTimer = false },
+                            enabled = sleepRemainingSeconds > 0L || sleepAfterTrack) {
+                            Text("Отключить таймер", color = Color(0xFFFF8B9A))
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showSleepTimer = false }) { Text("Готово") } }
+            )
         }
         if (showVkLinkDialog && currentTrack != null) {
             AlertDialog(
