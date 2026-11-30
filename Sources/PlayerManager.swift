@@ -120,9 +120,10 @@ final class PlayerManager: ObservableObject {
 
     func togglePlay() {
         guard currentTrack != nil else { return }
-        // Do not infer the requested action from asynchronous backend state.
-        // MusicKit/AVPlayer can report the previous state briefly after a command.
-        if playbackIntent {
+        // The system may show Play while an old command intent is still being
+        // reconciled. The published player state is updated synchronously by
+        // pauseNow()/resume(), so use it to choose the next user action.
+        if isPlaying {
             pauseNow()
         } else {
             resume()
@@ -548,8 +549,10 @@ final class PlayerManager: ObservableObject {
     }
 
     private func updateNowPlaying() {
+        let nowPlayingCenter = MPNowPlayingInfoCenter.default()
         guard let t = currentTrack else {
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            nowPlayingCenter.nowPlayingInfo = nil
+            nowPlayingCenter.playbackState = .stopped
             return
         }
         let duration = clock.duration.isFinite ? max(0, clock.duration) : 0
@@ -564,7 +567,8 @@ final class PlayerManager: ObservableObject {
             MPNowPlayingInfoPropertyDefaultPlaybackRate: effectiveRate
         ]
         if let a = artwork { info[MPMediaItemPropertyArtwork] = a }
-        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        nowPlayingCenter.nowPlayingInfo = info
+        nowPlayingCenter.playbackState = isPlaying ? .playing : .paused
         lastNowPlayingUpdate = Date()
         let commands = MPRemoteCommandCenter.shared()
         commands.playCommand.isEnabled = true
