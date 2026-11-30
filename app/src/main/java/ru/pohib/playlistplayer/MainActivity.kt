@@ -147,14 +147,20 @@ import ru.pohib.playlistplayer.playback.PlaybackService
 import ru.pohib.playlistplayer.playback.AudioEffectsController
 import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
 
-private val Night = Color(0xFF101020)
-private val Panel = Color(0xFF242541)
-private val Violet = Color(0xFF9B5CFF)
+private val Night = Color(0xFF0A0A17)
+private val Panel = Color(0xB81A182D)
+private var Violet by mutableStateOf(Color(0xFFC240DB))
 private val AccentPalette = linkedMapOf(
-    "pink" to Color(0xFFFF4EAA),
-    "violet" to Color(0xFF9B5CFF),
-    "blue" to Color(0xFF4D9FFF),
-    "mint" to Color(0xFF42D6B0)
+    "pink" to Color(0xFFFF3D8C),
+    "violet" to Color(0xFF9E5CFF),
+    "blue" to Color(0xFF3894FF),
+    "mint" to Color(0xFF33D1A8)
+)
+private val AccentGradientPalette = mapOf(
+    "pink" to Color(0xFFC240DB),
+    "violet" to Color(0xFF594FEA),
+    "blue" to Color(0xFF38D1EB),
+    "mint" to Color(0xFF3DA8EF)
 )
 private var AccentColor by mutableStateOf(AccentPalette.getValue("pink"))
 
@@ -270,6 +276,7 @@ class MainActivity : ComponentActivity() {
             coverAnimationEnabled = prefs.getBoolean("cover_animation_enabled", true)
             accentColorName = prefs.getString("accent_color", "pink")?.takeIf { it in AccentPalette } ?: "pink"
             AccentColor = AccentPalette.getValue(accentColorName)
+            Violet = AccentGradientPalette[accentColorName] ?: Violet
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         lifecycleScope.launch {
@@ -298,6 +305,7 @@ class MainActivity : ComponentActivity() {
                     AccentPalette[name]?.let { color ->
                         accentColorName = name
                         AccentColor = color
+                        Violet = AccentGradientPalette[name] ?: Violet
                         getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putString("accent_color", name).apply()
                     }
                 },
@@ -2646,8 +2654,8 @@ private fun FullPlayerDialog(
         ) {
             Column(
                 Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color(0xFF21152F), Night, Color(0xFF171126)))
-                ).padding(horizontal = 24.dp, vertical = 30.dp),
+                    Brush.verticalGradient(listOf(Color(0xFF0A0A17), Color(0xFF151026), Color(0xFF21123D)))
+                ).padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -2764,14 +2772,14 @@ private fun FullPlayerDialog(
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
                 }
                 Box(
-                    Modifier.fillMaxWidth().weight(1f).padding(vertical = 24.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.95f), AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))),
+                    Modifier.fillMaxWidth(0.90f).aspectRatio(1f).clip(RoundedCornerShape(28.dp))
+                        .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.025f))))
+                        .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.38f), Violet.copy(alpha = 0.34f))), RoundedCornerShape(28.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     AnimatedTrackArtwork(
                         artworkUri,
-                        Modifier.fillMaxSize().graphicsLayer {
+                        Modifier.fillMaxSize().padding(9.dp).clip(RoundedCornerShape(22.dp)).graphicsLayer {
                             scaleX = coverScale
                             scaleY = coverScale
                         },
@@ -2804,20 +2812,17 @@ private fun FullPlayerDialog(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         HapticTextButton(onClick = onSpeedChange, hapticsEnabled = hapticsEnabled) { Text("Скорость: ${playbackSpeed}×", color = AccentColor) }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically) {
-                        HapticTextButton(onClick = onShuffle, hapticsEnabled = hapticsEnabled) { Text("Перемешать", color = if (shuffle) AccentColor else Color.LightGray) }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.background(
-                            Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f))), CircleShape
-                        )) {
-                            Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null,
-                                tint = Color.White, modifier = Modifier.padding(12.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                        HapticTextButton(onClick = onShuffle, hapticsEnabled = hapticsEnabled) { Text("⤨", color = if (shuffle) AccentColor else Color.LightGray, style = MaterialTheme.typography.titleLarge) }
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(44.dp)) { Icon(Icons.Default.ArrowBack, "Предыдущий", tint = Color.White, modifier = Modifier.size(22.dp)) }
+                        HapticIconButton(
+                            hapticsEnabled = hapticsEnabled, onClick = onToggle,
+                            modifier = Modifier.size(68.dp).clip(CircleShape).background(Brush.linearGradient(listOf(AccentColor, Violet)))
+                        ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или пауза", tint = Color.White, modifier = Modifier.size(30.dp)) }
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.ArrowBack, "Следующий", tint = Color.White, modifier = Modifier.size(22.dp).graphicsLayer(rotationZ = 180f))
                         }
-                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext) {
-                            Icon(Icons.Default.ArrowBack, null, tint = Color.White, modifier = Modifier.graphicsLayer(rotationZ = 180f))
-                        }
-                        HapticTextButton(onClick = onRepeat, hapticsEnabled = hapticsEnabled) { Text(if (repeat) "Повтор: всё" else "Повтор", color = if (repeat) AccentColor else Color.LightGray) }
+                        HapticTextButton(onClick = onRepeat, hapticsEnabled = hapticsEnabled) { Text("↻", color = if (repeat) AccentColor else Color.LightGray, style = MaterialTheme.typography.titleLarge) }
                     }
                 }
             }
