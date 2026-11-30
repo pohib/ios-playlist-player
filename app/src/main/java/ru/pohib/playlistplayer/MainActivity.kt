@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
@@ -4193,6 +4194,10 @@ private fun QueueDialog(
     onClearUpcoming: () -> Unit,
     hapticsEnabled: Boolean
 ) {
+    val listState = rememberLazyListState()
+    var draggedIndex by remember { mutableIntStateOf(-1) }
+    var dragOffset by remember { mutableStateOf(0f) }
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             color = Color(0xF21A182D),
@@ -4218,17 +4223,32 @@ private fun QueueDialog(
                         }
                     }
                 }
-                LazyColumn(Modifier.heightIn(max = 420.dp).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.heightIn(max = 420.dp).fillMaxWidth().padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
                     items(tracks.indices.toList(), key = { index -> "${tracks[index].id}-$index" }) { index ->
                         val track = tracks[index]
                         var showTrackActions by remember(track.id) { mutableStateOf(false) }
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            Modifier.fillMaxWidth().graphicsLayer {
+                                translationY = if (draggedIndex == index) dragOffset else 0f
+                                scaleX = if (draggedIndex == index) 1.015f else 1f
+                                scaleY = if (draggedIndex == index) 1.015f else 1f
+                                alpha = if (draggedIndex == index) 0.92f else 1f
+                            }.clip(RoundedCornerShape(12.dp))
                                 .background(
                                     if (index == currentIndex) Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.26f), Violet.copy(alpha = 0.18f)))
                                     else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.02f)))
                                 )
-                                .border(1.dp, if (index == currentIndex) AccentColor.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.045f), RoundedCornerShape(12.dp))
+                                .border(
+                                    1.dp,
+                                    if (draggedIndex == index) AccentColor.copy(alpha = 0.72f)
+                                    else if (index == currentIndex) AccentColor.copy(alpha = 0.38f)
+                                    else Color.White.copy(alpha = 0.045f),
+                                    RoundedCornerShape(12.dp)
+                                )
                                 .hapticClickable(hapticsEnabled = hapticsEnabled) { onSelect(index) }.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -4243,7 +4263,48 @@ private fun QueueDialog(
                                 Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             }
                             if (index == currentIndex) Text("Играет", color = AccentColor, style = MaterialTheme.typography.labelSmall)
-                            Column {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    "⠿",
+                                    color = if (draggedIndex == index) AccentColor else Color.White.copy(alpha = 0.66f),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    modifier = Modifier
+                                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        .pointerInput(track.id) {
+                                            detectDragGesturesAfterLongPress(
+                                                onDragStart = {
+                                                    draggedIndex = index
+                                                    dragOffset = 0f
+                                                },
+                                                onDragEnd = {
+                                                    draggedIndex = -1
+                                                    dragOffset = 0f
+                                                },
+                                                onDragCancel = {
+                                                    draggedIndex = -1
+                                                    dragOffset = 0f
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    if (draggedIndex !in tracks.indices) return@detectDragGesturesAfterLongPress
+                                                    dragOffset += amount.y
+                                                    val draggedItem = listState.layoutInfo.visibleItemsInfo
+                                                        .firstOrNull { it.index == draggedIndex }
+                                                    if (draggedItem != null) {
+                                                        val center = draggedItem.offset + draggedItem.size / 2 + dragOffset
+                                                        val target = listState.layoutInfo.visibleItemsInfo
+                                                            .firstOrNull { center >= it.offset && center <= it.offset + it.size }
+                                                            ?.index
+                                                        if (target != null && target != draggedIndex) {
+                                                            onMove(draggedIndex, target)
+                                                            draggedIndex = target
+                                                            dragOffset = 0f
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                )
                                 HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) {
                                     Text("↑", color = if (index > 0) Color.White else Color.Gray)
                                 }
