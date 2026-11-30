@@ -235,6 +235,8 @@ class MainActivity : ComponentActivity() {
     private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var queueIndex by mutableIntStateOf(0)
     private var queueLoadGeneration = 0L
+    private var queueResolving = false
+    private var pendingQueueNavigation = 0
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingTrackAudio by mutableStateOf<TrackEntity?>(null)
@@ -754,8 +756,8 @@ class MainActivity : ComponentActivity() {
                 },
                 onPlayTrack = { list, index -> playQueue(list, index) },
                 onTogglePlayback = { togglePlayback() },
-                onPrevious = { controller?.let { if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) } },
-                onNext = { controller?.let { if (it.hasNextMediaItem()) it.seekToNextMediaItem() else it.seekTo(0) } },
+                onPrevious = { skipToPrevious() },
+                onNext = { skipToNext() },
                 onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
                 onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } },
                 onSeek = { value -> controller?.seekTo(value) },
@@ -902,6 +904,8 @@ class MainActivity : ComponentActivity() {
                 .getOrNull()
             if (generation != queueLoadGeneration || controller !== active) return@launch
             if (selectedItem == null) {
+                queueResolving = false
+                pendingQueueNavigation = 0
                 if (importMessage.isNullOrBlank()) {
                     importMessage = "Не удалось получить аудио для «${selected.title}». Проверь источник или привяжи локальный файл."
                 }
@@ -910,6 +914,8 @@ class MainActivity : ComponentActivity() {
 
             queueTracks = listOf(selected)
             queueIndex = 0
+            queueResolving = true
+            pendingQueueNavigation = 0
             importMessage = null
             active.setMediaItem(selectedItem)
             active.prepare()
@@ -949,7 +955,48 @@ class MainActivity : ComponentActivity() {
             importMessage = if (skipped > 0) {
                 "В очередь добавлено ${queueTracks.size} из ${tracks.size} треков; недоступно: $skipped"
             } else null
+            queueResolving = false
+            val navigation = pendingQueueNavigation
+            pendingQueueNavigation = 0
+            repeat(kotlin.math.abs(navigation)) {
+                if (navigation > 0) skipToNext() else skipToPrevious()
+            }
         }
+    }
+
+    // Match iOS PlayerManager: manual next wraps; previous restarts after 3 seconds,
+    // otherwise moves back and wraps only when repeat-all is enabled.
+    private fun skipToNext() {
+        if (queueResolving) {
+            pendingQueueNavigation += 1
+            return
+        }
+        val active = controller ?: return
+        if (active.mediaItemCount == 0) return
+        val current = active.currentMediaItemIndex.coerceAtLeast(0)
+        val target = if (current + 1 < active.mediaItemCount) current + 1 else 0
+        active.seekTo(target, 0L)
+        active.play()
+        queueIndex = target
+    }
+
+    private fun skipToPrevious() {
+        if (queueResolving) {
+            pendingQueueNavigation -= 1
+            return
+        }
+        val active = controller ?: return
+        if (active.mediaItemCount == 0) return
+        val current = active.currentMediaItemIndex.coerceAtLeast(0)
+        val target = when {
+            active.currentPosition > 3_000L -> current
+            current > 0 -> current - 1
+            active.repeatMode == Player.REPEAT_MODE_ALL -> active.mediaItemCount - 1
+            else -> 0
+        }
+        active.seekTo(target, 0L)
+        active.play()
+        queueIndex = target
     }
 
     private fun updateKeepScreenAwake() {
@@ -2233,11 +2280,16 @@ private fun ColumnScope.PlaylistDetailScreen(
                 items(visibleTracks, key = { it.id }) { track ->
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     val isCurrentTrack = track.id == playingTrackId
-                    Row(
+                    Box {
+                        if (isCurrentTrack && spectrumEnabled) {
+                            SpectrumHeatmap(spectrumHistory, Modifier.matchParentSize(), height = 66.dp, opacity = 0.62f, showBackground = false)
+                        }
+                        Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
                                     track.id in selectedTrackIds -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f)))
+                                    isCurrentTrack && spectrumEnabled -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.10f), Violet.copy(alpha = 0.08f), Color.Transparent))
                                     isCurrentTrack -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.28f), Violet.copy(alpha = 0.17f), Color.White.copy(alpha = 0.055f)))
                                     else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.065f), Color.White.copy(alpha = 0.025f), AccentColor.copy(alpha = 0.035f)))
                                 }
@@ -2272,16 +2324,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                         Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(track.title, color = Color.White, fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Text(track.artist, color = Color.White.copy(alpha = if (isCurrentTrack) 0.82f else 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                            if (isCurrentTrack) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                    Box(Modifier.size(6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
-                                    Text(if (isPlaying) "СЕЙЧАС ИГРАЕТ" else "НА ПАУЗЕ", color = AccentColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                                }
-                            }
                             if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
-                            if (isCurrentTrack && spectrumEnabled) {
-                                SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth(), height = 20.dp, opacity = 0.52f, showBackground = false)
-                            }
                         }
                         if (selectionMode) {
                             Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) AccentColor else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
@@ -2304,6 +2347,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                                     DropdownMenuItem(text = { Text("Удалить из плейлиста", color = Color(0xFFFF8297)) }, onClick = { onDeleteTrack(track.id); menuExpanded = false })
                                 }
                             }
+                        }
                         }
                     }
                 }
