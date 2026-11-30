@@ -257,6 +257,34 @@ class LibraryRepositoryFileCleanupTest {
         assertFalse("Unreferenced managed artwork must be deleted", cover.exists())
     }
 
+    @Test
+    fun clearPlaylistOfflineDownloadsOnlyClearsSelectedPlaylistAndPreservesSharedFiles() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val offlineDirectory = File(context.filesDir, "offline").apply { mkdirs() }
+        val shared = File(offlineDirectory, "playlist-shared.mp3").apply { writeBytes(ByteArray(2048)) }
+        val selected = PlaylistEntity(id = "selected", title = "Selected")
+        val other = PlaylistEntity(id = "other", title = "Other")
+        val selectedOffline = TrackEntity(
+            id = "selected-offline", playlistId = selected.id, source = TrackSource.YANDEX,
+            artist = "Artist", title = "Offline", localUri = Uri.fromFile(shared).toString(),
+            localFilename = shared.name, offlineDownload = true
+        )
+        val otherReference = selectedOffline.copy(
+            id = "other-reference", playlistId = other.id, title = "Still referenced", offlineDownload = false
+        )
+        database.playlistDao().upsertPlaylist(selected)
+        database.playlistDao().upsertPlaylist(other)
+        database.playlistDao().upsertTracks(listOf(selectedOffline, otherReference))
+
+        val removed = repository.clearPlaylistOfflineDownloads(selected.id)
+
+        assertTrue(removed == 1)
+        assertTrue(shared.exists())
+        assertTrue(database.playlistDao().getTrack(selectedOffline.id)?.offlineDownload == false)
+        assertTrue(database.playlistDao().getTrack(selectedOffline.id)?.localUri == null)
+        assertTrue(database.playlistDao().getTrack(otherReference.id)?.localUri == Uri.fromFile(shared).toString())
+    }
+
     private fun track(id: String, playlistId: String, audio: File) = TrackEntity(
         id = id,
         playlistId = playlistId,
