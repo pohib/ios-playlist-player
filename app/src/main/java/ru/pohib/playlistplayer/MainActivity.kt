@@ -1277,7 +1277,7 @@ private fun PlaylistPlayerApp(
                     )
                 }
                 if (selected == 0) Spacer(Modifier.weight(1f))
-                MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, onExpand = { showFullPlayer = true })
+                MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, hapticsEnabled, onExpand = { showFullPlayer = true })
             }
         }
         if (showGlobalImportDialog) {
@@ -2468,7 +2468,7 @@ private fun AnimatedTrackArtwork(imageUri: String?, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playing: Boolean, coverAnimationEnabled: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, onExpand: () -> Unit) {
+private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playing: Boolean, coverAnimationEnabled: Boolean, shuffle: Boolean, repeat: Boolean, onToggle: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit, onShuffle: () -> Unit, onRepeat: () -> Unit, hapticsEnabled: Boolean, onExpand: () -> Unit) {
     val coverScale by animateFloatAsState(
         targetValue = if (playing) 1f else 0.96f,
         animationSpec = tween(durationMillis = if (coverAnimationEnabled) 350 else 0),
@@ -2506,18 +2506,18 @@ private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playi
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f)) }
-                    IconButton(onClick = onToggle) {
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f)) }
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle) {
                         Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White)
                     }
-                    IconButton(onClick = onNext) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.graphicsLayer(rotationZ = 180f)) }
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.graphicsLayer(rotationZ = 180f)) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = onShuffle) { Text(if (shuffle) "Перемешано" else "Перемешать", color = if (shuffle) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
                     TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор: выкл.", color = if (repeat) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
                 }
             }
-            IconButton(onClick = onExpand) {
+            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onExpand) {
                 Icon(Icons.Default.OpenInFull, "Открыть плеер", tint = Color.LightGray)
             }
         }
@@ -2596,11 +2596,11 @@ private fun FullPlayerDialog(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
                     Text("СЕЙЧАС ИГРАЕТ", color = Color.LightGray, style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.weight(1f))
                     Box {
-                        IconButton(onClick = { showTrackMenu = true }, enabled = currentTrack != null) {
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showTrackMenu = true }, enabled = currentTrack != null) {
                             Icon(Icons.Default.MoreHoriz, "Настройки трека", tint = Color.LightGray)
                         }
                         DropdownMenu(expanded = showTrackMenu, onDismissRequest = { showTrackMenu = false }) {
@@ -2705,7 +2705,7 @@ private fun FullPlayerDialog(
                             }
                         }
                     }
-                    IconButton(onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
                 }
                 Box(
                     Modifier.fillMaxWidth().weight(1f).padding(vertical = 24.dp)
@@ -2751,14 +2751,14 @@ private fun FullPlayerDialog(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = onShuffle) { Text("Перемешать", color = if (shuffle) AccentColor else Color.LightGray) }
-                        IconButton(onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-                        IconButton(onClick = onToggle, modifier = Modifier.background(
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.background(
                             Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f))), CircleShape
                         )) {
                             Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, null,
                                 tint = Color.White, modifier = Modifier.padding(12.dp))
                         }
-                        IconButton(onClick = onNext) {
+                        HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext) {
                             Icon(Icons.Default.ArrowBack, null, tint = Color.White, modifier = Modifier.graphicsLayer(rotationZ = 180f))
                         }
                         TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор", color = if (repeat) AccentColor else Color.LightGray) }
@@ -2896,7 +2896,7 @@ private fun QueueDialog(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Очередь воспроизведения", color = Color.White, style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Закрыть", tint = Color.LightGray) }
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Закрыть", tint = Color.LightGray) }
                 }
                 Text("${tracks.size} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.height(360.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2920,14 +2920,14 @@ private fun QueueDialog(
                             }
                             if (index == currentIndex) Text("Играет", color = AccentColor, style = MaterialTheme.typography.labelSmall)
                             Column {
-                                IconButton(onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) {
+                                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) {
                                     Text("↑", color = if (index > 0) Color.White else Color.Gray)
                                 }
-                                IconButton(onClick = { if (index < tracks.lastIndex) onMove(index, index + 1) }, enabled = index < tracks.lastIndex) {
+                                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { if (index < tracks.lastIndex) onMove(index, index + 1) }, enabled = index < tracks.lastIndex) {
                                     Text("↓", color = if (index < tracks.lastIndex) Color.White else Color.Gray)
                                 }
                             }
-                            IconButton(onClick = { onRemove(index) }) {
+                            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { onRemove(index) }) {
                                 Icon(Icons.Default.DeleteOutline, "Убрать из очереди", tint = Color.LightGray)
                             }
                         }
