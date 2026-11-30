@@ -516,7 +516,10 @@ class MainActivity : ComponentActivity() {
                 onCancelOfflineDownload = { offlineBatchJob?.cancel() },
                 onClearPlaylistOffline = { id ->
                     lifecycleScope.launch {
-                        if (offlineBatchPlaylistId == id && offlineBatchRunning) offlineBatchJob?.cancel()
+                        if (offlineBatchPlaylistId == id && offlineBatchRunning) {
+                            offlineBatchJob?.cancel()
+                            offlineBatchJob?.join()
+                        }
                         val removed = repository.clearPlaylistOfflineDownloads(id)
                         offlineStorageBytes = repository.offlineStorageUsageBytes()
                         importMessage = "Удалено офлайн-копий из плейлиста: $removed"
