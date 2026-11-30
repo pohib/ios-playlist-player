@@ -15,6 +15,17 @@ class AppUpdateTest {
     }
 
     @Test
+    fun removesUpdateApkWhenItsVersionIsAlreadyInstalled() {
+        assertTrue(shouldDeleteInstalledUpdateApk(apkVersionCode = 42L, installedVersionCode = 42L))
+        assertTrue(shouldDeleteInstalledUpdateApk(apkVersionCode = 41L, installedVersionCode = 42L))
+    }
+
+    @Test
+    fun keepsUpdateApkWhenItIsNewerThanInstalledVersion() {
+        assertFalse(shouldDeleteInstalledUpdateApk(apkVersionCode = 43L, installedVersionCode = 42L))
+    }
+
+    @Test
     fun sha256MatchesKnownDigest() {
         val file = File.createTempFile("playlist-update", ".apk")
         try {
