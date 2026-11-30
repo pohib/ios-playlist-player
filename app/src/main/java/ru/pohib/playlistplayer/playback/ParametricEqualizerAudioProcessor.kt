@@ -89,8 +89,8 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
 
         repeat(sampleCount) { sampleIndex ->
             val channel = sampleIndex % channels
-            val input = if (bytesPerSample == 4) inputBuffer.float.toDouble()
-                else inputBuffer.short.toDouble() / 32768.0
+            val input = if (bytesPerSample == 4) inputBuffer.getFloat().toDouble()
+                else inputBuffer.getShort().toDouble() / 32768.0
             var value = input
             for (band in 0..4) {
                 val c = coefficients[band]
