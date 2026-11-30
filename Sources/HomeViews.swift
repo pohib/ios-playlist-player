@@ -354,7 +354,7 @@ struct PlaylistsView: View {
                         }
                         .disabled(library.orderedPlaylists.allSatisfy { $0.playable.isEmpty })
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "play.circle.fill")
                             .font(.system(size: 18, weight: .semibold))
                     }
                     .accessibilityLabel("Дополнительные действия")
