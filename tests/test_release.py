@@ -4,13 +4,14 @@ from scripts.release import Commit, bump_version, classify, localize_subject, ve
 class ReleaseVersionTests(unittest.TestCase):
     def test_patch_for_fix(self):
         self.assertEqual(classify(Commit("fix(player): repair queue", ""))[0], "patch")
-    def test_minor_for_feature(self):
-        self.assertEqual(classify(Commit("feat: add equalizer presets", ""))[0], "minor")
+    def test_feature_is_patch_by_default(self):
+        self.assertEqual(classify(Commit("feat: add equalizer presets", ""))[0], "patch")
     def test_major_for_breaking_change(self):
         self.assertEqual(classify(Commit("feat!: replace storage format", ""))[0], "major")
         self.assertEqual(classify(Commit("refactor: api", "BREAKING CHANGE: new API"))[0], "major")
     def test_explicit_bump_levels(self):
         self.assertEqual(classify(Commit("bump:minor", ""))[0], "minor")
+        self.assertEqual(classify(Commit("feat: add major player feature\\n\\nbump:minor", ""))[0], "minor")
         self.assertEqual(classify(Commit("bump:major", ""))[0], "major")
         self.assertEqual(classify(Commit("bump", ""))[0], "patch")
     def test_non_release_commit(self):

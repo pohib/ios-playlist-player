@@ -103,10 +103,10 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
         if explicit:
             kind = explicit.group(1)
         elif prefix in {"bump", "fix", "bug", "bugfix", "hotfix", "patch", "perf", "performance",
-                        "security", "refactor", "revert", "update", "improve", "change", "remove"}:
+                        "security", "refactor", "revert", "update", "improve", "change", "remove",
+                        "feat", "feature", "add", "new"}:
+            # Feature commits are PATCH by default; MINOR requires explicit bump:minor.
             kind = "patch"
-        elif prefix in {"feat", "feature", "add", "new"}:
-            kind = "minor"
         elif prefix in {"docs", "doc", "chore", "ci", "test", "tests", "style", "build", "release"}:
             return None, "Changed", ""
         elif re.search(r"\bbump\b", lowered):

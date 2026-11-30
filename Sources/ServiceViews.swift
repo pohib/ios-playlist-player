@@ -665,6 +665,7 @@ struct AppSettingsView: View {
     @State private var downloadedIPA: URL?
     @State private var updateStatus: String?
     @State private var updateSourceError: String?
+    @State private var updateSourceErrorInstaller: String?
     @AppStorage("app.update.installer") private var updateInstaller = UpdateInstaller.sideloadly.rawValue
 
     var body: some View {
@@ -853,6 +854,7 @@ struct AppSettingsView: View {
                     }
                     .onChange(of: updateInstaller) { _, _ in
                         updateSourceError = nil
+                        updateSourceErrorInstaller = nil
                     }
 
                     switch UpdateInstaller(rawValue: updateInstaller) ?? .sideloadly {
@@ -897,7 +899,7 @@ struct AppSettingsView: View {
                             Label("Передать IPA / открыть в установщике", systemImage: "square.and.arrow.up")
                         }
                     }
-                    if let updateSourceError {
+                    if let updateSourceError, updateSourceErrorInstaller == updateInstaller {
                         Label(updateSourceError, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote)
                             .foregroundStyle(.red)
@@ -910,7 +912,7 @@ struct AppSettingsView: View {
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
-                    Text("iOS не разрешает приложению самостоятельно установить IPA. После скачивания передай файл на компьютер и установи его через Sideloadly.")
+                    Text("iOS не устанавливает IPA самостоятельно. После скачивания открой файл через выбранный выше способ установки и следуй инструкции для него. Требования и порядок действий зависят от выбранного установщика.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -1025,6 +1027,8 @@ struct AppSettingsView: View {
 
     private func openUpdateSource(_ installer: UpdateInstaller) {
         updateSourceError = nil
+        updateSourceErrorInstaller = nil
+        let selectedInstaller = installer.rawValue
 
         let appName: String
         let url: URL
@@ -1040,14 +1044,19 @@ struct AppSettingsView: View {
         }
 
         guard UIApplication.shared.canOpenURL(url) else {
+            guard updateInstaller == selectedInstaller else { return }
             updateSourceError = "\(appName) не найдено на устройстве. Установи \(appName), затем повтори попытку."
+            updateSourceErrorInstaller = selectedInstaller
             return
         }
 
         UIApplication.shared.open(url, options: [:]) { success in
             DispatchQueue.main.async {
+                // A delayed callback from the previous installer must not restore its error.
+                guard updateInstaller == selectedInstaller else { return }
                 if !success {
                     updateSourceError = "Не удалось открыть \(appName) или добавить источник. Проверь, что приложение установлено и обновлено, затем попробуй ещё раз."
+                    updateSourceErrorInstaller = selectedInstaller
                 }
             }
         }
