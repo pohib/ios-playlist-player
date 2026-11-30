@@ -53,6 +53,10 @@ def localize_subject(subject: str, prefix: str, category_hint: str | None = None
             "Сообщение об ошибке установщика скрывается при смене способа установки.",
         "add custom sleep timer duration":
             "Добавлена настройка произвольной длительности таймера сна.",
+        "keep changelog and timer ui localized":
+            "Возвращена русификация журнала изменений; исправлено отображение таймера.",
+        "correct changelog localization pattern":
+            "Исправлен шаблон перевода заметок о выпусках на русский язык.",
     }
     key = normalized.lower().rstrip(".")
     if key in known:
@@ -126,7 +130,7 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
         category = "Removed"
     else:
         category = "Changed"
-    subject = localize_subject(subject, prefix, category)
+    subject = localize_subject(commit.subject, prefix, category)
     return kind, category, subject
 
 def commits_since_release() -> list[Commit]:

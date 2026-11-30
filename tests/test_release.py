@@ -32,6 +32,10 @@ class ReleaseVersionTests(unittest.TestCase):
             "Исправлена работа раздела плеера."
         )
         self.assertEqual(
+            classify(Commit("fix(release): keep changelog and timer UI localized", ""))[2],
+            "Возвращена русификация журнала изменений; исправлено отображение таймера."
+        )
+        self.assertEqual(
             localize_subject("Исправлена работа очереди", "fix", "Fixed"),
             "Исправлена работа очереди"
         )
