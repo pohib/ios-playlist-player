@@ -166,13 +166,13 @@ private fun validateUpdateApk(context: Context, apk: File, expectedVersionCode: 
     val installedCode = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
     if (archiveCode <= installedCode) throw IOException("APK не новее установленной версии.")
     val installedCertificates = if (Build.VERSION.SDK_INT >= 28) {
-        installed.signingInfo?.apkContentsSigners.orEmpty()
+        installed.signingInfo?.apkContentsSigners.orEmpty().toList()
     } else {
         @Suppress("DEPRECATION")
         installed.signatures.orEmpty().toList()
     }
     val archiveCertificates = if (Build.VERSION.SDK_INT >= 28) {
-        archive.signingInfo?.apkContentsSigners.orEmpty()
+        archive.signingInfo?.apkContentsSigners.orEmpty().toList()
     } else {
         @Suppress("DEPRECATION")
         archive.signatures.orEmpty().toList()
