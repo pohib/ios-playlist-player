@@ -61,7 +61,7 @@ jobs:
                   "developerName": "pohib",
                   "subtitle": "Музыкальный плеер и менеджер плейлистов",
                   "localizedDescription": "Сборка " + os.environ["BUILD_NUMBER"] + " (" + os.environ["COMMIT_SHA"][:7] + ")",
-                  "category": "music",
+                  "category": "entertainment",
                   "versions": [{
                       "version": "1.0.0",
                       "buildVersion": os.environ["BUILD_NUMBER"],
@@ -74,7 +74,7 @@ jobs:
               }],
               "news": []
           }
-          Path("altstore-source.json").write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+          Path("altstore-source.json").write_text(json.dumps(source, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
 
       - name: Publish IPA to GitHub Releases
