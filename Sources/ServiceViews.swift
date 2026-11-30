@@ -633,7 +633,7 @@ private enum UpdateInstaller: String, CaseIterable, Identifiable {
     }
 
     static let sourceURL = URL(string: "https://github.com/pohib/ios-playlist-player/releases/download/ios-latest/altstore-source.json")!
-    static let altStoreSourceURL = URL(string: "altstore://source?url=https%3A%2F%2Fgithub.com%2Fpohib%2Fios-playlist-player%2Freleases%2Fdownload%2Fios-latest%2Faltstore-source.json")!
+    static let altStoreSourceURL = URL(string: "altstore-classic://source?url=https%3A%2F%2Fgithub.com%2Fpohib%2Fios-playlist-player%2Freleases%2Fdownload%2Fios-latest%2Faltstore-source.json")!
     static let sideStoreSourceURL = URL(string: "sidestore://source?url=https%3A%2F%2Fgithub.com%2Fpohib%2Fios-playlist-player%2Freleases%2Fdownload%2Fios-latest%2Faltstore-source.json")!
 }
 
