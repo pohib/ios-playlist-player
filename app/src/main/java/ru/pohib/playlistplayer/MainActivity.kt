@@ -2958,6 +2958,7 @@ private fun EqualizerDialog(
     fun saveCurveSettings() {
         preferences.edit().putString("frequencies", frequencies.joinToString(","))
             .putString("q_values", qValues.joinToString(",")).apply()
+        ParametricEqSettings.updateCurve(frequencies, qValues)
     }
     fun updateFrequency(band: Int, value: Float) {
         val range = frequencyRange(band)
