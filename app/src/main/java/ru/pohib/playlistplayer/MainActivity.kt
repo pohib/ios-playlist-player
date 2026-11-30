@@ -187,6 +187,12 @@ private val AccentGradientPalette = mapOf(
 )
 private var AccentColor by mutableStateOf(AccentPalette.getValue("pink"))
 
+private data class UserEqPreset(
+    val gains: List<Float>,
+    val frequencies: List<Float>,
+    val qValues: List<Float>
+)
+
 @OptIn(UnstableApi::class)
 class MainActivity : ComponentActivity() {
     private lateinit var repository: LibraryRepository
@@ -220,7 +226,7 @@ class MainActivity : ComponentActivity() {
     private var eqEnabled by mutableStateOf(true)
     private var eqGains by mutableStateOf(listOf(0f, 0f, 0f, 0f, 0f))
     private var eqPresetName by mutableStateOf<String?>("Плоский")
-    private var eqUserPresets by mutableStateOf<Map<String, List<Float>>>(emptyMap())
+    private var eqUserPresets by mutableStateOf<Map<String, UserEqPreset>>(emptyMap())
     private var spectrumEnabled by mutableStateOf(false)
     private var hapticsEnabled by mutableStateOf(true)
     private var keepScreenAwake by mutableStateOf(false)
@@ -555,18 +561,33 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onApplyEqPreset = { name ->
-                    val gains = AudioEffectsController.presets[name] ?: eqUserPresets[name]
+                    val userPreset = eqUserPresets[name]
+                    val gains = AudioEffectsController.presets[name] ?: userPreset?.gains
                     if (gains != null) {
+                        val frequencies = userPreset?.frequencies ?: listOf(60f, 230f, 910f, 3600f, 14000f)
+                        val qValues = userPreset?.qValues ?: List(5) { 1f }
                         eqGains = gains
                         eqPresetName = name
                         audioEffects.apply(eqGains)
+                        audioEffects.setCurve(frequencies, qValues)
+                        getSharedPreferences("audio-effects", MODE_PRIVATE).edit()
+                            .putString("frequencies", frequencies.joinToString(","))
+                            .putString("q_values", qValues.joinToString(","))
+                            .apply()
                         persistEqualizerSettings()
                     }
                 },
                 onSaveEqPreset = { rawName ->
                     val name = rawName.trim().take(32)
                     if (name.isNotBlank() && name !in AudioEffectsController.presets) {
-                        eqUserPresets = eqUserPresets + (name to eqGains.toList())
+                        val prefs = getSharedPreferences("audio-effects", MODE_PRIVATE)
+                        val frequencies = prefs.getString("frequencies", "60,230,910,3600,14000").orEmpty()
+                            .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
+                            .let { if (it.size == 5) it else listOf(60f, 230f, 910f, 3600f, 14000f) }
+                        val qValues = prefs.getString("q_values", "1,1,1,1,1").orEmpty()
+                            .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
+                            .let { if (it.size == 5) it else List(5) { 1f } }
+                        eqUserPresets = eqUserPresets + (name to UserEqPreset(eqGains.toList(), frequencies, qValues))
                         eqPresetName = name
                         persistUserPresets()
                         persistEqualizerSettings()
@@ -1077,10 +1098,29 @@ class MainActivity : ComponentActivity() {
         val raw = prefs.getString("user_presets", "").orEmpty()
         eqUserPresets = runCatching {
             val json = org.json.JSONObject(raw)
-            json.keys().asSequence().associateWith { key ->
-                val array = json.getJSONArray(key)
-                (0 until minOf(array.length(), 5)).map { array.getDouble(it).toFloat().coerceIn(-12f, 12f) }
-            }.filterValues { it.size == 5 }
+            fun readValues(array: org.json.JSONArray, fallback: List<Float>, min: Float, max: Float): List<Float> =
+                (0 until minOf(array.length(), 5)).map { array.getDouble(it).toFloat().coerceIn(min, max) }
+                    .let { if (it.size == 5) it else fallback }
+            json.keys().asSequence().mapNotNull { key ->
+                val entry = json.get(key)
+                val preset = when (entry) {
+                    is org.json.JSONArray -> UserEqPreset(
+                        readValues(entry, List(5) { 0f }, -12f, 12f),
+                        listOf(60f, 230f, 910f, 3600f, 14000f),
+                        List(5) { 1f }
+                    )
+                    is org.json.JSONObject -> {
+                        val defaults = listOf(60f, 230f, 910f, 3600f, 14000f)
+                        UserEqPreset(
+                            readValues(entry.optJSONArray("gains") ?: org.json.JSONArray(), List(5) { 0f }, -12f, 12f),
+                            readValues(entry.optJSONArray("frequencies") ?: org.json.JSONArray(), defaults, 20f, 20000f),
+                            readValues(entry.optJSONArray("qValues") ?: org.json.JSONArray(), List(5) { 1f }, 0.3f, 10f)
+                        )
+                    }
+                    else -> null
+                }
+                if (preset != null) key to preset else null
+            }.toMap()
         }.getOrDefault(emptyMap())
     }
 
@@ -1094,7 +1134,12 @@ class MainActivity : ComponentActivity() {
 
     private fun persistUserPresets() {
         val json = org.json.JSONObject()
-        eqUserPresets.forEach { (name, gains) -> json.put(name, org.json.JSONArray(gains)) }
+        eqUserPresets.forEach { (name, preset) ->
+            json.put(name, org.json.JSONObject()
+                .put("gains", org.json.JSONArray(preset.gains))
+                .put("frequencies", org.json.JSONArray(preset.frequencies))
+                .put("qValues", org.json.JSONArray(preset.qValues)))
+        }
         getSharedPreferences("audio-effects", MODE_PRIVATE).edit().putString("user_presets", json.toString()).apply()
     }
 
@@ -2922,7 +2967,7 @@ private fun EqualizerDialog(
     enabled: Boolean,
     gains: List<Float>,
     selectedPreset: String?,
-    userPresets: Map<String, List<Float>>,
+    userPresets: Map<String, UserEqPreset>,
     onEnabledChange: (Boolean) -> Unit,
     onGainChange: (Int, Float) -> Unit,
     onApplyPreset: (String) -> Unit,
@@ -2932,14 +2977,14 @@ private fun EqualizerDialog(
 ) {
     val context = LocalContext.current
     val preferences = remember(context) { context.getSharedPreferences("audio-effects", android.content.Context.MODE_PRIVATE) }
-    var frequencies by remember {
+    var frequencies by remember(selectedPreset) {
         mutableStateOf(
             preferences.getString("frequencies", "60,230,910,3600,14000").orEmpty()
                 .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
                 .let { values -> if (values.size == 5) values.map { it.coerceIn(20f, 20000f) } else listOf(60f, 230f, 910f, 3600f, 14000f) }
         )
     }
-    var qValues by remember {
+    var qValues by remember(selectedPreset) {
         mutableStateOf(
             preferences.getString("q_values", "1,1,1,1,1").orEmpty()
                 .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
@@ -3139,7 +3184,13 @@ private fun EqualizerDialog(
                 AudioEffectsController.presets.keys.toList().chunked(2).forEach { pair ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         pair.forEach { name ->
-                            TextButton(onClick = { onApplyPreset(name) }, modifier = Modifier.weight(1f)) {
+                            TextButton(onClick = {
+                                onApplyPreset(name)
+                                val preset = userPresets[name]
+                                frequencies = preset?.frequencies ?: listOf(60f, 230f, 910f, 3600f, 14000f)
+                                qValues = preset?.qValues ?: List(5) { 1f }
+                                saveCurveSettings()
+                            }, modifier = Modifier.weight(1f)) {
                                 Text(name, color = if (selectedPreset == name) AccentColor else Color.LightGray)
                             }
                         }
@@ -3150,7 +3201,13 @@ private fun EqualizerDialog(
                     Text("Мои пресеты", color = Color.White, fontWeight = FontWeight.SemiBold)
                     userPresets.keys.sorted().forEach { name ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(onClick = { onApplyPreset(name) }, modifier = Modifier.weight(1f)) {
+                            TextButton(onClick = {
+                                onApplyPreset(name)
+                                val preset = userPresets[name]
+                                frequencies = preset?.frequencies ?: listOf(60f, 230f, 910f, 3600f, 14000f)
+                                qValues = preset?.qValues ?: List(5) { 1f }
+                                saveCurveSettings()
+                            }, modifier = Modifier.weight(1f)) {
                                 Text(name, color = if (selectedPreset == name) AccentColor else Color.LightGray)
                             }
                             TextButton(onClick = { onDeletePreset(name) }) { Text("Удалить", color = Color(0xFFFF8B9A)) }
