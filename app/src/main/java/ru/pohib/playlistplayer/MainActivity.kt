@@ -91,6 +91,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
@@ -118,6 +119,7 @@ import androidx.media3.session.SessionToken
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -2006,6 +2008,11 @@ private fun SettingsScreen(
     var showClearOfflineDialog by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var appleTokenDraft by remember(appleMusicDeveloperToken) { mutableStateOf(appleMusicDeveloperToken) }
+    val context = LocalContext.current
+    val updateScope = rememberCoroutineScope()
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateMessage by remember { mutableStateOf("Проверь наличие новых версий вручную.") }
+    var updateChecking by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -2107,6 +2114,54 @@ private fun SettingsScreen(
                     Text("Импортировать все песни медиатеки")
                 }
                 Text("Импорт личной медиатеки и воспроизведение через Apple Music пока не поддерживаются в Android-версии: официальный MusicKit SDK для Android ещё не подключён.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+        Surface(color = Color(0xAA242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Обновления приложения", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text(updateMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                updateInfo?.let { info ->
+                    if (info.isNewer) {
+                        Text("Доступна версия ${info.version}", color = Color(0xFF82DDAA), fontWeight = FontWeight.SemiBold)
+                        if (info.releaseNotes.isNotBlank()) {
+                            Text(info.releaseNotes.take(700), color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                        }
+                        OutlinedButton(onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))) }
+                                .onFailure { updateMessage = "Не удалось открыть страницу релиза." }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Открыть загрузку на GitHub") }
+                    } else {
+                        Text("Установлена последняя версия (${info.currentVersion})", color = Color(0xFF82DDAA), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        if (!updateChecking) {
+                            updateChecking = true
+                            updateMessage = "Проверяю GitHub Releases…"
+                            updateScope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { checkLatestAppRelease(context) } }
+                                result.onSuccess { info ->
+                                    updateInfo = info
+                                    updateMessage = if (info.isNewer) "Найдено обновление." else "Обновлений нет."
+                                }.onFailure { error ->
+                                    updateInfo = null
+                                    updateMessage = error.message ?: "Не удалось проверить обновления."
+                                }
+                                updateChecking = false
+                            }
+                        }
+                    },
+                    enabled = !updateChecking,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (updateChecking) {
+                        CircularProgressIndicator(Modifier.size(16.dp), color = AccentColor, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (updateChecking) "Проверка…" else "Проверить обновления")
+                }
+                Text("Загрузка доступна на странице официального релиза GitHub. Установка APK выполняется через Android с системным подтверждением.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
