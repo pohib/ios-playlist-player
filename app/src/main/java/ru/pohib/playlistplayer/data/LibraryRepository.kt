@@ -216,10 +216,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val remoteIds = imported.tracks.mapNotNull { it.appleMusicId }.toSet()
         val merged = imported.tracks.map { remote ->
             val old = remote.appleMusicId?.let(previousById::get)
-            if (old != null) remote.copy(
-                id = old.id, playlistId = playlistId, sortOrder = old.sortOrder,
-                addedManually = old.addedManually
-            ) else remote.copy(playlistId = playlistId, sortOrder = nextOrder++)
+            mergeSyncedTrack(remote, old, playlistId, nextOrder++)
         }
         val retained = previous.filter { old ->
             old.appleMusicId == null || old.addedManually ||
@@ -292,14 +289,9 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val mergedRemote = imported.tracks.map { remote ->
             val previous = remote.yandexId?.let(previousByYandexId::get)
             if (previous != null) {
-                remote.copy(
-                    id = previous.id,
-                    playlistId = playlistId,
-                    sortOrder = previous.sortOrder,
-                    addedManually = previous.addedManually
-                )
+                mergeSyncedTrack(remote, previous, playlistId, nextOrder++)
             } else {
-                remote.copy(playlistId = playlistId, sortOrder = nextOrder++)
+                mergeSyncedTrack(remote, null, playlistId, nextOrder++)
             }
         }
         val retainedLocal = previousTracks.filter { oldTrack ->
@@ -364,10 +356,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val remoteIds = imported.tracks.mapNotNull { it.vkAudioId }.toSet()
         val merged = imported.tracks.map { remote ->
             val old = remote.vkAudioId?.let(previousById::get)
-            if (old != null) remote.copy(
-                id = old.id, playlistId = playlistId, sortOrder = old.sortOrder,
-                addedManually = old.addedManually
-            ) else remote.copy(playlistId = playlistId, sortOrder = nextOrder++)
+            mergeSyncedTrack(remote, old, playlistId, nextOrder++)
         }
         val retained = previous.filter { old ->
             old.vkAudioId == null || old.addedManually ||
