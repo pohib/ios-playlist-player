@@ -149,6 +149,21 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         else directory.walkTopDown().filter { it.isFile }.sumOf { it.length() }
     }
 
+    suspend fun clearPlaylistOfflineDownloads(playlistId: String): Int = withContext(Dispatchers.IO) {
+        val tracks = dao.getTracks(playlistId).filter { it.offlineDownload }
+        if (tracks.isNotEmpty()) {
+            dao.upsertTracks(tracks.map {
+                it.copy(localUri = null, localFilename = null, offlineDownload = false)
+            })
+        }
+        // Keep any managed file still referenced by another playlist or favorite.
+        val referencedFilenames = dao.getAllTracks().mapNotNull { it.localFilename }.toSet()
+        File(context.filesDir, "offline").listFiles()
+            ?.filter { it.isFile && it.name !in referencedFilenames }
+            ?.forEach { it.delete() }
+        tracks.size
+    }
+
     suspend fun clearOfflineDownloads(): Int = withContext(Dispatchers.IO) {
         val tracks = dao.getOfflineTracks()
         if (tracks.isNotEmpty()) {
