@@ -1166,9 +1166,9 @@ private fun PlaylistPlayerApp(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+                Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+                        Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (selected == 1 || selectedPlaylistId != null) {
@@ -1193,7 +1193,7 @@ private fun PlaylistPlayerApp(
                                 else -> "Музыка"
                             },
                             color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             modifier = Modifier.weight(1f).padding(start = 8.dp)
@@ -1828,16 +1828,16 @@ private fun ColumnScope.PlaylistDetailScreen(
         val playlistArtwork = playlistEntity?.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
             ?: coverTrack?.let { it.coverPath?.let { path -> Uri.fromFile(File(path)).toString() } ?: it.coverUrl }
         val playableTracks = remember(tracks) { tracks.filter { it.isPlayable } }
-        Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            TrackArtwork(playlistArtwork, Modifier.size(190.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(22.dp)))
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
-            Text("${tracks.size} треков", color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.bodySmall)
-            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            TrackArtwork(playlistArtwork, Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(16.dp)))
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+            Text("${tracks.size} треков", color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.labelSmall)
+            Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = Color.Transparent, shape = CircleShape, modifier = Modifier.clip(CircleShape).background(Brush.horizontalGradient(listOf(AccentColor, Violet))).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, 0) }) {
-                    Text("▶  Играть", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp))
+                    Text("▶  Играть", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
                 }
                 Surface(color = Color.White.copy(alpha = 0.09f), shape = CircleShape, modifier = Modifier.clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, playableTracks.indices.random()) }) {
-                    Text("⤨  Перемешать", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
+                    Text("⤨  Перемешать", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
         }
@@ -1877,32 +1877,44 @@ private fun ColumnScope.PlaylistDetailScreen(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(3.dp))
         if (tracks.isNotEmpty()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {
-                    selectionMode = !selectionMode
-                    selectedTrackIds = emptySet()
-                }) { Text(if (selectionMode) "Отменить выбор" else "Выбрать", color = AccentColor) }
+            Row(
+                Modifier.fillMaxWidth().height(38.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(
+                    onClick = {
+                        selectionMode = !selectionMode
+                        selectedTrackIds = emptySet()
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) { Text(if (selectionMode) "Готово" else "Выбрать", color = AccentColor, style = MaterialTheme.typography.labelMedium) }
                 if (selectionMode) {
-                    TextButton(onClick = {
-                        selectedTrackIds = if (selectedTrackIds.size == visibleTracks.size) emptySet() else visibleTracks.map { it.id }.toSet()
-                    }) { Text(if (selectedTrackIds.size == visibleTracks.size) "Снять все" else "Выбрать все", color = Color.LightGray) }
+                    TextButton(
+                        onClick = {
+                            selectedTrackIds = if (selectedTrackIds.size == visibleTracks.size) emptySet() else visibleTracks.map { it.id }.toSet()
+                        },
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                    ) { Text(if (selectedTrackIds.size == visibleTracks.size) "Снять" else "Все", color = Color.LightGray, style = MaterialTheme.typography.labelMedium) }
+                    Text("${selectedTrackIds.size}", color = Color.White, style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.weight(1f))
-                    Text("${selectedTrackIds.size}", color = Color.White)
-                }
-            }
-            if (selectionMode && selectedTrackIds.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { transferMove = false; showTransferDialog = true }) { Text("Копировать", color = AccentColor) }
-                    TextButton(onClick = { transferMove = true; showTransferDialog = true }) { Text("Переместить", color = AccentColor) }
+                    if (selectedTrackIds.isNotEmpty()) {
+                        TextButton(onClick = { transferMove = false; showTransferDialog = true },
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                        ) { Text("Копировать", color = AccentColor, style = MaterialTheme.typography.labelSmall) }
+                        TextButton(onClick = { transferMove = true; showTransferDialog = true },
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
+                        ) { Text("Переместить", color = AccentColor, style = MaterialTheme.typography.labelSmall) }
+                    }
                 }
             }
             IosSearchField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = "Найти трек или исполнителя",
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)
             )
             TextButton(onClick = {
                 sortMode = when (sortMode) {
@@ -1912,7 +1924,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                     else -> "Добавлены"
                 }
             }) {
-                Text("Сортировка: $sortMode", color = AccentColor)
+                Text("Сортировка · $sortMode", color = AccentColor, style = MaterialTheme.typography.labelSmall)
             }
         }
         if (tracks.isEmpty()) {
@@ -1920,7 +1932,7 @@ private fun ColumnScope.PlaylistDetailScreen(
         } else if (visibleTracks.isEmpty()) {
             Text("По запросу ничего не найдено", color = Color.LightGray)
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 items(visibleTracks, key = { it.id }) { track ->
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     Row(
@@ -1929,11 +1941,11 @@ private fun ColumnScope.PlaylistDetailScreen(
                             .hapticClickable(hapticsEnabled = hapticsEnabled) {
                                 if (selectionMode) selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
                                 else onPlayTrack(tracks, tracks.indexOf(track))
-                            }.padding(horizontal = 10.dp, vertical = 8.dp),
+                            }.padding(horizontal = 8.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)))
-                        Column(Modifier.weight(1f).padding(start = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+                        Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Text(track.artist, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
@@ -1942,7 +1954,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                             Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) AccentColor else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
                         } else {
                             Box {
-                                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.LightGray, modifier = Modifier.size(20.dp)) }
+                                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.LightGray, modifier = Modifier.size(20.dp)) }
                                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                     if (track.isPlayable) {
                                         DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { onPlayNext(track); menuExpanded = false })
@@ -2542,10 +2554,10 @@ private fun MiniPlayer(
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(16.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
             .hapticClickable(hapticsEnabled = hapticsEnabled, onClick = onExpand)
     ) {
         Column(
@@ -2556,38 +2568,38 @@ private fun MiniPlayer(
             )
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AnimatedTrackArtwork(
                     artworkUri,
-                    Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)).graphicsLayer {
+                    Modifier.size(38.dp).clip(RoundedCornerShape(8.dp)).graphicsLayer {
                         scaleX = coverScale
                         scaleY = coverScale
                     },
                     enabled = coverAnimationEnabled && playing
                 )
-                Column(Modifier.weight(1f).padding(start = 11.dp, end = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(Modifier.weight(1f).padding(start = 8.dp, end = 3.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(artist.ifBlank { "Локальная библиотека" }, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
-                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(34.dp)) {
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
-                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.size(38.dp)) {
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.size(32.dp)) {
                     Box(
-                        Modifier.size(34.dp).clip(CircleShape)
+                        Modifier.size(28.dp).clip(CircleShape)
                             .background(Brush.linearGradient(listOf(AccentColor, Violet))),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или поставить на паузу", tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                 }
-                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(34.dp)) {
+                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
             }
         }
@@ -2661,9 +2673,9 @@ private fun FullPlayerDialog(
             Column(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(listOf(Color(0xFF0A0A17), Color(0xFF151026), Color(0xFF21123D)))
-                ).padding(horizontal = 20.dp, vertical = 14.dp),
+                ).padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.Close, "Закрыть", tint = Color.White) }
@@ -2778,7 +2790,7 @@ private fun FullPlayerDialog(
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showQueue = true }) { Icon(Icons.Default.QueueMusic, "Очередь", tint = Color.LightGray) }
                 }
                 Box(
-                    Modifier.fillMaxWidth(0.90f).aspectRatio(1f).clip(RoundedCornerShape(28.dp))
+                    Modifier.fillMaxWidth(0.68f).aspectRatio(1f).clip(RoundedCornerShape(22.dp))
                         .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.025f))))
                         .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.38f), Violet.copy(alpha = 0.34f))), RoundedCornerShape(28.dp)),
                     contentAlignment = Alignment.Center
@@ -2795,11 +2807,11 @@ private fun FullPlayerDialog(
                         SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
                     }
                 }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(title, color = Color.White, style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold, maxLines = 2)
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold, maxLines = 1)
                     Text(artist.ifBlank { "Локальная библиотека" }, color = Color.LightGray,
-                        style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                     Slider(
                         value = positionMs.coerceAtMost(durationMs.coerceAtLeast(1L)).toFloat(),
                         onValueChange = { onSeek(it.toLong()) },
