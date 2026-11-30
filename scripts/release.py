@@ -58,7 +58,7 @@ def localize_subject(subject: str, prefix: str, category_hint: str | None = None
     if key in known:
         return known[key]
     conventional = re.match(
-        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\\((?P<scope>[^)]+)\\))?(?:!)?:\\s*(?P<subject>.+)$",
+        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\((?P<scope>[^)]+)\))?(?:!)?:\s*(?P<subject>.+)$",
         normalized
     )
     scope = conventional.group("scope").lower() if conventional and conventional.group("scope") else ""
