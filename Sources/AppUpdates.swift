@@ -88,7 +88,7 @@ enum AppUpdateService {
             throw AppUpdateError.ipaNotFound
         }
 
-        let buildPattern = #"(?im)^Build:\\s*(\\d+)\\s*$"#
+        let buildPattern = #"(?im)^Build:\s*(\d+)\s*$"#
         let latestBuild = release.body.flatMap { body -> Int? in
             guard let range = body.range(of: buildPattern, options: .regularExpression) else { return nil }
             let value = body[range].split(whereSeparator: { !$0.isNumber }).last
