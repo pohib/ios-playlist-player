@@ -1255,7 +1255,12 @@ private fun PlaylistPlayerApp(
                             modifier = Modifier.weight(1f).padding(start = 8.dp)
                         )
                         if (selected == 0 && selectedPlaylistId == null) {
-                            IconButton(onClick = { editingPlaylists = !editingPlaylists }, modifier = Modifier.size(36.dp)) {
+                            IconButton(
+                                onClick = { editingPlaylists = !editingPlaylists },
+                                modifier = Modifier.padding(start = 5.dp, end = 5.dp).size(36.dp)
+                                    .clip(CircleShape)
+                                    .background(if (editingPlaylists) AccentColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.045f))
+                            ) {
                                 Icon(Icons.Default.Edit, contentDescription = if (editingPlaylists) "Готово" else "Редактировать плейлисты",
                                     tint = if (editingPlaylists) AccentColor else Color.White, modifier = Modifier.size(19.dp))
                             }
@@ -1267,12 +1272,12 @@ private fun PlaylistPlayerApp(
                             IconButton(
                                 onClick = { if (allPlaylistTracks.isNotEmpty()) onPlayTrack(allPlaylistTracks, 0) },
                                 enabled = allPlaylistTracks.isNotEmpty(),
-                                modifier = Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f))
+                                modifier = Modifier.padding(horizontal = 5.dp).size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f))
                             ) { Icon(Icons.Default.PlayArrow, contentDescription = "Слушать все плейлисты", tint = if (allPlaylistTracks.isNotEmpty()) Color.White else Color.Gray, modifier = Modifier.size(23.dp)) }
                             Box {
                                 IconButton(
                                     onClick = { showAddMenu = true },
-                                    modifier = Modifier.size(36.dp).clip(CircleShape)
+                                    modifier = Modifier.padding(start = 5.dp).size(36.dp).clip(CircleShape)
                                         .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.72f), Violet)))
                                 ) { Icon(Icons.Default.Add, contentDescription = "Добавить", tint = Color.White, modifier = Modifier.size(22.dp)) }
                                 DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
