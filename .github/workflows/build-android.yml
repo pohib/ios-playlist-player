@@ -28,18 +28,45 @@ jobs:
           gradle-version: "8.9"
       - name: Run Android unit tests
         run: gradle :app:testDebugUnitTest
-      - name: Build debug APK
-        run: gradle :app:assembleDebug
+      - name: Build Android APK
+        id: build-apk
+        env:
+          ANDROID_SIGNING_KEY_BASE64: ${{ secrets.ANDROID_SIGNING_KEY_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION_CODE="${GITHUB_RUN_NUMBER}"
+          VERSION_NAME="1.0.${GITHUB_RUN_NUMBER}"
+          if [ -n "$ANDROID_SIGNING_KEY_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/playlist-player-release.jks"
+            printf '%s' "$ANDROID_SIGNING_KEY_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            export ANDROID_KEYSTORE_PATH="$KEYSTORE_PATH"
+            gradle :app:assembleRelease -PVERSION_CODE="$VERSION_CODE" -PVERSION_NAME="$VERSION_NAME"
+            echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "apk_type=release" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Android signing secrets are not configured. Publishing a debug APK; in-app update installation will reject it if its signing certificate differs from the installed build."
+            gradle :app:assembleDebug -PVERSION_CODE="$VERSION_CODE" -PVERSION_NAME="$VERSION_NAME"
+            echo "apk_path=app/build/outputs/apk/debug/app-debug.apk" >> "$GITHUB_OUTPUT"
+            echo "apk_type=debug" >> "$GITHUB_OUTPUT"
+          fi
       - name: Publish APK to GitHub Releases
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
-          name: Android — latest build
+          name: Android — build ${{ github.run_number }}
+          body: |
+            Automated Android build.
+
+            Version: 1.0.${{ github.run_number }}
+            Version code: ${{ github.run_number }}
+            APK type: ${{ steps.build-apk.outputs.apk_type }}
           prerelease: true
           make_latest: false
           draft: false
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: ${{ steps.build-apk.outputs.apk_path }}
           overwrite_files: true
           fail_on_unmatched_files: true
           generate_release_notes: false
