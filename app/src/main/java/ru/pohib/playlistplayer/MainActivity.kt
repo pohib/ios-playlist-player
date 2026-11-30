@@ -2371,7 +2371,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                     val isCurrentTrack = track.id == playingTrackId
                     Box {
                         if (isCurrentTrack && spectrumEnabled) {
-                            SpectrumHeatmap(spectrumHistory, Modifier.matchParentSize(), height = 66.dp, opacity = 0.62f, showBackground = false)
+                            SpectrumAnalyzerBackground(spectrumHistory, Modifier.matchParentSize(), height = 66.dp, opacity = 0.72f, isActive = isPlaying)
                         }
                         Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -3000,30 +3000,74 @@ private fun EqualizerDialog(
 }
 
 @Composable
-private fun SpectrumHeatmap(
+private fun SpectrumAnalyzerBackground(
     history: List<List<Float>>,
     modifier: Modifier = Modifier,
     height: androidx.compose.ui.unit.Dp = 104.dp,
     opacity: Float = 1f,
-    showBackground: Boolean = true
+    isActive: Boolean = true,
+    heightFraction: Float = 0.92f
 ) {
-    Canvas(modifier.height(height).clip(RoundedCornerShape(10.dp)).then(if (showBackground) Modifier.background(Color(0xFF100D22)) else Modifier)) {
-        val columns = history.takeLast(72)
-        val rows = AudioSpectrumCapture.BAR_COUNT
-        if (columns.isEmpty()) return@Canvas
-        val cellWidth = size.width / columns.size
-        val cellHeight = size.height / rows
-        columns.forEachIndexed { column, frame ->
-            frame.take(rows).forEachIndexed { bin, raw ->
-                val level = raw.coerceIn(0f, 1f)
-                val color = Color(
-                    red = (0.18f + level * 0.82f).coerceIn(0f, 1f),
-                    green = (0.08f + level * 0.48f).coerceIn(0f, 1f),
-                    blue = (0.32f + (1f - level) * 0.52f).coerceIn(0f, 1f),
-                    alpha = (0.35f + level * 0.65f) * opacity.coerceIn(0f, 1f)
-                )
-                drawRect(color, Offset(column * cellWidth, (rows - 1 - bin) * cellHeight), Size(cellWidth + 0.4f, cellHeight + 0.4f))
-            }
+    val transition = rememberInfiniteTransition(label = "spectrum-analyzer")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI.toFloat() * 2f),
+        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart),
+        label = "spectrum-analyzer-phase"
+    )
+    val frame = history.lastOrNull()
+    Canvas(modifier.then(if (height > 0.dp) Modifier.height(height) else Modifier)) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        val count = AudioSpectrumCapture.BAR_COUNT
+        val gap = (2.dp.toPx()).coerceAtMost(size.width / (count * 3f))
+        val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1f)
+        val activePhase = if (isActive) phase else 0f
+        val maxHeight = size.height * heightFraction.coerceIn(0.15f, 1f)
+        val colors = listOf(
+            Color(0xFF38D9F5),
+            Color(0xFF6D82FF),
+            Color(0xFFC45BFF),
+            Color(0xFFFF63C7)
+        )
+        for (index in 0 until count) {
+            val measured = frame?.getOrNull(index)?.coerceIn(0f, 1f)
+            val x = index * (barWidth + gap)
+            val wave = (kotlin.math.sin(index * 0.47f + activePhase) * 0.5f + 0.5f)
+            val fallbackEnvelope = 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(index * 0.19f + activePhase * 0.82f))
+            val fallbackRipple = 0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(index * 0.43f - activePhase * 1.35f))
+            val lowBias = 0.38f + 0.62f * kotlin.math.exp(-((index - 8f) / 13f).let { it * it })
+            val fallback = (fallbackEnvelope * fallbackRipple * lowBias).coerceIn(0.06f, 0.96f)
+            val rawLevel = measured ?: fallback
+            val level = (rawLevel * (0.965f + wave * 0.07f)).coerceIn(0.035f, 1f)
+            val barHeight = (maxHeight * level).coerceAtLeast(2.dp.toPx())
+            val top = size.height - barHeight
+            val radius = (barWidth * 0.48f).coerceAtMost(4.dp.toPx())
+            val barSize = Size(barWidth, barHeight)
+            val topLeft = Offset(x, top)
+            val gradient = Brush.verticalGradient(
+                colors = colors.mapIndexed { colorIndex, color ->
+                    color.copy(alpha = (0.28f + colorIndex * 0.19f) * opacity.coerceIn(0f, 1f))
+                },
+                startY = size.height,
+                endY = top
+            )
+            // Soft bloom under the bar gives the same luminous, glassy character as iOS.
+            drawRoundRect(
+                brush = Brush.verticalGradient(listOf(colors[2].copy(alpha = 0.10f * opacity), Color.Transparent)),
+                topLeft = Offset(x - barWidth * 0.18f, top - 3.dp.toPx()),
+                size = Size(barWidth * 1.36f, barHeight + 6.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius * 1.4f)
+            )
+            drawRoundRect(brush = gradient, topLeft = topLeft, size = barSize,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius))
+            val peakLevel = (level + 0.08f + wave * 0.045f).coerceIn(0.05f, 1f)
+            val peakY = size.height - maxHeight * peakLevel
+            drawRoundRect(
+                color = Color.White.copy(alpha = (0.24f + wave * 0.20f) * opacity.coerceIn(0f, 1f)),
+                topLeft = Offset(x, peakY),
+                size = Size(barWidth, 2.dp.toPx().coerceAtMost(barWidth)),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+            )
         }
     }
 }
@@ -3170,7 +3214,7 @@ private fun MiniPlayer(
                 }
             }
             if (spectrumEnabled) {
-                SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth(), height = 28.dp, opacity = 0.42f, showBackground = false)
+                SpectrumAnalyzerBackground(spectrumHistory, Modifier.fillMaxWidth(), height = 28.dp, opacity = 0.56f, isActive = playing)
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
@@ -3273,6 +3317,17 @@ private fun FullPlayerDialog(
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                         listOf(Color(0xC9080812), Color(0xB817132B), Color(0xD9301747))
                     )))
+                }
+                if (spectrumEnabled) {
+                    // The analyzer is a full-player background layer, not a decoration clipped to the cover.
+                    SpectrumAnalyzerBackground(
+                        history = spectrumHistory,
+                        modifier = Modifier.fillMaxSize(),
+                        height = 0.dp,
+                        opacity = if (playing) 0.34f else 0.10f,
+                        isActive = playing,
+                        heightFraction = 0.88f
+                    )
                 }
                 Column(
                     Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).verticalScroll(rememberScrollState()),
@@ -3420,9 +3475,6 @@ private fun FullPlayerDialog(
                             },
                             enabled = coverAnimationEnabled && playing
                         )
-                        if (spectrumEnabled) {
-                            SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp))
-                        }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
