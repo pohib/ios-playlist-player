@@ -147,6 +147,10 @@ Android развивается в отдельной ветке `android-port`. 
 7. **Адаптивность и доступность:** планшеты, landscape, системный масштаб шрифта, TalkBack и контрастность.
 8. **Обновление приложения:** постоянный release keystore, тестирование обновления поверх предыдущей версии и PackageInstaller.
 
+
+
+CI note: Robolectric's runtime artifact resolver is configured to use `https://repo.maven.apache.org/maven2` via the Gradle `Test` task system property. This is separate from Gradle's normal dependency repositories and avoids relying on the `repo1.maven.org` alias in GitHub Actions.
+
 ## Критерий готовности Android-порта
 
 Android можно считать функционально близким к iOS только после того, как:
