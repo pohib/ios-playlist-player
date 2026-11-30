@@ -30,4 +30,5 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.playlistplayer
         CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
