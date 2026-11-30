@@ -1,15 +1,9 @@
 package ru.pohib.playlistplayer.playback
 
-import android.media.audiofx.Equalizer
-import android.media.audiofx.Visualizer
-import kotlin.math.ln
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sqrt
-
 /**
- * Device audio effects bound to the Media3 audio session.
- * The five logical controls mirror the iOS reference frequencies.
+ * Controller for the app-owned parametric EQ. Audio processing itself runs in the
+ * Media3 PCM pipeline; Android's device-specific Equalizer is intentionally not
+ * attached, avoiding a second, differently-shaped EQ curve.
  */
 class AudioEffectsController {
     companion object {
@@ -27,53 +21,28 @@ class AudioEffectsController {
         )
     }
 
-    private var effect: Equalizer? = null
-    private var attachedSessionId: Int = 0
     var available: Boolean = false
         private set
 
     fun attach(sessionId: Int) {
-        if (sessionId <= 0 || sessionId == attachedSessionId) return
-        release()
-        runCatching {
-            effect = Equalizer(0, sessionId).also { it.enabled = true }
-            attachedSessionId = sessionId
-            available = true
-        }.onFailure {
-            effect?.release()
-            effect = null
-            attachedSessionId = 0
-            available = false
-        }
+        available = sessionId > 0
     }
 
     fun setEnabled(enabled: Boolean) {
-        runCatching { effect?.enabled = enabled }
+        ParametricEqSettings.updateEnabled(enabled)
     }
 
     fun apply(gains: List<Float>) {
-        val eq = effect ?: return
-        if (gains.size != 5) return
-        runCatching {
-            val range = eq.bandLevelRange
-            val bandCount = eq.numberOfBands.toInt()
-            for (band in 0 until bandCount) {
-                val centerHz = eq.getCenterFreq(band.toShort()).toInt() / 1000
-                val logical = frequenciesHz.indices.minByOrNull {
-                    kotlin.math.abs(frequenciesHz[it] - centerHz)
-                } ?: 0
-                val millibels = (gains[logical] * 100f).toInt()
-                    .coerceIn(range[0].toInt(), range[1].toInt())
-                eq.setBandLevel(band.toShort(), millibels.toShort())
-            }
+        if (gains.size == 5) ParametricEqSettings.updateGains(gains)
+    }
+
+    fun setCurve(frequencies: List<Float>, qValues: List<Float>) {
+        if (frequencies.size == 5 && qValues.size == 5) {
+            ParametricEqSettings.updateCurve(frequencies, qValues)
         }
     }
 
     fun release() {
-        runCatching { effect?.enabled = false }
-        runCatching { effect?.release() }
-        effect = null
-        attachedSessionId = 0
         available = false
     }
 }
