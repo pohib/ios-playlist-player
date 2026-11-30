@@ -4,6 +4,7 @@ import android.media.audiofx.Visualizer
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -104,7 +105,7 @@ internal object SpectrumFftProcessor {
             val normalizedMagnitude = (rmsMagnitude / FFT_BYTE_SCALE).coerceAtLeast(0.0001f)
             val db = 20f * (ln(normalizedMagnitude) / ln(10f))
             val linearLevel = ((db - FLOOR_DB) / (CEILING_DB - FLOOR_DB)).coerceIn(0f, 1f)
-            val target = linearLevel.toDouble().let { kotlin.math.pow(it, 0.86).toFloat() }
+            val target = linearLevel.pow(0.86f)
 
             val old = previous.getOrNull(bar)?.coerceIn(0f, 1f) ?: target
             val coefficient = if (target > old) ATTACK else RELEASE
