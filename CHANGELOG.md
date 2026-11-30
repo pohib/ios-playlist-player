@@ -1,3 +1,4 @@
+- Добавлен Robolectric-тест миграции Room v1 → v3: создаётся база старой схемы с реальными записями, выполняются обе миграции, проверяется сохранность плейлиста/трека, значение `isPinned` по умолчанию и новые поля Apple Music. Миграции вынесены в общий массив, который использует и production builder, и тест.
 - Исправлена конфигурация Robolectric в CI: загрузка Android runtime теперь направлена на канонический endpoint Maven Central (`repo.maven.apache.org`), а не на `repo1.maven.org`. Тесты не отключались и не ослаблялись.
 ## Android port — unreleased
 
