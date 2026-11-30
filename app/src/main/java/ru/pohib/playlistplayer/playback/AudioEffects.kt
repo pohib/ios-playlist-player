@@ -1,5 +1,11 @@
 package ru.pohib.playlistplayer.playback
 
+import android.media.audiofx.Visualizer
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
 /**
  * Controller for the app-owned parametric EQ. Audio processing itself runs in the
  * Media3 PCM pipeline; Android's device-specific Equalizer is intentionally not
