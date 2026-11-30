@@ -236,6 +236,7 @@ class MainActivity : ComponentActivity() {
     private var queueIndex by mutableIntStateOf(0)
     private var queueLoadGeneration = 0L
     private var queueResolving = false
+    private var appRepeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingTrackAudio by mutableStateOf<TrackEntity?>(null)
@@ -758,7 +759,10 @@ class MainActivity : ComponentActivity() {
                 onPrevious = { skipToPrevious() },
                 onNext = { skipToNext() },
                 onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
-                onToggleRepeat = { controller?.let { it.repeatMode = if (it.repeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF } },
+                onToggleRepeat = {
+                    appRepeatMode = if (appRepeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
+                    repeatEnabled = appRepeatMode != Player.REPEAT_MODE_OFF
+                },
                 onSeek = { value -> controller?.seekTo(value) },
                 onVolumeChange = { value ->
                     volume = value.coerceIn(0f, 1f)
@@ -805,7 +809,6 @@ class MainActivity : ComponentActivity() {
                         player.addListener(object : Player.Listener {
                             override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; updateKeepScreenAwake() }
                             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
-                            override fun onRepeatModeChanged(repeatMode: Int) { repeatEnabled = repeatMode != Player.REPEAT_MODE_OFF }
                             override fun onPlaybackStateChanged(playbackState: Int) {
                                 if (playbackState == Player.STATE_ENDED) {
                                     if (sleepAfterTrack) {
@@ -980,7 +983,7 @@ class MainActivity : ComponentActivity() {
         }
         val previousIndex = when {
             queueIndex > 0 -> queueIndex - 1
-            active?.repeatMode == Player.REPEAT_MODE_ALL -> tracks.lastIndex
+            appRepeatMode == Player.REPEAT_MODE_ALL -> tracks.lastIndex
             else -> queueIndex
         }
         playQueue(tracks, previousIndex)
@@ -991,7 +994,7 @@ class MainActivity : ComponentActivity() {
         if (tracks.isEmpty()) return
         if (queueIndex + 1 < tracks.size) {
             playQueue(tracks, queueIndex + 1)
-        } else if (controller?.repeatMode == Player.REPEAT_MODE_ALL) {
+        } else if (appRepeatMode == Player.REPEAT_MODE_ALL) {
             playQueue(tracks, 0)
         } else {
             controller?.pause()
