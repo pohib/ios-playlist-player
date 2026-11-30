@@ -118,9 +118,18 @@ final class PlayerManager: ObservableObject {
 
     func togglePlay() {
         guard currentTrack != nil else { return }
-        if isAppleMusicActive {
-            if appleMusicPlayer.state.playbackStatus == .playing { pauseNow() } else { resume() }
-        } else if active.isPlaying { pauseNow() } else { resume() }
+
+        // Control Center may send togglePlayPause while the published Now Playing
+        // state and the active backend are briefly out of sync. Treat either source
+        // reporting playback as authoritative so a pause request never resumes audio.
+        let backendIsPlaying = isAppleMusicActive
+            ? appleMusicPlayer.state.playbackStatus == .playing
+            : active.isPlaying
+        if isPlaying || backendIsPlaying {
+            pauseNow()
+        } else {
+            resume()
+        }
     }
 
     private func resume() {
