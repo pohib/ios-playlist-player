@@ -121,7 +121,8 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
 
         val raw = when (band) {
             0 -> {
-                val shelfAlpha = s / 2.0 * sqrt((a + 1.0 / a) * 0.0 + 2.0)
+                val shelfSlope = (1.0 / q).coerceIn(0.3, 2.0)
+                val shelfAlpha = s / 2.0 * sqrt((a + 1.0 / a) * (1.0 / shelfSlope - 1.0) + 2.0)
                 val beta = 2.0 * sqrt(a) * shelfAlpha
                 val b0 = a * ((a + 1.0) - (a - 1.0) * c + beta)
                 val b1 = 2.0 * a * ((a - 1.0) - (a + 1.0) * c)
