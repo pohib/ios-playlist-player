@@ -886,15 +886,37 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
 
-            // Resolve every item concurrently and publish the queue in one ordered update.
-            val semaphore = Semaphore(4)
+            // Resolve and start the tapped track first; playlist expansion must not block playback.
+            val selectedItem = runCatching { mediaItemFor(selected) }
+                .onFailure { error ->
+                    android.util.Log.e("PlaylistPlayer", "Не удалось запустить трек: ${selected.title}", error)
+                    importMessage = error.message ?: "Не удалось получить аудио для «${selected.title}»."
+                }
+                .getOrNull()
+            if (generation != queueLoadGeneration || controller !== active) return@launch
+            if (selectedItem == null) {
+                if (importMessage.isNullOrBlank()) {
+                    importMessage = "Не удалось получить аудио для «${selected.title}». Проверь источник или привяжи локальный файл."
+                }
+                return@launch
+            }
+
+            queueTracks = listOf(selected)
+            queueIndex = 0
+            importMessage = null
+            active.setMediaItem(selectedItem)
+            active.prepare()
+            active.play()
+
+            // Resolve the remaining tracks in the background, then insert them around the playing item.
+            val semaphore = Semaphore(2)
             val resolved = coroutineScope {
-                tracks.mapIndexed { index, track ->
-                    async(Dispatchers.IO) {
+                tracks.mapIndexedNotNull { index, track ->
+                    if (index == startIndex) null else async(Dispatchers.IO) {
                         semaphore.withPermit {
                             index to runCatching { mediaItemFor(track) }
                                 .onFailure { error ->
-                                    android.util.Log.w("PlaylistPlayer", "Не удалось разрешить трек: ${track.title}", error)
+                                    android.util.Log.w("PlaylistPlayer", "Не удалось добавить в очередь: ${track.title}", error)
                                 }
                                 .getOrNull()
                         }
@@ -903,20 +925,20 @@ class MainActivity : ComponentActivity() {
             }
             if (generation != queueLoadGeneration || controller !== active) return@launch
 
-            val playable = resolved.mapNotNull { (index, item) -> item?.let { index to it } }
-            val selectedPosition = playable.indexOfFirst { it.first == startIndex }
-            if (selectedPosition < 0) {
-                importMessage = "Не удалось получить аудио для «${selected.title}». Проверь источник или привяжи локальный файл."
-                return@launch
-            }
+            val before = resolved.filter { it.first < startIndex && it.second != null }
+            val after = resolved.filter { it.first > startIndex && it.second != null }
+            val beforeItems = before.mapNotNull { it.second }
+            val afterItems = after.mapNotNull { it.second }
 
-            queueTracks = playable.map { (index, _) -> tracks[index] }
-            queueIndex = selectedPosition
-            active.setMediaItems(playable.map { it.second }, selectedPosition, 0L)
-            active.prepare()
-            active.play()
+            if (beforeItems.isNotEmpty()) active.addMediaItems(0, beforeItems)
+            if (afterItems.isNotEmpty()) active.addMediaItems(active.mediaItemCount, afterItems)
+
+            queueTracks = before.map { tracks[it.first] } + selected + after.map { tracks[it.first] }
+            queueIndex = before.size
             val skipped = tracks.size - queueTracks.size
-            importMessage = if (skipped > 0) "В очередь добавлено ${queueTracks.size} из ${tracks.size} треков; недоступно: $skipped" else null
+            importMessage = if (skipped > 0) {
+                "В очередь добавлено ${queueTracks.size} из ${tracks.size} треков; недоступно: $skipped"
+            } else null
         }
     }
 
