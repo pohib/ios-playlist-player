@@ -451,19 +451,16 @@ struct SleepTimerSheet: View {
                             }
                         }
                     }
-                    Section {
-                        Stepper("Своя длительность: \(customMinutes) мин",
-                                value: $customMinutes, in: 1...240, step: 1)
-                        Button("Запустить таймер на \(customMinutes) мин") {
-                            player.setSleepTimer(minutes: customMinutes)
-                            dismiss()
-                        }
-                        .fontWeight(.semibold)
-                    } header: {
-                        Text("Произвольное время")
-                    } footer: {
-                        Text("Можно задать от 1 до 240 минут с шагом в одну минуту.")
+                    Text("Произвольное время")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Stepper("Своя длительность: \(customMinutes) мин",
+                            value: $customMinutes, in: 1...240, step: 1)
+                    Button("Запустить таймер на \(customMinutes) мин") {
+                        player.setSleepTimer(minutes: customMinutes)
+                        dismiss()
                     }
+                    .fontWeight(.semibold)
                     Button("После этого трека") {
                         player.sleepAfterCurrentTrack()
                         dismiss()

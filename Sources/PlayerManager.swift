@@ -447,6 +447,7 @@ final class PlayerManager: ObservableObject {
             if remaining <= 0 {
                 sleepDeadline = nil
                 clock.sleepRemaining = nil
+                sleepTimerMinutes = nil
                 pauseNow()
             } else {
                 clock.sleepRemaining = remaining

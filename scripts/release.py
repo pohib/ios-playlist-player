@@ -45,7 +45,7 @@ def app_code_changed() -> bool:
 
 def localize_subject(subject: str, prefix: str, category_hint: str | None = None) -> str:
     """Keep release notes in Russian even when commit subjects use English."""
-    normalized = re.sub(r"\\s+", " ", subject).strip()
+    normalized = re.sub(r"\s+", " ", subject).strip()
     if not re.search(r"[A-Za-z]", normalized):
         return normalized
     known = {
@@ -57,8 +57,16 @@ def localize_subject(subject: str, prefix: str, category_hint: str | None = None
     key = normalized.lower().rstrip(".")
     if key in known:
         return known[key]
-    scope_match = re.match(r"^([a-zA-Z_-]+)\\s*:", normalized)
-    scope = scope_match.group(1).lower() if scope_match else ""
+    conventional = re.match(
+        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\\((?P<scope>[^)]+)\\))?(?:!)?:\\s*(?P<subject>.+)$",
+        normalized
+    )
+    scope = conventional.group("scope").lower() if conventional and conventional.group("scope") else ""
+    if conventional:
+        normalized = conventional.group("subject").strip()
+        key = normalized.lower().rstrip(".")
+        if key in known:
+            return known[key]
     scopes = {
         "player": "плеера", "playback": "воспроизведения", "settings": "настроек",
         "library": "медиатеки", "playlist": "плейлистов", "ui": "интерфейса",

@@ -28,8 +28,8 @@ class ReleaseVersionTests(unittest.TestCase):
 
     def test_generic_english_subject_never_leaks_into_changelog(self):
         self.assertEqual(
-            localize_subject("repair queue handling", "fix", "Fixed"),
-            "Исправлена работа приложения."
+            localize_subject("fix(player): repair queue handling", "fix", "Fixed"),
+            "Исправлена работа раздела плеера."
         )
         self.assertEqual(
             localize_subject("Исправлена работа очереди", "fix", "Fixed"),
