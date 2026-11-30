@@ -426,6 +426,12 @@ struct SleepTimerSheet: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var clock: PlaybackClock
     @Environment(\.dismiss) private var dismiss
+    @State private var customMinutes = 20
+
+    private var remainingText: String {
+        let seconds = max(0, Int(ceil(clock.sleepRemaining ?? 0)))
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
 
     var body: some View {
         NavigationStack {
@@ -439,15 +445,33 @@ struct SleepTimerSheet: View {
                             HStack {
                                 Text("\(minutes) минут")
                                 Spacer()
-                                if clock.sleepRemaining != nil && abs((clock.sleepRemaining ?? 0) - Double(minutes * 60)) < 2 {
+                                if player.sleepTimerMinutes == minutes {
                                     Image(systemName: "checkmark").foregroundStyle(Theme.accentA)
                                 }
                             }
                         }
                     }
+                    Section {
+                        Stepper("Своя длительность: \(customMinutes) мин",
+                                value: $customMinutes, in: 1...240, step: 1)
+                        Button("Запустить таймер на \(customMinutes) мин") {
+                            player.setSleepTimer(minutes: customMinutes)
+                            dismiss()
+                        }
+                        .fontWeight(.semibold)
+                    } header: {
+                        Text("Произвольное время")
+                    } footer: {
+                        Text("Можно задать от 1 до 240 минут с шагом в одну минуту.")
+                    }
                     Button("После этого трека") {
                         player.sleepAfterCurrentTrack()
                         dismiss()
+                    }
+                }
+                if let _ = clock.sleepRemaining {
+                    Section("Активный таймер") {
+                        LabeledContent("До остановки", value: remainingText)
                     }
                 }
                 if clock.sleepRemaining != nil || player.sleepAfterTrack {

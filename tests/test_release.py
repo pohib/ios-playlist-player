@@ -1,5 +1,5 @@
 import unittest
-from scripts.release import Commit, bump_version, classify, version_string
+from scripts.release import Commit, bump_version, classify, localize_subject, version_string
 
 class ReleaseVersionTests(unittest.TestCase):
     def test_patch_for_fix(self):
@@ -16,6 +16,26 @@ class ReleaseVersionTests(unittest.TestCase):
     def test_non_release_commit(self):
         self.assertIsNone(classify(Commit("docs: update README", ""))[0])
         self.assertIsNone(classify(Commit("ci(release): automate publishing", ""))[0])
+    def test_english_commit_subject_is_localized(self):
+        result = classify(Commit(
+            "fix(settings): clear installer error when installation method changes", ""
+        ))
+        self.assertEqual(result[1], "Fixed")
+        self.assertEqual(
+            result[2],
+            "Сообщение об ошибке установщика скрывается при смене способа установки."
+        )
+
+    def test_generic_english_subject_never_leaks_into_changelog(self):
+        self.assertEqual(
+            localize_subject("repair queue handling", "fix", "Fixed"),
+            "Исправлена работа приложения."
+        )
+        self.assertEqual(
+            localize_subject("Исправлена работа очереди", "fix", "Fixed"),
+            "Исправлена работа очереди"
+        )
+
     def test_version_arithmetic(self):
         self.assertEqual(version_string(bump_version((1, 2, 4), "patch")), "1.2.5")
         self.assertEqual(version_string(bump_version((1, 2, 4), "minor")), "1.3.0")

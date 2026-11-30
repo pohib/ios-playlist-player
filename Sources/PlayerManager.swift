@@ -33,6 +33,7 @@ final class PlayerManager: ObservableObject {
     }
     
     @Published private(set) var sleepAfterTrack = false
+    @Published private(set) var sleepTimerMinutes: Int?
     @Published var repeatMode: RepeatMode = .off
     @Published var shuffle = false {
         didSet { if oldValue != shuffle { applyShuffle() } }
@@ -193,6 +194,7 @@ final class PlayerManager: ObservableObject {
     
     func setSleepTimer(minutes: Int?) {
         sleepAfterTrack = false
+        sleepTimerMinutes = minutes
         if let m = minutes {
             sleepDeadline = Date().addingTimeInterval(Double(m) * 60)
             clock.sleepRemaining = Double(m) * 60
@@ -203,6 +205,7 @@ final class PlayerManager: ObservableObject {
     }
 
     func sleepAfterCurrentTrack() {
+        sleepTimerMinutes = nil
         sleepDeadline = nil
         clock.sleepRemaining = nil
         sleepAfterTrack = true

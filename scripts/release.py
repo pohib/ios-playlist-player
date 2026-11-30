@@ -43,6 +43,40 @@ def app_code_changed() -> bool:
         changed = []
     return any(path.startswith("Sources/") or path in {"project.yml", "Info.plist"} for path in changed)
 
+def localize_subject(subject: str, prefix: str, category_hint: str | None = None) -> str:
+    """Keep release notes in Russian even when commit subjects use English."""
+    normalized = re.sub(r"\\s+", " ", subject).strip()
+    if not re.search(r"[A-Za-z]", normalized):
+        return normalized
+    known = {
+        "clear installer error when installation method changes":
+            "Сообщение об ошибке установщика скрывается при смене способа установки.",
+        "add custom sleep timer duration":
+            "Добавлена настройка произвольной длительности таймера сна.",
+    }
+    key = normalized.lower().rstrip(".")
+    if key in known:
+        return known[key]
+    scope_match = re.match(r"^([a-zA-Z_-]+)\\s*:", normalized)
+    scope = scope_match.group(1).lower() if scope_match else ""
+    scopes = {
+        "player": "плеера", "playback": "воспроизведения", "settings": "настроек",
+        "library": "медиатеки", "playlist": "плейлистов", "ui": "интерфейса",
+        "release": "системы обновлений", "ci": "сборки", "build": "сборки",
+        "import": "импорта", "download": "загрузки", "audio": "аудио",
+    }
+    area = scopes.get(scope)
+    category = category_hint or "Changed"
+    templates = {
+        "Added": f"Добавлены новые возможности раздела {area}." if area else "Добавлена новая возможность приложения.",
+        "Fixed": f"Исправлена работа раздела {area}." if area else "Исправлена работа приложения.",
+        "Security": f"Улучшена безопасность раздела {area}." if area else "Улучшена безопасность приложения.",
+        "Removed": f"Удалены устаревшие элементы раздела {area}." if area else "Удалены устаревшие элементы приложения.",
+        "Changed": f"Обновлена работа раздела {area}." if area else "Обновлена работа приложения.",
+    }
+    return templates.get(category, "Обновлена работа приложения.")
+
+
 def classify(commit: Commit) -> tuple[str | None, str, str]:
     text = (commit.subject + "\n" + commit.body).strip()
     lowered = text.lower()
@@ -84,6 +118,7 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
         category = "Removed"
     else:
         category = "Changed"
+    subject = localize_subject(subject, prefix, category)
     return kind, category, subject
 
 def commits_since_release() -> list[Commit]:
