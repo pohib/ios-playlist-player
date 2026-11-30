@@ -1234,9 +1234,9 @@ private fun PlaylistPlayerApp(
                 }
                 if (selected == 0) {
                     if (selectedPlaylistId == null) {
-                        LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack)
+                        LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing)
+                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, hapticsEnabled)
                     }
                 } else {
                     SettingsScreen(
@@ -1347,7 +1347,8 @@ private fun PlaylistPlayerApp(
                 onVolumeChange = onVolumeChange,
                 onSpeedChange = onSpeedChange,
                 spectrumEnabled = spectrumEnabled,
-                spectrumHistory = spectrumHistory
+                spectrumHistory = spectrumHistory,
+                hapticsEnabled = hapticsEnabled
             )
         }
     }
@@ -1368,7 +1369,8 @@ private fun ColumnScope.LibraryScreen(
     onMovePlaylist: (String, Int) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     editingPlaylists: Boolean,
-    onPlayTrack: (List<TrackEntity>, Int) -> Unit
+    onPlayTrack: (List<TrackEntity>, Int) -> Unit,
+    hapticsEnabled: Boolean
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val filteredPlaylists = remember(playlists, searchQuery) {
@@ -1565,7 +1567,7 @@ private fun ColumnScope.LibraryScreen(
                             }
                         )
                         .border(1.dp, if (editingPlaylists) AccentColor.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                        .clickable(enabled = !editingPlaylists) { onOpenPlaylist(playlist.id) },
+                        .hapticClickable(enabled = !editingPlaylists, hapticsEnabled = hapticsEnabled) { onOpenPlaylist(playlist.id) },
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     shape = RoundedCornerShape(18.dp)
                 ) {
@@ -1608,7 +1610,7 @@ private fun ColumnScope.LibraryScreen(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(Brush.linearGradient(listOf(Color(0xDD302B50), Color(0xCC1B1A32), AccentColor.copy(alpha = 0.08f))))
                             .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
-                            .clickable {
+                            .hapticClickable(hapticsEnabled = hapticsEnabled) {
                                 val sourceTracks = tracks.filter { it.playlistId == track.playlistId }.sortedBy { it.sortOrder }
                                 val index = sourceTracks.indexOfFirst { it.id == track.id }
                                 if (index >= 0) onPlayTrack(sourceTracks, index)
@@ -1715,7 +1717,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     onRefreshPlaylist: (String) -> Unit,
     sourceUrl: String?,
     removeMissingOnSync: Boolean,
-    onToggleRemoveMissing: (String, Boolean) -> Unit
+    onToggleRemoveMissing: (String, Boolean) -> Unit,
+    hapticsEnabled: Boolean
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
@@ -2562,7 +2565,8 @@ private fun FullPlayerDialog(
     onVolumeChange: (Float) -> Unit,
     onSpeedChange: () -> Unit,
     spectrumEnabled: Boolean,
-    spectrumHistory: List<List<Float>>
+    spectrumHistory: List<List<Float>>,
+    hapticsEnabled: Boolean
 ) {
     val context = LocalContext.current
     var showQueue by remember { mutableStateOf(false) }
@@ -2870,7 +2874,8 @@ private fun FullPlayerDialog(
                     showQueue = false
                 },
                 onRemove = onRemoveQueueItem,
-                onMove = onMoveQueueItem
+                onMove = onMoveQueueItem,
+                hapticsEnabled = hapticsEnabled
             )
         }
     }
@@ -2883,7 +2888,8 @@ private fun QueueDialog(
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
     onRemove: (Int) -> Unit,
-    onMove: (Int, Int) -> Unit
+    onMove: (Int, Int) -> Unit,
+    hapticsEnabled: Boolean
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
