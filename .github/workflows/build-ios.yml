@@ -34,8 +34,20 @@ jobs:
             -configuration Release \
             -derivedDataPath build \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            MARKETING_VERSION=1.2.0 \
+            INFOPLIST_KEY_CFBundleShortVersionString=1.2.0 \
+            INFOPLIST_KEY_CFBundleVersion="$GITHUB_RUN_NUMBER" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build | tee build.log
+
+      - name: Verify app version metadata
+        run: |
+          APP="build/Build/Products/Release-iphoneos/PlaylistPlayer.app"
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+          echo "Built app version: $VERSION ($BUILD)"
+          test "$VERSION" = "1.2.0"
+          test "$BUILD" = "$GITHUB_RUN_NUMBER"
 
       - name: Package unsigned .ipa
         run: |
@@ -46,7 +58,7 @@ jobs:
       - name: Generate AltStore / SideStore source
         env:
           BUILD_NUMBER: ${{ github.run_number }}
-          APP_VERSION: "1.1.0"
+          APP_VERSION: "1.2.0"
           COMMIT_SHA: ${{ github.sha }}
         run: |
           python3 - <<'PY'
@@ -77,7 +89,7 @@ jobs:
                       "version": os.environ["APP_VERSION"],
                       "buildVersion": os.environ["BUILD_NUMBER"],
                       "date": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                      "localizedDescription": "Playlist Player 1.1.0 — добавлено случайное воспроизведение всей библиотеки; улучшено определение обновлений и отображение списка изменений.",
+                      "localizedDescription": "Playlist Player 1.2.0 — добавлено воспроизведение всей медиатеки по порядку и улучшена проверка версии установленного приложения.",
                       "downloadURL": "https://github.com/pohib/ios-playlist-player/releases/download/ios-latest/PlaylistPlayer.ipa",
                       "size": ipa.stat().st_size,
                       "minOSVersion": "17.0"
@@ -92,7 +104,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ios-latest
-          name: iOS — 1.1.0
+          name: iOS — 1.2.0
           prerelease: true
           make_latest: false
           draft: false
@@ -102,19 +114,20 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           body: |
-            Version: 1.1.0
+            Version: 1.2.0
             Build: ${{ github.run_number }}
             Commit: ${{ github.sha }}
 
             ## Добавлено
-            - Случайное воспроизведение всей доступной музыки из меню добавления на главном экране.
+            - В меню добавления появилась команда воспроизведения всей медиатеки по порядку. Существующее перемешивание всей медиатеки сохранено.
 
             ## Изменено
-            - Сравнение обновлений теперь учитывает версию приложения и номер сборки отдельно.
-            - В настройках отображаются установленная и последняя версии, а также список изменений релиза.
+            - Версия и номер сборки явно записываются в Info.plist при сборке IPA.
+            - CI проверяет метаданные готового приложения и останавливает публикацию, если версия или номер сборки не совпадают с релизом.
+            - Проверка обновлений показывает фактическую версию и сборку установленного IPA.
 
-            ## Удалено
-            - Убрано ложное предложение обновиться, когда установленная версия уже актуальна.
+            ## Исправлено
+            - Исправлена причина отображения старой версии 1.0: метаданные версии теперь задаются явно и проверяются до публикации.
           generate_release_notes: false
 
       - uses: actions/upload-artifact@v4
