@@ -302,7 +302,6 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         connectPlayback()
-connectPlayback()
         setContent {
             PlaylistPlayerApp(
                 playlists = dao.observePlaylists(),
