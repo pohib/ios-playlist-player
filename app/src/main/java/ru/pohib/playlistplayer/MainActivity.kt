@@ -3631,7 +3631,14 @@ private fun MiniPlayer(
                 }
             }
             if (spectrumEnabled) {
-                SpectrumAnalyzerBackground(spectrumHistory, Modifier.fillMaxWidth(), height = 28.dp, opacity = 0.56f, isActive = playing)
+                SpectrumAnalyzerBackground(
+                    history = spectrumHistory,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+                        .clip(RoundedCornerShape(8.dp)),
+                    height = 22.dp,
+                    opacity = if (playing) 0.78f else 0.32f,
+                    isActive = playing
+                )
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
@@ -3735,17 +3742,6 @@ private fun FullPlayerDialog(
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
                         listOf(Color(0xC9080812), Color(0xB817132B), Color(0xD9301747))
                     )))
-                }
-                if (spectrumEnabled) {
-                    // The analyzer is a full-player background layer, not a decoration clipped to the cover.
-                    SpectrumAnalyzerBackground(
-                        history = spectrumHistory,
-                        modifier = Modifier.fillMaxSize(),
-                        height = 0.dp,
-                        opacity = if (playing) 0.34f else 0.10f,
-                        isActive = playing,
-                        heightFraction = 0.88f
-                    )
                 }
                 Column(
                     Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).verticalScroll(rememberScrollState()),
@@ -3903,6 +3899,16 @@ private fun FullPlayerDialog(
                             Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White.copy(alpha = 0.48f), modifier = Modifier.size(25.dp))
                         }
                     }
+                }
+                if (spectrumEnabled) {
+                    SpectrumAnalyzerBackground(
+                        history = spectrumHistory,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                        height = 26.dp,
+                        opacity = if (playing) 0.30f else 0.08f,
+                        isActive = playing
+                    )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
