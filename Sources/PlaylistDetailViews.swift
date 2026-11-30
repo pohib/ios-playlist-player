@@ -224,7 +224,7 @@ struct PlaylistDetailView: View {
                     get: { playlist.removeMissingOnSync ?? false },
                     set: { library.setRemoveMissing($0, id: playlistID) }
                 )) {
-                    Label("Удалять пропавшие при обновлении", systemImage: "trash.slash")
+                    Label("Удалять пропавшие при обновлении", systemImage: "trash")
                 }
             }
             Divider()
