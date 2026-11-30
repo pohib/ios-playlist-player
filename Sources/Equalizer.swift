@@ -348,17 +348,29 @@ struct EqualizerView: View {
     var body: some View {
         ZStack {
             AppBackground()
-            ScrollView {
-                VStack(spacing: 18) {
-                    header
-                    graphCard
-                    bandSelector
-                    fineTune
-                    presetsSection
-                    Text("Тяни точки по графику. Пунктир показывает вклад выбранной полосы: чем выше Q, тем уже её влияние.")
-                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            VStack(spacing: 0) {
+                header
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, 14)
+                    .background(.ultraThinMaterial)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.08))
+                            .frame(height: 1)
+                    }
+
+                ScrollView {
+                    VStack(spacing: 18) {
+                        graphCard
+                        bandSelector
+                        fineTune
+                        presetsSection
+                        Text("Тяни точки по графику. Пунктир показывает вклад выбранной полосы: чем выше Q, тем уже её влияние.")
+                            .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .padding(20)
                 }
-                .padding(20)
             }
         }
         .preferredColorScheme(.dark)
