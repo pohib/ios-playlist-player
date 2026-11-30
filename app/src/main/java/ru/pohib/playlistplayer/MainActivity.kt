@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
     private var yandexAuthMessage by mutableStateOf<String?>(null)
     private var yandexLoginPending by mutableStateOf(false)
     private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
+    private var queueOriginalTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var queueIndex by mutableIntStateOf(0)
     private var queueLoadGeneration = 0L
     private var queueResolving = false
@@ -641,6 +642,13 @@ class MainActivity : ComponentActivity() {
                         val insertAt = (queueIndex + 1).coerceIn(0, queueTracks.size)
                         val queuedCopy = track.copy(id = UUID.randomUUID().toString())
                         queueTracks = queueTracks.toMutableList().apply { add(insertAt, queuedCopy) }
+                        if (!shuffleEnabled) queueOriginalTracks = queueTracks
+                        else {
+                            val currentId = queueTracks.getOrNull(queueIndex)?.id
+                            val originalIndex = queueOriginalTracks.indexOfFirst { it.id == currentId }
+                            val originalInsert = (originalIndex + 1).coerceIn(0, queueOriginalTracks.size)
+                            queueOriginalTracks = queueOriginalTracks.toMutableList().apply { add(originalInsert, queuedCopy) }
+                        }
                         importMessage = "Добавлено следующим: ${track.title}"
                     }
                 },
@@ -649,6 +657,7 @@ class MainActivity : ComponentActivity() {
                         val currentId = queueTracks.getOrNull(queueIndex)?.id
                         queueTracks = queueTracks.toMutableList().apply { add(to, removeAt(from)) }
                         queueIndex = queueTracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+                        if (!shuffleEnabled) queueOriginalTracks = queueTracks
                     }
                 },
                 onBackToLibrary = { selectedPlaylistId = null },
@@ -739,7 +748,20 @@ class MainActivity : ComponentActivity() {
                 onTogglePlayback = { togglePlayback() },
                 onPrevious = { skipToPrevious() },
                 onNext = { skipToNext() },
-                onToggleShuffle = { controller?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } },
+                onToggleShuffle = {
+                    val current = queueTracks.getOrNull(queueIndex)
+                    if (!shuffleEnabled) {
+                        queueOriginalTracks = queueTracks
+                        queueTracks = if (current != null) listOf(current) + queueTracks.filterIndexed { index, _ -> index != queueIndex }.shuffled() else queueTracks.shuffled()
+                        queueIndex = 0
+                        shuffleEnabled = true
+                    } else {
+                        val currentId = current?.id
+                        queueTracks = queueOriginalTracks
+                        queueIndex = queueTracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
+                        shuffleEnabled = false
+                    }
+                },
                 onToggleRepeat = {
                     appRepeatMode = if (appRepeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
                     repeatEnabled = appRepeatMode != Player.REPEAT_MODE_OFF
@@ -759,12 +781,14 @@ class MainActivity : ComponentActivity() {
                     }
                     controller?.setPlaybackParameters(PlaybackParameters(playbackSpeed))
                 },
-                onSelectQueueItem = { index -> playQueue(queueTracks, index) },
+                onSelectQueueItem = { index -> startQueueTrack(queueTracks, index) },
                 onRemoveQueueItem = { index ->
                     if (index in queueTracks.indices) {
                         val wasCurrent = index == queueIndex
+                        val removedId = queueTracks[index].id
                         val updated = queueTracks.filterIndexed { itemIndex, _ -> itemIndex != index }
                         queueTracks = updated
+                        queueOriginalTracks = queueOriginalTracks.filterNot { it.id == removedId }
                         if (updated.isEmpty()) {
                             ++queueLoadGeneration
                             queueResolving = false
@@ -886,6 +910,20 @@ class MainActivity : ComponentActivity() {
 
     private fun playQueue(tracks: List<TrackEntity>, startIndex: Int) {
         if (tracks.isEmpty() || startIndex !in tracks.indices) return
+        queueOriginalTracks = tracks
+        if (shuffleEnabled) {
+            val selected = tracks[startIndex]
+            queueTracks = listOf(selected) + tracks.filterIndexed { index, _ -> index != startIndex }.shuffled()
+            queueIndex = 0
+        } else {
+            queueTracks = tracks
+            queueIndex = startIndex
+        }
+        startQueueTrack(queueTracks, queueIndex)
+    }
+
+    private fun startQueueTrack(tracks: List<TrackEntity>, startIndex: Int) {
+        if (tracks.isEmpty() || startIndex !in tracks.indices) return
         queueTracks = tracks
         queueIndex = startIndex
         queueResolving = true
@@ -967,16 +1005,16 @@ class MainActivity : ComponentActivity() {
             appRepeatMode == Player.REPEAT_MODE_ALL -> tracks.lastIndex
             else -> queueIndex
         }
-        playQueue(tracks, previousIndex)
+        startQueueTrack(tracks, previousIndex)
     }
 
     private fun advanceQueueAutomatically() {
         val tracks = queueTracks
         if (tracks.isEmpty()) return
         if (queueIndex + 1 < tracks.size) {
-            playQueue(tracks, queueIndex + 1)
+            startQueueTrack(tracks, queueIndex + 1)
         } else if (appRepeatMode == Player.REPEAT_MODE_ALL) {
-            playQueue(tracks, 0)
+            startQueueTrack(tracks, 0)
         } else {
             controller?.pause()
             controller?.seekTo(0L)
