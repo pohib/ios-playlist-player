@@ -1813,14 +1813,26 @@ private fun ColumnScope.PlaylistDetailScreen(
         )
     }
     Column(Modifier.weight(1f)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("${tracks.size} треков", color = Color.LightGray)
-                TextButton(onClick = { onSharePlaylist(title, tracks) }) {
-                    Text("Поделиться", color = AccentColor)
+        val playlistEntity = playlists.firstOrNull { it.id == currentPlaylistId }
+        val coverTrack = tracks.firstOrNull()
+        val playlistArtwork = playlistEntity?.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
+            ?: coverTrack?.let { it.coverPath?.let { path -> Uri.fromFile(File(path)).toString() } ?: it.coverUrl }
+        val playableTracks = remember(tracks) { tracks.filter { it.isPlayable } }
+        Column(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            TrackArtwork(playlistArtwork, Modifier.size(190.dp).clip(RoundedCornerShape(22.dp)).border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(22.dp)))
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            Text("${tracks.size} треков", color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(color = Color.Transparent, shape = CircleShape, modifier = Modifier.clip(CircleShape).background(Brush.horizontalGradient(listOf(AccentColor, Violet))).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, 0) }) {
+                    Text("▶  Играть", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp))
+                }
+                Surface(color = Color.White.copy(alpha = 0.09f), shape = CircleShape, modifier = Modifier.clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, playableTracks.indices.random()) }) {
+                    Text("⤨  Перемешать", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp))
                 }
             }
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onSharePlaylist(title, tracks) }) { Text("Поделиться", color = AccentColor) }
             if (offlineBatchRunning) {
                 TextButton(onClick = onCancelOfflineDownload) {
                     Text("Отменить", color = Color(0xFFFF8B9A))
@@ -1900,60 +1912,39 @@ private fun ColumnScope.PlaylistDetailScreen(
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(visibleTracks, key = { it.id }) { track ->
+                    var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (track.id in selectedTrackIds) Color(0xFF3B2A50) else Panel)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                            .background(if (track.id in selectedTrackIds) Color(0xFF3B2A50) else Color.White.copy(alpha = 0.045f))
                             .hapticClickable(hapticsEnabled = hapticsEnabled) {
-                                if (selectionMode) {
-                                    selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
-                                } else onPlayTrack(tracks, tracks.indexOf(track))
-                            }.padding(12.dp),
+                                if (selectionMode) selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
+                                else onPlayTrack(tracks, tracks.indexOf(track))
+                            }.padding(horizontal = 10.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TrackArtwork(
-                            track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
-                            Modifier.size(52.dp).clip(RoundedCornerShape(12.dp))
-                        )
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)))
+                        Column(Modifier.weight(1f).padding(start = 11.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            Text(track.artist, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
                         }
                         if (selectionMode) {
                             Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) AccentColor else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
-                        } else if (sortMode == "Добавлены") {
-                            Column {
-                                TextButton(onClick = { onReorderTrack(track, -1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↑", color = Color.LightGray) }
-                                TextButton(onClick = { onReorderTrack(track, 1) }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) { Text("↓", color = Color.LightGray) }
+                        } else {
+                            Box {
+                                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(34.dp)) { Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.LightGray, modifier = Modifier.size(20.dp)) }
+                                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                    if (track.isPlayable) {
+                                        DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { onPlayNext(track); menuExpanded = false })
+                                        DropdownMenuItem(text = { Text("В избранное") }, onClick = { onToggleFavorite(track); menuExpanded = false })
+                                    }
+                                    DropdownMenuItem(text = { Text("Изменить название и исполнителя") }, onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist; menuExpanded = false })
+                                    if (track.source in setOf(TrackSource.VK, TrackSource.YANDEX)) {
+                                        DropdownMenuItem(text = { Text(if (track.offlineDownload) "Удалить офлайн-копию" else "Скачать офлайн") }, onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track); menuExpanded = false })
+                                    }
+                                    DropdownMenuItem(text = { Text("Удалить из плейлиста", color = Color(0xFFFF8297)) }, onClick = { onDeleteTrack(track.id); menuExpanded = false })
+                                }
                             }
-                        }
-                        if (!selectionMode &&
-                            track.source in setOf(TrackSource.VK, TrackSource.YANDEX) &&
-                            (track.offlineDownload || track.localUri.isNullOrBlank())
-                        ) {
-                            IconButton(
-                                onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track) }
-                            ) {
-                                Icon(
-                                    if (track.offlineDownload) Icons.Default.DeleteOutline else Icons.Default.Download,
-                                    if (track.offlineDownload) "Удалить офлайн-копию" else "Скачать офлайн",
-                                    tint = if (track.offlineDownload) AccentColor else Color.LightGray
-                                )
-                            }
-                        }
-                        IconButton(onClick = { onToggleFavorite(track) }, enabled = !selectionMode) {
-                            Icon(if (track.favoriteKey in favoriteKeys) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                null, tint = if (track.favoriteKey in favoriteKeys) AccentColor else Color.LightGray)
-                        }
-                        IconButton(onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist }, enabled = !selectionMode) {
-                            Icon(Icons.Default.Edit, "Изменить", tint = Color.LightGray)
-                        }
-                        IconButton(onClick = { onPlayNext(track) }, enabled = !selectionMode) {
-                            Icon(Icons.Default.QueueMusic, "Добавить следующим", tint = Color.LightGray)
-                        }
-                        IconButton(onClick = { onPlayTrack(tracks, tracks.indexOf(track)) }, enabled = !selectionMode) {
-                            Icon(Icons.Default.PlayArrow, null, tint = AccentColor)
-                        }
-                        IconButton(onClick = { onDeleteTrack(track.id) }, enabled = !selectionMode) {
-                            Icon(Icons.Default.DeleteOutline, null, tint = Color.LightGray)
                         }
                     }
                 }
@@ -2013,7 +2004,6 @@ private fun SettingsScreen(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
-        Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
         Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Цвет акцента", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -2035,7 +2025,7 @@ private fun SettingsScreen(
             }
         }
         Surface(
-            color = Color(0xAA242541),
+            color = Color(0xA61A182D),
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -2084,7 +2074,7 @@ private fun SettingsScreen(
                 )
             }
         }
-        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
+        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Apple Music", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Импорт публичных песен и плейлистов по ссылке. Для каталога нужен Developer Token; приватный ключ Apple сюда не добавляй.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
