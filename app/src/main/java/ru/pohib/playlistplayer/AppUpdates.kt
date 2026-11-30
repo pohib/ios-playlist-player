@@ -11,7 +11,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -75,7 +74,7 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
         val currentName = installed.versionName ?: "0.0.0"
         val releaseName = release.optString("name").ifBlank { "Android build" }
         return AppUpdateInfo(
-            version = releaseName,
+            version = if (versionCode > 0L) "1.0.$versionCode" else releaseName,
             currentVersion = currentName,
             currentVersionCode = currentCode,
             releaseNotes = release.optString("body").trim(),
@@ -84,7 +83,7 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
             expectedSha256 = digest,
             downloadSize = size,
             releaseVersionCode = versionCode,
-            isNewer = versionCode == 0L || isReleaseVersionNewer(versionCode, currentCode)
+            isNewer = isReleaseVersionNewer(versionCode, currentCode)
         )
     } finally {
         connection.disconnect()
