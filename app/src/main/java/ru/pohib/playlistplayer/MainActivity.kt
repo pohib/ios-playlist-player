@@ -301,14 +301,8 @@ class MainActivity : ComponentActivity() {
             Violet = AccentGradientPalette[accentColorName] ?: Violet
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
-        lifecycleScope.launch {
-            dao.upsertPlaylist(PlaylistEntity(
-                id = LibraryIds.FAVORITES,
-                title = "Избранное",
-                sortOrder = Int.MIN_VALUE
-            ))
-        }
         connectPlayback()
+connectPlayback()
         setContent {
             PlaylistPlayerApp(
                 playlists = dao.observePlaylists(),
@@ -380,6 +374,9 @@ class MainActivity : ComponentActivity() {
                         runCatching {
                             val device = YandexOAuthClient().requestDeviceAuthorization()
                             yandexLoginCode = device.userCode
+                            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(
+                                android.content.ClipData.newPlainText("Код подтверждения Яндекс", device.userCode)
+                            )
                             yandexAuthMessage = "Открой страницу Яндекса и подтверди вход. Приложение проверит авторизацию автоматически."
                             runCatching {
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(device.verificationUrl)))
@@ -889,48 +886,38 @@ class MainActivity : ComponentActivity() {
                 importMessage = "Плеер ещё подключается, попробуй снова через секунду"
                 return@launch
             }
-            val selectedItem = runCatching { mediaItemFor(selected) }
-                .onFailure { error -> importMessage = error.message }
-                .getOrNull()
-            if (generation != queueLoadGeneration) return@launch
-            if (selectedItem == null) {
+
+            // Resolve every item concurrently and publish the queue in one ordered update.
+            val semaphore = Semaphore(4)
+            val resolved = coroutineScope {
+                tracks.mapIndexed { index, track ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit {
+                            index to runCatching { mediaItemFor(track) }
+                                .onFailure { error ->
+                                    android.util.Log.w("PlaylistPlayer", "Не удалось разрешить трек: ${track.title}", error)
+                                }
+                                .getOrNull()
+                        }
+                    }
+                }.awaitAll().sortedBy { it.first }
+            }
+            if (generation != queueLoadGeneration || controller !== active) return@launch
+
+            val playable = resolved.mapNotNull { (index, item) -> item?.let { index to it } }
+            val selectedPosition = playable.indexOfFirst { it.first == startIndex }
+            if (selectedPosition < 0) {
                 importMessage = "Не удалось получить аудио для «${selected.title}». Проверь источник или привяжи локальный файл."
                 return@launch
             }
 
-            // Start the tapped track immediately; do not wait for every remote item in the playlist.
-            queueTracks = listOf(selected)
-            queueIndex = 0
-            active.setMediaItem(selectedItem)
+            queueTracks = playable.map { (index, _) -> tracks[index] }
+            queueIndex = selectedPosition
+            active.setMediaItems(playable.map { it.second }, selectedPosition, 0L)
             active.prepare()
             active.play()
-            importMessage = null
-
-            // Resolve remote audio URLs concurrently while preserving playlist order.
-            val semaphore = Semaphore(4)
-            val resolved = coroutineScope {
-                tracks.indices.filter { it != startIndex }.map { index ->
-                    async(Dispatchers.IO) {
-                        semaphore.withPermit { index to runCatching { mediaItemFor(tracks[index]) }.getOrNull() }
-                    }
-                }.awaitAll()
-            }
-            if (generation != queueLoadGeneration || controller !== active) return@launch
-            var skipped = 0
-            resolved.filter { it.first > startIndex }.forEach { (index, item) ->
-                if (item == null) skipped++ else {
-                    active.addMediaItem(active.mediaItemCount, item)
-                    queueTracks = queueTracks + tracks[index]
-                }
-            }
-            resolved.filter { it.first < startIndex }.asReversed().forEach { (index, item) ->
-                if (item == null) skipped++ else {
-                    active.addMediaItem(0, item)
-                    queueTracks = listOf(tracks[index]) + queueTracks
-                    queueIndex = active.currentMediaItemIndex.coerceAtLeast(0)
-                }
-            }
-            if (skipped > 0) importMessage = "Не удалось добавить в очередь треков: $skipped"
+            val skipped = tracks.size - queueTracks.size
+            importMessage = if (skipped > 0) "В очередь добавлено ${queueTracks.size} из ${tracks.size} треков; недоступно: $skipped" else null
         }
     }
 
@@ -1197,7 +1184,9 @@ private fun PlaylistPlayerApp(
     var showFullPlayer by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
-    val library by playlists.collectAsState(initial = emptyList())
+    val storedLibrary by playlists.collectAsState(initial = emptyList())
+
+    val library = remember(storedLibrary) { storedLibrary.filter { it.id != LibraryIds.FAVORITES } }
     val trackList by tracks.collectAsState(initial = emptyList())
     val favoriteList by favoriteTracks.collectAsState(initial = emptyList())
     val favoriteKeys = remember(favoriteList) { favoriteList.map { it.favoriteKey }.toSet() }
@@ -1300,7 +1289,7 @@ private fun PlaylistPlayerApp(
                         if (selectedPlaylistId == null) {
                             LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
                         } else {
-                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, hapticsEnabled)
+                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, spectrumEnabled, spectrumHistory, hapticsEnabled)
                         }
                     } else {
                         SettingsScreen(
@@ -1322,7 +1311,7 @@ private fun PlaylistPlayerApp(
                     }
                     if (nowPlaying != "Ничего не воспроизводится") {
                         MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled,
-                            positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled,
+                            positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled, spectrumEnabled, spectrumHistory,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 0.dp).padding(bottom = 8.dp),
                             onExpand = { showFullPlayer = true })
                     }
@@ -1699,9 +1688,38 @@ private fun ColumnScope.LibraryScreen(
                                         }
                                     }
                                 }
-                                if (editingPlaylists) {
-                                    Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp).clip(CircleShape).background(AccentColor), contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Edit, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                        if (editingPlaylists && playlist.id != LibraryIds.FAVORITES) {
+                                    val position = filteredPlaylists.indexOfFirst { it.id == playlist.id }
+                                    Row(
+                                        Modifier.align(Alignment.TopStart).padding(6.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xD90C0B18))
+                                            .border(1.dp, AccentColor.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
+                                            .padding(horizontal = 2.dp, vertical = 1.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        TextButton(
+                                            onClick = { actionPlaylist = playlist; renameTitle = playlist.title; renameDialog = true },
+                                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) { Icon(Icons.Default.Edit, "Переименовать", tint = Color.White, modifier = Modifier.size(15.dp)) }
+                                        TextButton(
+                                            onClick = { onMovePlaylist(playlist.id, -1) },
+                                            enabled = position > 0 && filteredPlaylists.getOrNull(position - 1)?.isPinned == playlist.isPinned,
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) { Text("↑", color = Color.White) }
+                                        TextButton(
+                                            onClick = { onMovePlaylist(playlist.id, 1) },
+                                            enabled = position in 0 until filteredPlaylists.lastIndex && filteredPlaylists.getOrNull(position + 1)?.isPinned == playlist.isPinned,
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) { Text("↓", color = Color.White) }
+                                        TextButton(
+                                            onClick = { actionPlaylist = playlist; deleteDialog = true },
+                                            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) { Icon(Icons.Default.DeleteOutline, "Удалить", tint = Color(0xFFFF8297), modifier = Modifier.size(16.dp)) }
                                     }
                                 }
                             }
@@ -1806,6 +1824,9 @@ private fun ColumnScope.PlaylistDetailScreen(
     sourceUrl: String?,
     removeMissingOnSync: Boolean,
     onToggleRemoveMissing: (String, Boolean) -> Unit,
+    playingTrackId: String?,
+    spectrumEnabled: Boolean,
+    spectrumHistory: List<List<Float>>,
     hapticsEnabled: Boolean
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
@@ -2109,6 +2130,9 @@ private fun ColumnScope.PlaylistDetailScreen(
                             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Text(track.artist, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                             if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
+                            if (track.id == playingTrackId && spectrumEnabled) {
+                                SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth(), height = 20.dp, opacity = 0.52f, showBackground = false)
+                            }
                         }
                         if (selectionMode) {
                             Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) AccentColor else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
@@ -2248,11 +2272,22 @@ private fun SettingsScreen(
                     }
                 }
                 if (!yandexLoginCode.isNullOrBlank()) {
-                    Surface(color = Night, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        color = Panel,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+                    ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Код подтверждения", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
-                            Text(yandexLoginCode, color = AccentColor, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                            Text("Если браузер не открылся, перейди на страницу входа Яндекса и введи этот код.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                            Text("Код подтверждения · скопирован", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(yandexLoginCode, color = AccentColor, style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                        .setPrimaryClip(android.content.ClipData.newPlainText("Код подтверждения Яндекс", yandexLoginCode))
+                                }) { Text("Копировать", color = AccentColor) }
+                            }
+                            Text("Код уже находится в буфере обмена. Если браузер не открылся, перейди на страницу входа Яндекса и введи его.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -2683,8 +2718,14 @@ private fun EqualizerDialog(
 }
 
 @Composable
-private fun SpectrumHeatmap(history: List<List<Float>>, modifier: Modifier = Modifier) {
-    Canvas(modifier.height(104.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF100D22))) {
+private fun SpectrumHeatmap(
+    history: List<List<Float>>,
+    modifier: Modifier = Modifier,
+    height: androidx.compose.ui.unit.Dp = 104.dp,
+    opacity: Float = 1f,
+    showBackground: Boolean = true
+) {
+    Canvas(modifier.height(height).clip(RoundedCornerShape(10.dp)).then(if (showBackground) Modifier.background(Color(0xFF100D22)) else Modifier)) {
         val columns = history.takeLast(72)
         val rows = AudioSpectrumCapture.BAR_COUNT
         if (columns.isEmpty()) return@Canvas
@@ -2697,7 +2738,7 @@ private fun SpectrumHeatmap(history: List<List<Float>>, modifier: Modifier = Mod
                     red = (0.18f + level * 0.82f).coerceIn(0f, 1f),
                     green = (0.08f + level * 0.48f).coerceIn(0f, 1f),
                     blue = (0.32f + (1f - level) * 0.52f).coerceIn(0f, 1f),
-                    alpha = 0.35f + level * 0.65f
+                    alpha = (0.35f + level * 0.65f) * opacity.coerceIn(0f, 1f)
                 )
                 drawRect(color, Offset(column * cellWidth, (rows - 1 - bin) * cellHeight), Size(cellWidth + 0.4f, cellHeight + 0.4f))
             }
@@ -2788,6 +2829,8 @@ private fun MiniPlayer(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     hapticsEnabled: Boolean,
+    spectrumEnabled: Boolean,
+    spectrumHistory: List<List<Float>>,
     modifier: Modifier = Modifier,
     onExpand: () -> Unit
 ) {
@@ -2843,6 +2886,9 @@ private fun MiniPlayer(
                 HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(34.dp)) {
                     Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(23.dp))
                 }
+            }
+            if (spectrumEnabled) {
+                SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth(), height = 28.dp, opacity = 0.42f, showBackground = false)
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
                 Box(Modifier.fillMaxWidth(progress).height(3.dp).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
