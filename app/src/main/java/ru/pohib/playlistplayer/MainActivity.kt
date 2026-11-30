@@ -1180,7 +1180,7 @@ private fun PlaylistPlayerApp(
                             Icon(Icons.Default.LibraryMusic, null, tint = Color.White, modifier = Modifier.size(23.dp))
                         }
                         Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                            Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             Text("VK · Яндекс Музыка · Apple Music", color = Color(0xFFC9C6DA), style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -1609,7 +1609,7 @@ private fun ColumnScope.LibraryScreen(
                 items(filteredTracks, key = { "search-${it.id}" }) { track ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xDD302B50), Color(0xCC1B1A32), AccentColor.copy(alpha = 0.08f))))
+                            .background(Brush.linearGradient(listOf(Color(0x78302B50), Color(0x621B1A32), AccentColor.copy(alpha = 0.08f))))
                             .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
                             .hapticClickable(hapticsEnabled = hapticsEnabled) {
                                 val sourceTracks = tracks.filter { it.playlistId == track.playlistId }.sortedBy { it.sortOrder }
@@ -2015,7 +2015,7 @@ private fun SettingsScreen(
     var updateChecking by remember { mutableStateOf(false) }
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
         Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
@@ -2039,8 +2039,8 @@ private fun SettingsScreen(
             }
         }
         Surface(
-            color = Panel,
-            shape = RoundedCornerShape(20.dp),
+            color = Color(0xAA242541),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2130,8 +2130,10 @@ private fun SettingsScreen(
                             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))) }
                                 .onFailure { updateMessage = "Не удалось открыть страницу релиза." }
                         }, modifier = Modifier.fillMaxWidth()) { Text("Открыть загрузку на GitHub") }
-                    } else {
+                    } else if (info.hasAndroidApk) {
                         Text("Установлена последняя версия (${info.currentVersion})", color = Color(0xFF82DDAA), style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("В последнем релизе пока нет APK для Android.", color = Color(0xFFFFC078), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 OutlinedButton(
