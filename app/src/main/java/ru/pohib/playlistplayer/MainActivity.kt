@@ -2113,7 +2113,7 @@ private fun SettingsScreen(
                 Text("Импорт личной медиатеки и воспроизведение через Apple Music пока не поддерживаются в Android-версии: официальный MusicKit SDK для Android ещё не подключён.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Surface(color = Color(0xAA242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+        Surface(color = Color(0xA61A182D), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Обновления приложения", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(updateMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -2174,7 +2174,7 @@ private fun SettingsScreen(
             }
         }
         Text("Поведение приложения", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
