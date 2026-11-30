@@ -11,7 +11,7 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertEqual(classify(Commit("refactor: api", "BREAKING CHANGE: new API"))[0], "major")
     def test_explicit_bump_levels(self):
         self.assertEqual(classify(Commit("bump:minor", ""))[0], "minor")
-        self.assertEqual(classify(Commit("feat: add major player feature\\n\\nbump:minor", ""))[0], "minor")
+        self.assertEqual(classify(Commit("feat: add major player feature", "bump:minor"))[0], "minor")
         self.assertEqual(classify(Commit("bump:major", ""))[0], "major")
         self.assertEqual(classify(Commit("bump", ""))[0], "patch")
     def test_non_release_commit(self):
