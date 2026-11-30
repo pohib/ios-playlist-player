@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -179,6 +180,11 @@ class MainActivity : ComponentActivity() {
     private var importMessage by mutableStateOf<String?>(null)
     private var offlineStorageBytes by mutableLongStateOf(0L)
     private var offlineBatchRunning by mutableStateOf(false)
+    private var offlineBatchPlaylistId by mutableStateOf<String?>(null)
+    private var offlineBatchProcessed by mutableIntStateOf(0)
+    private var offlineBatchTotal by mutableIntStateOf(0)
+    private var offlineBatchCurrent by mutableStateOf("")
+    private var offlineBatchMessage by mutableStateOf<String?>(null)
     private var offlineBatchJob: Job? = null
     private var selectedPlaylistId by mutableStateOf<String?>(null)
     private var nowPlaying by mutableStateOf("Ничего не воспроизводится")
@@ -333,6 +339,11 @@ class MainActivity : ComponentActivity() {
                     updateKeepScreenAwake()
                 },
                 offlineBatchRunning = offlineBatchRunning,
+                offlineBatchPlaylistId = offlineBatchPlaylistId,
+                offlineBatchProcessed = offlineBatchProcessed,
+                offlineBatchTotal = offlineBatchTotal,
+                offlineBatchCurrent = offlineBatchCurrent,
+                offlineBatchMessage = offlineBatchMessage,
                 nowPlaying = nowPlaying,
                 nowPlayingArtist = nowPlayingArtist,
                 nowPlayingArtworkUri = nowPlayingArtworkUri,
@@ -458,19 +469,30 @@ class MainActivity : ComponentActivity() {
                         offlineBatchRunning = true
                         importMessage = "Подготовка офлайн-загрузки плейлиста…"
                         try {
+                            offlineBatchPlaylistId = id
+                            offlineBatchProcessed = 0
+                            offlineBatchTotal = dao.getTracks(id).count {
+                                it.source in setOf(TrackSource.VK, TrackSource.YANDEX) &&
+                                    !it.offlineDownload && it.localUri.isNullOrBlank()
+                            }
+                            offlineBatchCurrent = ""
+                            offlineBatchMessage = null
                             val result = repository.downloadPlaylistOffline(id) { done, total, title ->
                                 runOnUiThread {
-                                    importMessage = "Офлайн-загрузка: $done/$total · $title"
+                                    offlineBatchProcessed = done
+                                    offlineBatchTotal = total
+                                    offlineBatchCurrent = title
                                 }
                             }
-                            importMessage = "Офлайн сохранено: ${result.downloaded}" +
-                                if (result.failures.isNotEmpty()) ". Ошибок: ${result.failures.size}" else ""
+                            offlineBatchMessage = "Скачано: ${result.downloaded}" +
+                                if (result.failures.isNotEmpty()) " · ошибок: ${result.failures.size}" else ""
                         } catch (cancelled: CancellationException) {
-                            importMessage = "Пакетная офлайн-загрузка отменена."
+                            offlineBatchMessage = "Загрузка отменена."
                         } catch (error: Exception) {
-                            importMessage = error.message ?: "Не удалось скачать плейлист."
+                            offlineBatchMessage = error.message ?: "Не удалось скачать плейлист."
                         } finally {
                             offlineBatchRunning = false
+                            offlineBatchCurrent = ""
                             offlineBatchJob = null
                             withContext(NonCancellable) {
                                 offlineStorageBytes = repository.offlineStorageUsageBytes()
@@ -1259,7 +1281,7 @@ private fun PlaylistPlayerApp(
                         if (selectedPlaylistId == null) {
                             LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
                         } else {
-                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, hapticsEnabled)
+                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, hapticsEnabled)
                         }
                     } else {
                         SettingsScreen(
@@ -1735,6 +1757,11 @@ private fun ColumnScope.PlaylistDetailScreen(
     onRemoveOffline: (TrackEntity) -> Unit,
     onDownloadPlaylist: (String) -> Unit,
     offlineBatchRunning: Boolean,
+    offlineBatchPlaylistId: String?,
+    offlineBatchProcessed: Int,
+    offlineBatchTotal: Int,
+    offlineBatchCurrent: String,
+    offlineBatchMessage: String?,
     onCancelOfflineDownload: () -> Unit,
     onToggleFavorite: (TrackEntity) -> Unit,
     onEditTrack: (TrackEntity, String, String) -> Unit,
@@ -1859,35 +1886,93 @@ private fun ColumnScope.PlaylistDetailScreen(
         val playlistArtwork = playlistEntity?.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
             ?: coverTrack?.let { it.coverPath?.let { path -> Uri.fromFile(File(path)).toString() } ?: it.coverUrl }
         val playableTracks = remember(tracks) { tracks.filter { it.isPlayable } }
-        Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            TrackArtwork(playlistArtwork, Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(16.dp)))
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Column(Modifier.fillMaxWidth().padding(top = 0.dp, bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            TrackArtwork(playlistArtwork, Modifier.size(76.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(14.dp)))
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
             Text("${tracks.size} треков", color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.labelSmall)
-            Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = Color.Transparent, shape = CircleShape, modifier = Modifier.clip(CircleShape).background(Brush.horizontalGradient(listOf(AccentColor, Violet))).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, 0) }) {
-                    Text("▶  Играть", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+                    Text("▶  Играть", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
                 }
                 Surface(color = Color.White.copy(alpha = 0.09f), shape = CircleShape, modifier = Modifier.clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, playableTracks.indices.random()) }) {
-                    Text("⤨  Перемешать", color = Color.White, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                    Text("⤨  Перемешать", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onSharePlaylist(title, tracks) }) { Text("Поделиться", color = AccentColor) }
-            if (offlineBatchRunning) {
-                TextButton(onClick = onCancelOfflineDownload) {
-                    Text("Отменить", color = Color(0xFFFF8B9A))
-                }
-            } else if (tracks.any { it.source in setOf(ru.pohib.playlistplayer.data.TrackSource.VK, ru.pohib.playlistplayer.data.TrackSource.YANDEX) && !it.offlineDownload }) {
-                TextButton(onClick = { onDownloadPlaylist(currentPlaylistId.orEmpty()) }) {
-                    Icon(Icons.Default.Download, null, tint = AccentColor)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Скачать всё", color = AccentColor)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            TextButton(onClick = { onSharePlaylist(title, tracks) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
+                Text("Поделиться", color = AccentColor, style = MaterialTheme.typography.labelSmall)
+            }
+            Spacer(Modifier.weight(1f))
+            if (!sourceUrl.isNullOrBlank()) {
+                TextButton(onClick = { onRefreshPlaylist(currentPlaylistId.orEmpty()) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
+                    Text("Обновить", color = AccentColor, style = MaterialTheme.typography.labelSmall)
                 }
             }
-            if (!sourceUrl.isNullOrBlank()) {
-                TextButton(onClick = { onRefreshPlaylist(currentPlaylistId.orEmpty()) }) {
-                    Text("Обновить", color = AccentColor)
+        }
+        val downloadableTracks = tracks.filter {
+            it.source in setOf(TrackSource.VK, TrackSource.YANDEX) &&
+                (it.offlineDownload || it.localUri.isNullOrBlank())
+        }
+        if (downloadableTracks.isNotEmpty()) {
+            val downloadedCount = downloadableTracks.count { it.offlineDownload }
+            val totalDownloads = downloadableTracks.size
+            val isThisPlaylistDownloading = offlineBatchRunning && offlineBatchPlaylistId == currentPlaylistId
+            Surface(
+                color = Color(0xAA171626),
+                shape = RoundedCornerShape(15.dp),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.075f), RoundedCornerShape(15.dp))
+            ) {
+                Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.28f), Violet.copy(alpha = 0.16f)))), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Download, null, tint = AccentColor, modifier = Modifier.size(18.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text("Офлайн-доступ", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text("$downloadedCount из $totalDownloads треков скачано", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (downloadedCount == totalDownloads) {
+                            Text("Готово", color = Color(0xFF82DDAA), style = MaterialTheme.typography.labelSmall)
+                        } else {
+                            Text("${(downloadedCount * 100 / totalDownloads)}%", color = AccentColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    LinearProgressIndicator(
+                        progress = if (isThisPlaylistDownloading && offlineBatchTotal > 0) offlineBatchProcessed.toFloat() / offlineBatchTotal else downloadedCount.toFloat() / totalDownloads,
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+                        color = AccentColor,
+                        trackColor = Color.White.copy(alpha = 0.08f)
+                    )
+                    if (isThisPlaylistDownloading) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("Скачивание $offlineBatchProcessed из $offlineBatchTotal", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                Text(offlineBatchCurrent.ifBlank { "Подготовка файлов…" }, color = Color.LightGray, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                            TextButton(onClick = onCancelOfflineDownload, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(30.dp)) {
+                                Text("Стоп", color = Color(0xFFFF8B9A), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    } else {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onDownloadPlaylist(currentPlaylistId.orEmpty()) },
+                                enabled = downloadedCount < totalDownloads && !offlineBatchRunning,
+                                contentPadding = PaddingValues(horizontal = 13.dp, vertical = 5.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text(if (downloadedCount == 0) "Скачать все" else "Докачать", style = MaterialTheme.typography.labelSmall)
+                            }
+                            offlineBatchMessage?.takeIf { offlineBatchPlaylistId == currentPlaylistId }?.let {
+                                Text(it, color = Color.LightGray, style = MaterialTheme.typography.labelSmall, maxLines = 2, modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
                 }
             }
         }
