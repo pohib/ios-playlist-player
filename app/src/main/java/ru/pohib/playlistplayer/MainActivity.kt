@@ -228,6 +228,9 @@ class MainActivity : ComponentActivity() {
     private var eqPresetName by mutableStateOf<String?>("Плоский")
     private var eqUserPresets by mutableStateOf<Map<String, UserEqPreset>>(emptyMap())
     private var spectrumEnabled by mutableStateOf(false)
+    private var spectrumLibraryEnabled by mutableStateOf(false)
+    private var spectrumMiniPlayerEnabled by mutableStateOf(false)
+    private var spectrumFullPlayerEnabled by mutableStateOf(false)
     private var hapticsEnabled by mutableStateOf(true)
     private var keepScreenAwake by mutableStateOf(false)
     private var coverAnimationEnabled by mutableStateOf(true)
@@ -287,6 +290,17 @@ class MainActivity : ComponentActivity() {
             enableSpectrumCapture()
         } else {
             spectrumEnabled = false
+            spectrumLibraryEnabled = false
+            spectrumMiniPlayerEnabled = false
+            spectrumFullPlayerEnabled = false
+            getSharedPreferences("app-preferences", MODE_PRIVATE).edit()
+                .putBoolean("spectrum_library_enabled", false)
+                .putBoolean("spectrum_mini_enabled", false)
+                .putBoolean("spectrum_full_enabled", false)
+                .apply()
+            spectrumCapture?.stop()
+            spectrumCapture = null
+            spectrumHistory = emptyList()
             importMessage = "Для FFT-спектра требуется разрешение на анализ аудиосессии."
         }
     }
@@ -313,6 +327,11 @@ class MainActivity : ComponentActivity() {
         loadEqualizerSettings()
         getSharedPreferences("app-preferences", MODE_PRIVATE).also { prefs ->
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true)
+            val legacySpectrumEnabled = prefs.getBoolean("spectrum_enabled", false)
+            spectrumLibraryEnabled = prefs.getBoolean("spectrum_library_enabled", legacySpectrumEnabled)
+            spectrumMiniPlayerEnabled = prefs.getBoolean("spectrum_mini_enabled", legacySpectrumEnabled)
+            spectrumFullPlayerEnabled = prefs.getBoolean("spectrum_full_enabled", legacySpectrumEnabled)
+            spectrumEnabled = spectrumLibraryEnabled || spectrumMiniPlayerEnabled || spectrumFullPlayerEnabled
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
             coverAnimationEnabled = prefs.getBoolean("cover_animation_enabled", true)
             accentColorName = prefs.getString("accent_color", "pink")?.takeIf { it in AccentPalette } ?: "pink"
@@ -329,7 +348,9 @@ class MainActivity : ComponentActivity() {
                 selectedPlaylistId = selectedPlaylistId,
                 importMessage = importMessage,
                 offlineStorageBytes = offlineStorageBytes,
-                spectrumEnabled = spectrumEnabled,
+                spectrumLibraryEnabled = spectrumLibraryEnabled,
+                spectrumMiniPlayerEnabled = spectrumMiniPlayerEnabled,
+                spectrumFullPlayerEnabled = spectrumFullPlayerEnabled,
                 spectrumHistory = spectrumHistory,
                 hapticsEnabled = hapticsEnabled,
                 keepScreenAwake = keepScreenAwake,
@@ -599,7 +620,9 @@ class MainActivity : ComponentActivity() {
                     persistUserPresets()
                     persistEqualizerSettings()
                 },
-                onSpectrumToggle = { enabled -> requestSpectrumCapture(enabled) },
+                onSpectrumLibraryToggle = { enabled -> updateSpectrumSurface("library", enabled) },
+                onSpectrumMiniPlayerToggle = { enabled -> updateSpectrumSurface("mini", enabled) },
+                onSpectrumFullPlayerToggle = { enabled -> updateSpectrumSurface("full", enabled) },
                 onSetSleepTimer = { minutes ->
                     sleepAfterTrack = false
                     if (minutes == null) {
@@ -1143,6 +1166,20 @@ class MainActivity : ComponentActivity() {
         getSharedPreferences("audio-effects", MODE_PRIVATE).edit().putString("user_presets", json.toString()).apply()
     }
 
+    private fun updateSpectrumSurface(surface: String, enabled: Boolean) {
+        when (surface) {
+            "library" -> spectrumLibraryEnabled = enabled
+            "mini" -> spectrumMiniPlayerEnabled = enabled
+            "full" -> spectrumFullPlayerEnabled = enabled
+        }
+        getSharedPreferences("app-preferences", MODE_PRIVATE).edit()
+            .putBoolean("spectrum_library_enabled", spectrumLibraryEnabled)
+            .putBoolean("spectrum_mini_enabled", spectrumMiniPlayerEnabled)
+            .putBoolean("spectrum_full_enabled", spectrumFullPlayerEnabled)
+            .apply()
+        requestSpectrumCapture(spectrumLibraryEnabled || spectrumMiniPlayerEnabled || spectrumFullPlayerEnabled)
+    }
+
     private fun requestSpectrumCapture(enabled: Boolean) {
         if (!enabled) {
             spectrumEnabled = false
@@ -1258,7 +1295,9 @@ private fun PlaylistPlayerApp(
     selectedPlaylistId: String?,
     importMessage: String?,
     offlineStorageBytes: Long,
-    spectrumEnabled: Boolean,
+    spectrumLibraryEnabled: Boolean,
+    spectrumMiniPlayerEnabled: Boolean,
+    spectrumFullPlayerEnabled: Boolean,
     spectrumHistory: List<List<Float>>,
     hapticsEnabled: Boolean,
     keepScreenAwake: Boolean,
@@ -1487,7 +1526,7 @@ private fun PlaylistPlayerApp(
                         if (selectedPlaylistId == null) {
                             LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
                         } else {
-                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumEnabled, spectrumHistory, hapticsEnabled)
+                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumLibraryEnabled, spectrumHistory, hapticsEnabled)
                         }
                     } else {
                         SettingsScreen(
@@ -1499,17 +1538,21 @@ private fun PlaylistPlayerApp(
                             onClearOfflineDownloads = onClearOfflineDownloads, sleepRemainingSeconds = sleepRemainingSeconds,
                             sleepAfterTrack = sleepAfterTrack, onSetSleepTimer = onSetSleepTimer, onSleepAfterTrack = onSleepAfterTrack,
                             eqEnabled = eqEnabled, eqGains = eqGains, eqPresetName = eqPresetName, eqUserPresets = eqUserPresets,
-                            spectrumEnabled = spectrumEnabled, hapticsEnabled = hapticsEnabled, keepScreenAwake = keepScreenAwake,
+                            spectrumLibraryEnabled = spectrumLibraryEnabled, spectrumMiniPlayerEnabled = spectrumMiniPlayerEnabled,
+                             spectrumFullPlayerEnabled = spectrumFullPlayerEnabled, hapticsEnabled = hapticsEnabled, keepScreenAwake = keepScreenAwake,
                             coverAnimationEnabled = coverAnimationEnabled, accentColorName = accentColorName, onAccentColorChange = onAccentColorChange,
                             onCoverAnimationChange = onCoverAnimationChange, onHapticsChange = onHapticsChange,
                             onKeepScreenAwakeChange = onKeepScreenAwakeChange, onEqEnabledChange = onEqEnabledChange,
                             onEqGainChange = onEqGainChange, onApplyEqPreset = onApplyEqPreset, onSaveEqPreset = onSaveEqPreset,
-                            onDeleteEqPreset = onDeleteEqPreset, onSpectrumToggle = onSpectrumToggle
+                            onDeleteEqPreset = onDeleteEqPreset,
+                             onSpectrumLibraryToggle = onSpectrumLibraryToggle,
+                             onSpectrumMiniPlayerToggle = onSpectrumMiniPlayerToggle,
+                             onSpectrumFullPlayerToggle = onSpectrumFullPlayerToggle
                         )
                     }
                     if (nowPlaying != "Ничего не воспроизводится") {
                         MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled,
-                            positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled, spectrumEnabled, spectrumHistory,
+                            positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled, spectrumMiniPlayerEnabled, spectrumHistory,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 0.dp).padding(bottom = 8.dp),
                             onExpand = { showFullPlayer = true })
                     }
@@ -1592,7 +1635,7 @@ private fun PlaylistPlayerApp(
                 onRepeat = onToggleRepeat,
                 onSeek = onSeek,
                 onSpeedChange = onSpeedChange,
-                spectrumEnabled = spectrumEnabled,
+                spectrumEnabled = spectrumFullPlayerEnabled,
                 spectrumHistory = spectrumHistory,
                 hapticsEnabled = hapticsEnabled
             )
@@ -2523,7 +2566,9 @@ private fun SettingsScreen(
     eqGains: List<Float>,
     eqPresetName: String?,
     eqUserPresets: Map<String, UserEqPreset>,
-    spectrumEnabled: Boolean,
+    spectrumLibraryEnabled: Boolean,
+    spectrumMiniPlayerEnabled: Boolean,
+    spectrumFullPlayerEnabled: Boolean,
     hapticsEnabled: Boolean,
     keepScreenAwake: Boolean,
     coverAnimationEnabled: Boolean,
@@ -2537,7 +2582,9 @@ private fun SettingsScreen(
     onApplyEqPreset: (String) -> Unit,
     onSaveEqPreset: (String) -> Unit,
     onDeleteEqPreset: (String) -> Unit,
-    onSpectrumToggle: (Boolean) -> Unit
+    onSpectrumLibraryToggle: (Boolean) -> Unit,
+    onSpectrumMiniPlayerToggle: (Boolean) -> Unit,
+    onSpectrumFullPlayerToggle: (Boolean) -> Unit
 ) {
     var showClearOfflineDialog by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
@@ -2851,14 +2898,29 @@ private fun SettingsScreen(
                     }
                     TextButton(onClick = { showEqualizer = true }) { Text("Настроить", color = AccentColor) }
                 }
+                Text("Где показывать анализатор", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Анализатор спектра", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Живые градиентные полосы и пики", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        Text("В библиотеке", color = Color.White)
+                        Text("Подсветка строки текущего трека", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
-                    Switch(checked = spectrumEnabled, onCheckedChange = onSpectrumToggle)
+                    Switch(checked = spectrumLibraryEnabled, onCheckedChange = onSpectrumLibraryToggle)
                 }
-                Text("Для спектра Android запросит разрешение на анализ аудиосессии. Звук обрабатывается локально.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("В мини-плеере", color = Color.White)
+                        Text("Компактные полосы под управлением", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = spectrumMiniPlayerEnabled, onCheckedChange = onSpectrumMiniPlayerToggle)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("В полноэкранном плеере", color = Color.White)
+                        Text("Фоновый градиентный анализатор", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = spectrumFullPlayerEnabled, onCheckedChange = onSpectrumFullPlayerToggle)
+                }
+                Text("FFT-захват работает, пока включён хотя бы один вариант. Android может запросить разрешение на анализ аудиосессии; звук не записывается.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
