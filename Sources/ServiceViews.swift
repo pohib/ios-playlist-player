@@ -669,34 +669,36 @@ struct AppSettingsView: View {
         NavigationStack {
             Form {
                 Section("Вход в Яндекс Музыку") {
-                    Button {
-                        isSigningIn = true
-                        status = nil
-                        userCode = nil
-                        verificationURL = nil
-                        Task {
-                            do {
-                                try await login.signIn { code, url in
-                                    userCode = code
-                                    verificationURL = url
-                                    status = "Открой страницу Яндекса и подтверди вход кодом ниже."
+                    if YandexCredentials.token == nil {
+                        Button {
+                            isSigningIn = true
+                            status = nil
+                            userCode = nil
+                            verificationURL = nil
+                            Task {
+                                do {
+                                    try await login.signIn { code, url in
+                                        userCode = code
+                                        verificationURL = url
+                                        status = "Открой страницу Яндекса и подтверди вход кодом ниже."
+                                    }
+                                    status = "Вход выполнен. Авторизация сохранена в Keychain этого устройства."
+                                } catch is CancellationError {
+                                    status = "Вход отменён."
+                                } catch {
+                                    status = error.localizedDescription
                                 }
-                                status = "Вход выполнен. Авторизация сохранена в Keychain этого устройства."
-                            } catch is CancellationError {
-                                status = "Вход отменён."
-                            } catch {
-                                status = error.localizedDescription
+                                isSigningIn = false
                             }
-                            isSigningIn = false
+                        } label: {
+                            HStack {
+                                if isSigningIn { ProgressView() }
+                                Label(isSigningIn ? "Ожидаем подтверждение…" : "Войти через Яндекс",
+                                      systemImage: "person.crop.circle.badge.checkmark")
+                            }
                         }
-                    } label: {
-                        HStack {
-                            if isSigningIn { ProgressView() }
-                            Label(isSigningIn ? "Ожидаем подтверждение…" : "Войти через Яндекс",
-                                  systemImage: "person.crop.circle.badge.checkmark")
-                        }
+                        .disabled(isSigningIn)
                     }
-                    .disabled(isSigningIn)
 
                     if let userCode {
                         VStack(alignment: .leading, spacing: 8) {
