@@ -167,6 +167,8 @@ import ru.pohib.playlistplayer.data.TrackSource
 import ru.pohib.playlistplayer.playback.PlaybackService
 import ru.pohib.playlistplayer.playback.AudioEffectsController
 import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
+import ru.pohib.playlistplayer.playback.ParametricEqParameters
+import ru.pohib.playlistplayer.playback.ParametricEqSettings
 
 private val Night = Color(0xFF0A0A17)
 private val Panel = Color(0xB81A182D)
@@ -1065,6 +1067,13 @@ class MainActivity : ComponentActivity() {
                 if (values.size == 5) values.map { it.coerceIn(-12f, 12f) } else listOf(0f, 0f, 0f, 0f, 0f)
             }
         eqPresetName = prefs.getString("preset", "Плоский")
+        val frequencies = prefs.getString("frequencies", "60,230,910,3600,14000").orEmpty()
+            .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
+            .let { if (it.size == 5) it else listOf(60f, 230f, 910f, 3600f, 14000f) }
+        val qValues = prefs.getString("q_values", "1,1,1,1,1").orEmpty()
+            .split(",").mapNotNull { it.toFloatOrNull() }.take(5)
+            .let { if (it.size == 5) it else List(5) { 1f } }
+        ParametricEqSettings.update(ParametricEqParameters(eqEnabled, eqGains, frequencies, qValues))
         val raw = prefs.getString("user_presets", "").orEmpty()
         eqUserPresets = runCatching {
             val json = org.json.JSONObject(raw)
