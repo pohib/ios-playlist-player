@@ -2493,13 +2493,18 @@ private fun ColumnScope.PlaylistDetailScreen(
                     Box(
                         Modifier.fillMaxWidth()
                             .clip(rowShape)
+                            .graphicsLayer {
+                                // Clip every child layer (including the FFT bloom) to the card's rounded bounds.
+                                shape = rowShape
+                                clip = true
+                            }
                             .background(
                                 when {
                                     track.id in selectedTrackIds -> Brush.linearGradient(
                                         listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f))
                                     )
                                     isCurrentTrack -> Brush.linearGradient(
-                                        listOf(Color(0xF20D0D1D), Color(0xE91B1530), Color(0xE922123B))
+                                        listOf(Color(0xF20A0A17), Color(0xEE17112B), Color(0xE922123B))
                                     )
                                     else -> Brush.linearGradient(
                                         listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))
@@ -2527,8 +2532,8 @@ private fun ColumnScope.PlaylistDetailScreen(
                                 Modifier.matchParentSize().background(
                                     Brush.linearGradient(
                                         listOf(
-                                            AccentColor.copy(alpha = if (isPlaying) 0.17f else 0.09f),
-                                            Violet.copy(alpha = if (isPlaying) 0.20f else 0.10f)
+                                            AccentColor.copy(alpha = if (isPlaying) 0.25f else 0.12f),
+                                            Violet.copy(alpha = if (isPlaying) 0.28f else 0.13f)
                                         )
                                     )
                                 )
@@ -2546,9 +2551,9 @@ private fun ColumnScope.PlaylistDetailScreen(
                                 Modifier.matchParentSize().background(
                                     Brush.horizontalGradient(
                                         listOf(
-                                            Color(0xFF0D0D1D).copy(alpha = 0.34f),
-                                            Color.Transparent,
-                                            Color(0xFF17132B).copy(alpha = 0.24f)
+                                            Color(0xFF0A0A17).copy(alpha = 0.54f),
+                                            Color(0xFF17112B).copy(alpha = 0.14f),
+                                            Color(0xFF17132B).copy(alpha = 0.34f)
                                         )
                                     )
                                 )
@@ -2576,8 +2581,19 @@ private fun ColumnScope.PlaylistDetailScreen(
                         ) {
                             TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
                             Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(track.title, color = Color.White, fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                                Text(track.artist, color = Color.White.copy(alpha = if (isCurrentTrack) 0.86f else 0.68f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                if (isCurrentTrack && isPlaying) {
+                                    PlayingTrackGradientText(
+                                        value = track.title,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold)
+                                    )
+                                    PlayingTrackGradientText(
+                                        value = track.artist,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                } else {
+                                    Text(track.title, color = Color.White, fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                    Text(track.artist, color = Color.White.copy(alpha = if (isCurrentTrack) 0.86f else 0.68f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                }
                                 if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
                             }
                             if (selectionMode) {
@@ -3437,6 +3453,41 @@ private fun SpectrumAnalyzerBackground(
         }
     }
 }
+@Composable
+private fun PlayingTrackGradientText(
+    value: String,
+    style: androidx.compose.ui.text.TextStyle
+) {
+    val transition = rememberInfiniteTransition(label = "playing-track-text-gradient")
+    val shift by transition.animateFloat(
+        initialValue = -0.55f,
+        targetValue = 1.55f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "playing-track-text-gradient-shift"
+    )
+    val colors = listOf(
+        Color(0xFFFFADD0),
+        Color(0xFFFFC7E0),
+        Color(0xFFD1B5FF),
+        Color(0xFFE9C7FF),
+        Color(0xFFFFADD0)
+    )
+    Text(
+        text = value,
+        maxLines = 1,
+        style = style.copy(
+            brush = Brush.linearGradient(
+                colors = colors,
+                start = Offset(shift * 120f, 0f),
+                end = Offset((shift + 1.3f) * 120f, 48f)
+            )
+        )
+    )
+}
+
 @Composable
 private fun TrackArtwork(imageUri: String?, modifier: Modifier = Modifier) {
     Box(
