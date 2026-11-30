@@ -1206,11 +1206,18 @@ class MainActivity : ComponentActivity() {
             return
         }
         spectrumCapture?.stop()
-        spectrumCapture = AudioSpectrumCapture { frame ->
-            runOnUiThread {
-                spectrumHistory = (spectrumHistory + listOf(frame)).takeLast(72)
+        spectrumCapture = AudioSpectrumCapture(
+            onFrame = { frame ->
+                runOnUiThread {
+                    spectrumHistory = (spectrumHistory + listOf(frame)).takeLast(72)
+                }
+            },
+            onError = { error ->
+                runOnUiThread {
+                    importMessage = "Не удалось запустить анализатор: ${error.message ?: "Visualizer недоступен"}"
+                }
             }
-        }.also { it.start(sessionId) }
+        ).also { it.start(sessionId) }
     }
 
     private fun importSummary(playlists: Int, tracks: Int, failures: List<String>): String =
@@ -3334,15 +3341,12 @@ private fun SpectrumAnalyzerBackground(
             Color(0xFFFF63C7)
         )
         for (index in 0 until count) {
-            val measured = frame?.getOrNull(index)?.coerceIn(0f, 1f)
+            val measured = frame?.getOrNull(index)?.coerceIn(0f, 1f) ?: 0f
             val x = index * (barWidth + gap)
             val wave = (kotlin.math.sin(index * 0.47f + activePhase) * 0.5f + 0.5f)
-            val fallbackEnvelope = 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(index * 0.19f + activePhase * 0.82f))
-            val fallbackRipple = 0.25f + 0.75f * kotlin.math.abs(kotlin.math.sin(index * 0.43f - activePhase * 1.35f))
-            val lowBias = 0.38f + 0.62f * kotlin.math.exp(-((index - 8f) / 13f).let { it * it })
-            val fallback = (fallbackEnvelope * fallbackRipple * lowBias).coerceIn(0.06f, 0.96f)
-            val rawLevel = measured ?: fallback
-            val level = (rawLevel * (0.965f + wave * 0.07f)).coerceIn(0.035f, 1f)
+            // Bar height is driven by the latest FFT frame; phase only adds a subtle
+            // optical shimmer and never invents an audio-reactive fallback signal.
+            val level = (measured * (0.94f + wave * 0.06f)).coerceIn(0f, 1f)
             val barHeight = (maxHeight * level).coerceAtLeast(2.dp.toPx())
             val top = size.height - barHeight
             val radius = (barWidth * 0.48f).coerceAtMost(4.dp.toPx())
