@@ -82,6 +82,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -2032,6 +2033,12 @@ private fun SettingsScreen(
     var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var updateMessage by remember { mutableStateOf("Проверь наличие новых версий вручную.") }
     var updateChecking by remember { mutableStateOf(false) }
+    var updateDownloading by remember { mutableStateOf(false) }
+    var updateProgress by remember { mutableStateOf(0f) }
+    var updateJob by remember { mutableStateOf<Job?>(null) }
+    var downloadedApk by remember {
+        mutableStateOf(File(context.filesDir, "updates/playlist-player-update.apk").takeIf { it.isFile && it.length() > 0L })
+    }
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(9.dp)
@@ -2135,23 +2142,79 @@ private fun SettingsScreen(
             }
         }
         Surface(color = Color(0xA61A182D), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Обновления приложения", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(updateMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 updateInfo?.let { info ->
                     if (info.isNewer) {
-                        Text("Доступна версия ${info.version}", color = Color(0xFF82DDAA), fontWeight = FontWeight.SemiBold)
+                        Text("Доступно: ${info.version}", color = Color(0xFF82DDAA), fontWeight = FontWeight.SemiBold)
+                        Text("Размер APK · ${formatStorageSize(info.downloadSize)}", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                         if (info.releaseNotes.isNotBlank()) {
-                            Text(info.releaseNotes.take(700), color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 6)
+                            Text(info.releaseNotes.take(500), color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 5)
                         }
-                        OutlinedButton(onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl))) }
-                                .onFailure { updateMessage = "Не удалось открыть страницу релиза." }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Открыть загрузку на GitHub") }
-                    } else if (info.hasAndroidApk) {
-                        Text("Установлена последняя версия (${info.currentVersion})", color = Color(0xFF82DDAA), style = MaterialTheme.typography.bodySmall)
+                        if (updateDownloading) {
+                            LinearProgressIndicator(progress = updateProgress, modifier = Modifier.fillMaxWidth(), color = AccentColor)
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("${(updateProgress * 100).toInt()}%", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { updateJob?.cancel() }) { Text("Отменить", color = Color(0xFFFF8B9A)) }
+                            }
+                        } else if (downloadedApk?.isFile == true) {
+                            Text("APK скачан, SHA-256 и подпись проверены.", color = Color(0xFF82DDAA), style = MaterialTheme.typography.labelSmall)
+                            Button(
+                                onClick = {
+                                    runCatching {
+                                        if (!context.packageManager.canRequestPackageInstalls()) {
+                                            context.startActivity(
+                                                Intent(
+                                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                                    Uri.parse("package:${context.packageName}")
+                                                )
+                                            )
+                                            updateMessage = "Разреши установку приложений для Playlist Player, вернись сюда и нажми «Установить»."
+                                        } else {
+                                            context.startActivity(createUpdateInstallIntent(context, downloadedApk!!))
+                                            updateMessage = "Открылся системный установщик Android. Подтверди обновление."
+                                        }
+                                    }.onFailure { error ->
+                                        updateMessage = error.message ?: "Не удалось запустить установщик Android."
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Установить обновление") }
+                        } else {
+                            Button(
+                                onClick = {
+                                    if (!updateDownloading) {
+                                        updateDownloading = true
+                                        updateProgress = 0f
+                                        updateMessage = "Скачиваю APK с GitHub…"
+                                        updateJob = updateScope.launch {
+                                            try {
+                                                val file = withContext(Dispatchers.IO) {
+                                                    downloadLatestAppRelease(context, info) { downloaded, total ->
+                                                        updateProgress = (downloaded.toFloat() / total.coerceAtLeast(1L)).coerceIn(0f, 1f)
+                                                    }
+                                                }
+                                                downloadedApk = file
+                                                updateMessage = "Обновление скачано и проверено. Можно устанавливать."
+                                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                                updateMessage = "Загрузка отменена."
+                                            } catch (error: Exception) {
+                                                downloadedApk = null
+                                                updateMessage = error.message ?: "Не удалось скачать обновление."
+                                            } finally {
+                                                updateDownloading = false
+                                                updateJob = null
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text("Скачать и подготовить обновление") }
+                        }
                     } else {
-                        Text("В последнем релизе пока нет APK для Android.", color = Color(0xFFFFC078), style = MaterialTheme.typography.bodySmall)
+                        Text("Установлена последняя версия (${info.currentVersion})", color = Color(0xFF82DDAA), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 OutlinedButton(
@@ -2163,7 +2226,8 @@ private fun SettingsScreen(
                                 val result = runCatching { withContext(Dispatchers.IO) { checkLatestAppRelease(context) } }
                                 result.onSuccess { info ->
                                     updateInfo = info
-                                    updateMessage = if (info.isNewer) "Найдено обновление." else "Обновлений нет."
+                                    downloadedApk = null
+                                    updateMessage = if (info.isNewer) "Найдено обновление. Скачай APK прямо здесь." else "Обновлений нет."
                                 }.onFailure { error ->
                                     updateInfo = null
                                     updateMessage = error.message ?: "Не удалось проверить обновления."
@@ -2172,7 +2236,7 @@ private fun SettingsScreen(
                             }
                         }
                     },
-                    enabled = !updateChecking,
+                    enabled = !updateChecking && !updateDownloading,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (updateChecking) {
@@ -2181,7 +2245,7 @@ private fun SettingsScreen(
                     }
                     Text(if (updateChecking) "Проверка…" else "Проверить обновления")
                 }
-                Text("Загрузка доступна на странице официального релиза GitHub. Установка APK выполняется через Android с системным подтверждением.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                Text("APK скачивается в закрытое хранилище приложения, проверяется по SHA-256, package ID и подписи. Установку завершает системный установщик Android.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
