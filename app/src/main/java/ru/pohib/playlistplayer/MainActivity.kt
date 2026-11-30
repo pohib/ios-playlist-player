@@ -635,39 +635,19 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onPlayNext = { track ->
-                    lifecycleScope.launch {
-                        val active = controller
-                        if (active == null) {
-                            importMessage = "Плеер ещё подключается, попробуй снова через секунду"
-                        } else {
-                            runCatching { mediaItemFor(track) }.onSuccess { item ->
-                                if (item == null) {
-                                    importMessage = "Этот источник пока не поддерживается для воспроизведения"
-                                } else if (active.mediaItemCount == 0) {
-                                    active.setMediaItem(item)
-                                    active.prepare()
-                                    active.play()
-                                    queueTracks = listOf(track)
-                                    queueIndex = 0
-                                } else {
-                                    val insertAt = (active.currentMediaItemIndex + 1).coerceIn(0, active.mediaItemCount)
-                                    active.addMediaItem(insertAt, item)
-                                    queueTracks = queueTracks.toMutableList().apply { add(insertAt, track) }
-                                    if (insertAt <= queueIndex) queueIndex++
-                                    importMessage = "Добавлено следующим: ${track.title}"
-                                }
-                            }.onFailure { error ->
-                                importMessage = error.message ?: "Не удалось добавить трек в очередь."
-                            }
-                        }
+                    if (queueTracks.isEmpty()) {
+                        playQueue(listOf(track), 0)
+                    } else {
+                        val insertAt = (queueIndex + 1).coerceIn(0, queueTracks.size)
+                        queueTracks = queueTracks.toMutableList().apply { add(insertAt, track) }
+                        importMessage = "Добавлено следующим: ${track.title}"
                     }
                 },
                 onMoveQueueItem = { from, to ->
-                    val active = controller
-                    if (active != null && from in queueTracks.indices && to in queueTracks.indices && from != to) {
-                        active.moveMediaItem(from, to)
+                    if (from in queueTracks.indices && to in queueTracks.indices && from != to) {
+                        val currentId = queueTracks.getOrNull(queueIndex)?.id
                         queueTracks = queueTracks.toMutableList().apply { add(to, removeAt(from)) }
-                        queueIndex = active.currentMediaItemIndex.coerceIn(0, (queueTracks.size - 1).coerceAtLeast(0))
+                        queueIndex = queueTracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
                     }
                 },
                 onBackToLibrary = { selectedPlaylistId = null },
