@@ -2357,8 +2357,8 @@ private fun EqualizerDialog(
     var showSave by remember { mutableStateOf(false) }
     var presetName by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(color = Panel.copy(alpha = 0.96f), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Эквалайзер", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -2940,28 +2940,28 @@ private fun QueueDialog(
     hapticsEnabled: Boolean
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = Panel, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp)) {
+        Surface(color = Panel.copy(alpha = 0.96f), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Очередь воспроизведения", color = Color.White, style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f))
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Закрыть", tint = Color.LightGray) }
                 }
                 Text("${tracks.size} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                LazyColumn(Modifier.height(360.dp).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(Modifier.height(300.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     items(tracks, key = { it.id }) { track ->
                         val index = tracks.indexOf(track)
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(if (index == currentIndex) AccentColor.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.035f))
-                                .hapticClickable(hapticsEnabled = hapticsEnabled) { onSelect(index) }.padding(12.dp),
+                                .hapticClickable(hapticsEnabled = hapticsEnabled) { onSelect(index) }.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("${index + 1}", color = if (index == currentIndex) AccentColor else Color.LightGray,
                                 modifier = Modifier.padding(end = 10.dp))
                             TrackArtwork(
                                 track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
-                                Modifier.size(42.dp).clip(RoundedCornerShape(10.dp))
+                                Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))
                             )
                             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                                 Text(track.title, color = Color.White, maxLines = 1, fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal)
