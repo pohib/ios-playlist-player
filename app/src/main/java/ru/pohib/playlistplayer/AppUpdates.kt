@@ -11,6 +11,7 @@ data class AppUpdateInfo(
     val currentVersion: String,
     val releaseNotes: String,
     val releaseUrl: String,
+    val hasAndroidApk: Boolean,
     val isNewer: Boolean
 )
 
@@ -31,6 +32,10 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
         val release = JSONObject(payload)
         val version = release.optString("tag_name").removePrefix("v").trim()
         val releaseUrl = release.optString("html_url")
+        val assets = release.optJSONArray("assets")
+        val hasAndroidApk = assets != null && (0 until assets.length()).any { index ->
+            assets.optJSONObject(index)?.optString("name")?.endsWith(".apk", ignoreCase = true) == true
+        }
         if (version.isBlank() || releaseUrl.isBlank()) {
             throw IOException("GitHub Release не содержит версии или ссылки.")
         }
@@ -41,7 +46,8 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
             currentVersion = current,
             releaseNotes = release.optString("body").trim(),
             releaseUrl = releaseUrl,
-            isNewer = compareVersions(version, current) > 0
+            hasAndroidApk = hasAndroidApk,
+            isNewer = hasAndroidApk && compareVersions(version, current) > 0
         )
     } finally {
         connection.disconnect()
