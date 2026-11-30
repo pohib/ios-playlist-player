@@ -1217,7 +1217,14 @@ private fun PlaylistPlayerApp(
             onSurface = Color.White,
             surfaceVariant = Color(0xFF29243F),
             onSurfaceVariant = Color(0xFFE0DCEE),
-            surfaceTint = AccentColor
+            surfaceTint = AccentColor,
+            surfaceDim = Color(0xFF100E1D),
+            surfaceBright = Color(0xFF39304F),
+            surfaceContainerLowest = Color(0xFF0D0B18),
+            surfaceContainerLow = Color(0xE61A182D),
+            surfaceContainer = Color(0xF01A182D),
+            surfaceContainerHigh = Color(0xF21A182D),
+            surfaceContainerHighest = Color(0xF5222038)
         )
     ) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
