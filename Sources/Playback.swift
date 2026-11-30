@@ -300,7 +300,7 @@ final class StreamBackend: PlaybackBackend {
     private var tapSetupTask: Task<Void, Never>?
     private var wantsPlayback = false
 
-    var isPlaying: Bool { player.timeControlStatus == .playing }
+    var isPlaying: Bool { wantsPlayback && player.timeControlStatus == .playing }
 
     var currentTime: Double {
         let t = player.currentTime().seconds
