@@ -467,7 +467,7 @@ class MainActivity : ComponentActivity() {
                     offlineBatchJob?.cancel()
                     offlineBatchJob = lifecycleScope.launch {
                         offlineBatchRunning = true
-                        importMessage = "Подготовка офлайн-загрузки плейлиста…"
+                        importMessage = null
                         try {
                             offlineBatchPlaylistId = id
                             offlineBatchProcessed = 0
@@ -1108,6 +1108,11 @@ private fun PlaylistPlayerApp(
     onHapticsChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     offlineBatchRunning: Boolean,
+    offlineBatchPlaylistId: String?,
+    offlineBatchProcessed: Int,
+    offlineBatchTotal: Int,
+    offlineBatchCurrent: String,
+    offlineBatchMessage: String?,
     nowPlaying: String,
     nowPlayingArtist: String,
     nowPlayingArtworkUri: String?,
