@@ -85,7 +85,9 @@ jobs:
           prerelease: true
           make_latest: false
           draft: false
-          files: |\n            PlaylistPlayer.ipa\n            altstore-source.json
+          files: |
+            PlaylistPlayer.ipa
+            altstore-source.json
           overwrite_files: true
           fail_on_unmatched_files: true
           body: |
