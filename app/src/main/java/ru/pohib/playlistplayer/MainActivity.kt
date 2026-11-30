@@ -1164,14 +1164,14 @@ private fun PlaylistPlayerApp(
                 }
             }
         ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 18.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (selectedPlaylistId != null) {
                         IconButton(onClick = onBackToLibrary) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
                     }
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Box(
-                            Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
                                 .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1190,7 +1190,7 @@ private fun PlaylistPlayerApp(
                         Box {
                             IconButton(
                                 onClick = { showAddMenu = true },
-                                modifier = Modifier.size(42.dp).clip(CircleShape)
+                                modifier = Modifier.size(36.dp).clip(CircleShape)
                                     .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.72f), Violet)))
                             ) {
                                 Icon(Icons.Default.Add, "Импортировать и добавить музыку", tint = Color.White, modifier = Modifier.size(24.dp))
@@ -1530,7 +1530,7 @@ private fun ColumnScope.LibraryScreen(
         }
 
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.weight(1f)) {
             if (searchQuery.isNotBlank() && filteredPlaylists.isNotEmpty()) {
                 item { Text("Плейлисты", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
             }
@@ -1560,9 +1560,9 @@ private fun ColumnScope.LibraryScreen(
                         .clip(RoundedCornerShape(18.dp))
                         .background(
                             if (editingPlaylists) {
-                                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.42f), Color(0xEE302B50), Violet.copy(alpha = 0.30f), Color(0xDD1B1A32)))
+                                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.32f), Color(0x88302B50), Violet.copy(alpha = 0.22f), Color(0x701B1A32)))
                             } else {
-                                Brush.linearGradient(listOf(Color(0xEE302B50), Color(0xDD1B1A32), AccentColor.copy(alpha = 0.10f)))
+                                Brush.linearGradient(listOf(Color(0x78302B50), Color(0x621B1A32), AccentColor.copy(alpha = 0.08f)))
                             }
                         )
                         .border(1.dp, if (editingPlaylists) AccentColor.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
@@ -1570,12 +1570,12 @@ private fun ColumnScope.LibraryScreen(
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                     shape = RoundedCornerShape(18.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val playlistArtwork = playlist.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
                             ?: tracks.firstOrNull { it.playlistId == playlist.id }?.let { track ->
                                 track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl
                             }
-                        TrackArtwork(playlistArtwork, Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)))
+                        TrackArtwork(playlistArtwork, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
                         Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
                         if (editingPlaylists) {
                             if (playlist.id != LibraryIds.FAVORITES) {
@@ -1634,12 +1634,6 @@ private fun ColumnScope.LibraryScreen(
             }
         }
         OperationStatus(importMessage, Modifier.padding(vertical = 8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { createDialog = true }) { Text("Создать плейлист") }
-            Button(onClick = onPickAudio) { Text("Добавить аудио") }
-            Button(onClick = onPickFolder) { Text("Импорт папки") }
-            Button(onClick = { importLinkDialog = true }) { Text("Импорт по ссылке") }
-        }
         actionPlaylist?.let { playlist ->
             if (!renameDialog && !deleteDialog) {
                 AlertDialog(
@@ -2017,8 +2011,8 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("Настройки", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Цвет акцента", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Цвет кнопок, индикаторов и активных элементов интерфейса", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2042,7 +2036,7 @@ private fun SettingsScreen(
             shape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
@@ -2116,7 +2110,7 @@ private fun SettingsScreen(
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(formatStorageSize(offlineStorageBytes), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("Занято загруженными аудиофайлами приложения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -2127,7 +2121,7 @@ private fun SettingsScreen(
         }
         Text("Поведение приложения", color = Color.White, style = MaterialTheme.typography.titleMedium)
         Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Тактильный отклик плеера", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -2153,7 +2147,7 @@ private fun SettingsScreen(
         }
         Text("Таймер сна", color = Color.White, style = MaterialTheme.typography.titleMedium)
         Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     when {
                         sleepRemainingSeconds > 0L -> "Остановка через ${sleepRemainingSeconds / 60}:${(sleepRemainingSeconds % 60).toString().padStart(2, '0')}"
