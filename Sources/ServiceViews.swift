@@ -784,25 +784,26 @@ struct AppSettingsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(updateInfo.releaseName)
                                 .font(.subheadline.weight(.semibold))
-                            if let latestBuild = updateInfo.latestBuild {
-                                Text("Установлена сборка \(updateInfo.installedBuild) · доступна сборка \(latestBuild)")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                Text("Номер сборки релиза не указан.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                            Text("Установлена версия \(updateInfo.installedVersion) (сборка \(updateInfo.installedBuild.map(String.init) ?? "—"))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text("Последняя версия: \(updateInfo.latestVersion ?? "не указана") (сборка \(updateInfo.latestBuild.map(String.init) ?? "—"))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
                             if !updateInfo.releaseNotes.isEmpty {
+                                Text("Что изменено")
+                                    .font(.footnote.weight(.semibold))
+                                    .padding(.top, 5)
                                 Text(updateInfo.releaseNotes)
                                     .font(.footnote)
                                     .foregroundStyle(.secondary)
                                     .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                             Text("Размер IPA: \(ByteCountFormatter.string(fromByteCount: Int64(updateInfo.fileSize), countStyle: .file))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            if updateInfo.isUpdateAvailable || updateInfo.latestBuild == nil {
+                            if updateInfo.isUpdateAvailable {
                                 Button {
                                     downloadAppUpdate()
                                 } label: {
@@ -816,7 +817,7 @@ struct AppSettingsView: View {
                                 }
                                 .disabled(isDownloadingUpdate)
                             } else {
-                                Label("Установлена последняя сборка", systemImage: "checkmark.circle.fill")
+                                Label("Установлена последняя версия", systemImage: "checkmark.circle.fill")
                                     .font(.footnote)
                                     .foregroundStyle(.green)
                             }
