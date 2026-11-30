@@ -1351,7 +1351,7 @@ private fun PlaylistPlayerApp(
                         } else {
                             IconButton(
                                 onClick = { selected = 1 },
-                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                                modifier = Modifier.padding(vertical = 5.dp).size(36.dp).clip(RoundedCornerShape(12.dp))
                                     .background(Color.White.copy(alpha = 0.075f))
                                     .border(1.dp, AccentColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                             ) { Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = AccentColor, modifier = Modifier.size(19.dp)) }
