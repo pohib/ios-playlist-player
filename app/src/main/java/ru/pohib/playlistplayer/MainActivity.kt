@@ -1278,7 +1278,6 @@ private fun PlaylistPlayerApp(
                          onSpectrumToggle = onSpectrumToggle
                     )
                 }
-                if (selected == 0) Spacer(Modifier.weight(1f))
                 MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, hapticsEnabled, onExpand = { showFullPlayer = true })
             }
         }
