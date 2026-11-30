@@ -185,6 +185,9 @@ private var AccentColor by mutableStateOf(AccentPalette.getValue("pink"))
 class MainActivity : ComponentActivity() {
     private lateinit var repository: LibraryRepository
     private val dao by lazy { AppDatabase.get(this).playlistDao() }
+    // Reuse the VK anonymous session and HTTP connection pool while resolving a playlist queue.
+    private val vkClient by lazy { VkClient() }
+    private val yandexMusicClient by lazy { YandexMusicClient(this) }
     private var importMessage by mutableStateOf<String?>(null)
     private var offlineStorageBytes by mutableLongStateOf(0L)
     private var offlineBatchRunning by mutableStateOf(false)
@@ -844,8 +847,8 @@ class MainActivity : ComponentActivity() {
     private suspend fun mediaItemFor(track: TrackEntity): MediaItem? {
         val uri = when {
             !track.localUri.isNullOrBlank() -> track.localUri
-            !track.vkAudioId.isNullOrBlank() -> VkClient().resolveAudioUrl(track)
-            track.source == TrackSource.YANDEX -> YandexMusicClient(this).resolveAudioUrl(track)
+            !track.vkAudioId.isNullOrBlank() -> vkClient.resolveAudioUrl(track)
+            track.source == TrackSource.YANDEX -> yandexMusicClient.resolveAudioUrl(track)
             track.source == TrackSource.VK -> VkClient().resolveAudioUrl(track)
             else -> null
         } ?: return null
@@ -934,7 +937,10 @@ class MainActivity : ComponentActivity() {
             if (beforeItems.isNotEmpty()) active.addMediaItems(0, beforeItems)
             if (afterItems.isNotEmpty()) active.addMediaItems(active.mediaItemCount, afterItems)
 
-            queueTracks = before.map { tracks[it.first] } + selected + after.map { tracks[it.first] }
+            // Keep the UI queue in a strict one-to-one mapping with Media3's actual items.
+            // Failed resolutions must not leave phantom tracks or shift the current index.
+            val resolvedIndexes = (before.map { it.first } + after.map { it.first }).toSet()
+            queueTracks = orderedQueueTracks(tracks, startIndex, resolvedIndexes)
             queueIndex = before.size
             val skipped = tracks.size - queueTracks.size
             importMessage = if (skipped > 0) {
@@ -1316,7 +1322,7 @@ private fun PlaylistPlayerApp(
                         if (selectedPlaylistId == null) {
                             LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
                         } else {
-                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, spectrumEnabled, spectrumHistory, hapticsEnabled)
+                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumEnabled, spectrumHistory, hapticsEnabled)
                         }
                     } else {
                         SettingsScreen(
@@ -1948,6 +1954,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     removeMissingOnSync: Boolean,
     onToggleRemoveMissing: (String, Boolean) -> Unit,
     playingTrackId: String?,
+    isPlaying: Boolean,
     spectrumEnabled: Boolean,
     spectrumHistory: List<List<Float>>,
     hapticsEnabled: Boolean
@@ -2220,15 +2227,23 @@ private fun ColumnScope.PlaylistDetailScreen(
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 items(visibleTracks, key = { it.id }) { track ->
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
+                    val isCurrentTrack = track.id == playingTrackId
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(
-                                if (track.id in selectedTrackIds) Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f)))
-                                else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.065f), Color.White.copy(alpha = 0.025f), AccentColor.copy(alpha = 0.035f)))
+                                when {
+                                    track.id in selectedTrackIds -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f)))
+                                    isCurrentTrack -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.28f), Violet.copy(alpha = 0.17f), Color.White.copy(alpha = 0.055f)))
+                                    else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.065f), Color.White.copy(alpha = 0.025f), AccentColor.copy(alpha = 0.035f)))
+                                }
                             )
                             .border(
                                 1.dp,
-                                if (track.id in selectedTrackIds) AccentColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.045f),
+                                when {
+                                    track.id in selectedTrackIds -> AccentColor.copy(alpha = 0.55f)
+                                    isCurrentTrack -> AccentColor.copy(alpha = 0.82f)
+                                    else -> Color.White.copy(alpha = 0.045f)
+                                },
                                 RoundedCornerShape(14.dp)
                             )
                             .hapticClickable(hapticsEnabled = hapticsEnabled) {
@@ -2250,10 +2265,16 @@ private fun ColumnScope.PlaylistDetailScreen(
                     ) {
                         TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
                         Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                            Text(track.artist, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            Text(track.title, color = Color.White, fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                            Text(track.artist, color = Color.White.copy(alpha = if (isCurrentTrack) 0.82f else 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                            if (isCurrentTrack) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Box(Modifier.size(6.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(AccentColor, Violet))))
+                                    Text(if (isPlaying) "СЕЙЧАС ИГРАЕТ" else "НА ПАУЗЕ", color = AccentColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                }
+                            }
                             if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
-                            if (track.id == playingTrackId && spectrumEnabled) {
+                            if (isCurrentTrack && spectrumEnabled) {
                                 SpectrumHeatmap(spectrumHistory, Modifier.fillMaxWidth(), height = 20.dp, opacity = 0.52f, showBackground = false)
                             }
                         }
