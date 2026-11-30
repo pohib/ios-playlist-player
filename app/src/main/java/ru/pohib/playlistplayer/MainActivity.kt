@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -47,6 +49,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -1102,6 +1107,7 @@ private fun PlaylistPlayerApp(
     onRemoveQueueItem: (Int) -> Unit
 ) {
     var showFullPlayer by remember { mutableStateOf(false) }
+    var showEqualizer by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
     val library by playlists.collectAsState(initial = emptyList())
     val trackList by tracks.collectAsState(initial = emptyList())
@@ -1126,160 +1132,113 @@ private fun PlaylistPlayerApp(
             onSurfaceVariant = Color(0xFFD0CDE4)
         )
     ) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize().background(
-                Brush.linearGradient(listOf(Color(0xFF090916), Color(0xFF17152D), AccentColor.copy(alpha = 0.18f)))
-            ),
-            containerColor = Color.Transparent,
-            bottomBar = {
-                NavigationBar(
-                    containerColor = Color(0xF21B1A31),
-                    contentColor = Color.White,
-                    tonalElevation = 0.dp
-                ) {
-                    NavigationBarItem(
-                        selected = selected == 0,
-                        onClick = { selected = 0 },
-                        icon = { Icon(Icons.Default.LibraryMusic, null, tint = if (selected == 0) Color.White else Color(0xFFB9B7CF)) },
-                        label = { Text("Библиотека", color = if (selected == 0) Color.White else Color(0xFFB9B7CF)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = Color.White,
-                            unselectedIconColor = Color(0xFFB9B7CF),
-                            unselectedTextColor = Color(0xFFB9B7CF),
-                            indicatorColor = AccentColor.copy(alpha = 0.62f)
-                        )
-                    )
-                    NavigationBarItem(
-                        selected = selected == 1,
-                        onClick = { selected = 1 },
-                        icon = { Icon(Icons.Default.Settings, null, tint = if (selected == 1) Color.White else Color(0xFFB9B7CF)) },
-                        label = { Text("Настройки", color = if (selected == 1) Color.White else Color(0xFFB9B7CF)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color.White,
-                            selectedTextColor = Color.White,
-                            unselectedIconColor = Color(0xFFB9B7CF),
-                            unselectedTextColor = Color(0xFFB9B7CF),
-                            indicatorColor = AccentColor.copy(alpha = 0.62f)
-                        )
-                    )
-                }
-            }
-        ) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 14.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (selectedPlaylistId != null) {
-                        IconButton(onClick = onBackToLibrary) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-                    }
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                                .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B)))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.LibraryMusic, null, tint = Color.White, modifier = Modifier.size(23.dp))
-                        }
-                        Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                            Text("Playlist Player", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Text("VK · Яндекс Музыка · Apple Music", color = Color(0xFFC9C6DA), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    if (selected == 0 && selectedPlaylistId == null) {
-                        IconButton(onClick = { editingPlaylists = !editingPlaylists }) {
-                            Icon(Icons.Default.Edit, if (editingPlaylists) "Готово" else "Редактировать плейлисты",
-                                tint = if (editingPlaylists) AccentColor else Color.White)
-                        }
-                        Box {
+        Box(Modifier.fillMaxSize()) {
+            IosAppBackground()
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent
+            ) { padding ->
+                Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (selected == 1 || selectedPlaylistId != null) {
+                            IconButton(onClick = { if (selected == 1) selected = 0 else onBackToLibrary() }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.ArrowBack, contentDescription = "Назад", tint = Color.White)
+                            }
+                        } else {
                             IconButton(
-                                onClick = { showAddMenu = true },
-                                modifier = Modifier.size(36.dp).clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.72f), Violet)))
-                            ) {
-                                Icon(Icons.Default.Add, "Импортировать и добавить музыку", tint = Color.White, modifier = Modifier.size(24.dp))
+                                onClick = { selected = 1 },
+                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.075f))
+                                    .border(1.dp, AccentColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+                            ) { Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = AccentColor, modifier = Modifier.size(19.dp)) }
+                            IconButton(onClick = { showEqualizer = true }, modifier = Modifier.size(36.dp)) {
+                                Text("≡", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             }
-                            DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
-                                DropdownMenuItem(text = { Text("Создать плейлист") }, onClick = {
-                                    onCreatePlaylist("Новый плейлист"); showAddMenu = false
-                                })
-                                DropdownMenuItem(text = { Text("Добавить аудиофайлы") }, onClick = {
-                                    onPickAudio(); showAddMenu = false
-                                })
-                                DropdownMenuItem(text = { Text("Импортировать по ссылке") }, onClick = {
-                                    showGlobalImportDialog = true; showAddMenu = false
-                                })
-                                DropdownMenuItem(text = { Text("Импортировать папку") }, onClick = {
-                                    onPickFolder(); showAddMenu = false
-                                })
+                        }
+                        Text(
+                            when {
+                                selected == 1 -> "Настройки"
+                                selectedPlaylistId != null -> library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист"
+                                else -> "Музыка"
+                            },
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f).padding(start = 8.dp)
+                        )
+                        if (selected == 0 && selectedPlaylistId == null) {
+                            IconButton(onClick = { editingPlaylists = !editingPlaylists }, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Default.Edit, contentDescription = if (editingPlaylists) "Готово" else "Редактировать плейлисты",
+                                    tint = if (editingPlaylists) AccentColor else Color.White, modifier = Modifier.size(19.dp))
+                            }
+                            val allPlaylistTracks = remember(library, trackList) {
+                                library.sortedBy { it.sortOrder }.flatMap { playlist ->
+                                    trackList.filter { it.playlistId == playlist.id }.sortedBy { it.sortOrder }
+                                }
+                            }
+                            IconButton(
+                                onClick = { if (allPlaylistTracks.isNotEmpty()) onPlayTrack(allPlaylistTracks, 0) },
+                                enabled = allPlaylistTracks.isNotEmpty(),
+                                modifier = Modifier.size(36.dp)
+                            ) { Icon(Icons.Default.PlayArrow, contentDescription = "Слушать все плейлисты", tint = if (allPlaylistTracks.isNotEmpty()) Color.White else Color.Gray, modifier = Modifier.size(23.dp)) }
+                            Box {
+                                IconButton(
+                                    onClick = { showAddMenu = true },
+                                    modifier = Modifier.size(36.dp).clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.72f), Violet)))
+                                ) { Icon(Icons.Default.Add, contentDescription = "Добавить", tint = Color.White, modifier = Modifier.size(22.dp)) }
+                                DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
+                                    DropdownMenuItem(text = { Text("Создать плейлист") }, onClick = { onCreatePlaylist("Новый плейлист"); showAddMenu = false })
+                                    DropdownMenuItem(text = { Text("Добавить аудиофайлы") }, onClick = { onPickAudio(); showAddMenu = false })
+                                    DropdownMenuItem(text = { Text("Импортировать по ссылке") }, onClick = { showGlobalImportDialog = true; showAddMenu = false })
+                                    DropdownMenuItem(text = { Text("Импортировать папку") }, onClick = { onPickFolder(); showAddMenu = false })
+                                }
                             }
                         }
                     }
-                    Box {
-                        IconButton(onClick = { showMainMenu = true }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.White) }
-                        DropdownMenu(expanded = showMainMenu, onDismissRequest = { showMainMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Настройки") },
-                                onClick = { selected = 1; showMainMenu = false }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Развернуть плеер") },
-                                onClick = { showFullPlayer = true; showMainMenu = false }
-                            )
-                            if (selectedPlaylistId != null) {
-                                DropdownMenuItem(
-                                    text = { Text("Ко всем плейлистам") },
-                                    onClick = { onBackToLibrary(); showMainMenu = false }
-                                )
-                            }
+                    if (selected == 0) {
+                        if (selectedPlaylistId == null) {
+                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
+                        } else {
+                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, hapticsEnabled)
                         }
-                    }
-                }
-                if (selected == 0) {
-                    if (selectedPlaylistId == null) {
-                        LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
                     } else {
-                        PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, hapticsEnabled)
+                        SettingsScreen(
+                            modifier = Modifier.weight(1f),
+                            yandexConnected = yandexConnected, yandexLoginCode = yandexLoginCode, yandexAuthMessage = yandexAuthMessage,
+                            yandexLoginPending = yandexLoginPending, onYandexSignIn = onYandexSignIn, onYandexDisconnect = onYandexDisconnect,
+                            onImportYandexAccount = onImportYandexAccount, appleMusicDeveloperToken = appleMusicDeveloperToken,
+                            onAppleMusicDeveloperTokenChange = onAppleMusicDeveloperTokenChange, offlineStorageBytes = offlineStorageBytes,
+                            onClearOfflineDownloads = onClearOfflineDownloads, sleepRemainingSeconds = sleepRemainingSeconds,
+                            sleepAfterTrack = sleepAfterTrack, onSetSleepTimer = onSetSleepTimer, onSleepAfterTrack = onSleepAfterTrack,
+                            eqEnabled = eqEnabled, eqGains = eqGains, eqPresetName = eqPresetName, eqUserPresets = eqUserPresets,
+                            spectrumEnabled = spectrumEnabled, hapticsEnabled = hapticsEnabled, keepScreenAwake = keepScreenAwake,
+                            coverAnimationEnabled = coverAnimationEnabled, accentColorName = accentColorName, onAccentColorChange = onAccentColorChange,
+                            onCoverAnimationChange = onCoverAnimationChange, onHapticsChange = onHapticsChange,
+                            onKeepScreenAwakeChange = onKeepScreenAwakeChange, onEqEnabledChange = onEqEnabledChange,
+                            onEqGainChange = onEqGainChange, onApplyEqPreset = onApplyEqPreset, onSaveEqPreset = onSaveEqPreset,
+                            onDeleteEqPreset = onDeleteEqPreset, onSpectrumToggle = onSpectrumToggle
+                        )
                     }
-                } else {
-                    SettingsScreen(
-                        modifier = Modifier.weight(1f),
-                        yandexConnected = yandexConnected,
-                        yandexLoginCode = yandexLoginCode,
-                        yandexAuthMessage = yandexAuthMessage,
-                        yandexLoginPending = yandexLoginPending,
-                        onYandexSignIn = onYandexSignIn,
-                        onYandexDisconnect = onYandexDisconnect,
-                        onImportYandexAccount = onImportYandexAccount,
-                        appleMusicDeveloperToken = appleMusicDeveloperToken,
-                        onAppleMusicDeveloperTokenChange = onAppleMusicDeveloperTokenChange,
-                         offlineStorageBytes = offlineStorageBytes,
-                         onClearOfflineDownloads = onClearOfflineDownloads,
-                         sleepRemainingSeconds = sleepRemainingSeconds,
-                         sleepAfterTrack = sleepAfterTrack,
-                         onSetSleepTimer = onSetSleepTimer,
-                         onSleepAfterTrack = onSleepAfterTrack,
-                         eqEnabled = eqEnabled,
-                         eqGains = eqGains,
-                         eqPresetName = eqPresetName,
-                         eqUserPresets = eqUserPresets,
-                         spectrumEnabled = spectrumEnabled,
-                         hapticsEnabled = hapticsEnabled,
-                         keepScreenAwake = keepScreenAwake,
-                         coverAnimationEnabled = coverAnimationEnabled,
-                         accentColorName = accentColorName,
-                         onAccentColorChange = onAccentColorChange,
-                         onCoverAnimationChange = onCoverAnimationChange,
-                         onHapticsChange = onHapticsChange,
-                         onKeepScreenAwakeChange = onKeepScreenAwakeChange,
-                         onEqEnabledChange = onEqEnabledChange,
-                         onEqGainChange = onEqGainChange,
-                         onApplyEqPreset = onApplyEqPreset,
-                         onSaveEqPreset = onSaveEqPreset,
-                         onDeleteEqPreset = onDeleteEqPreset,
-                         onSpectrumToggle = onSpectrumToggle
-                    )
+                    if (nowPlaying != "Ничего не воспроизводится") {
+                        MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled,
+                            positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 0.dp).padding(bottom = 8.dp),
+                            onExpand = { showFullPlayer = true })
+                    }
                 }
-                MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled, shuffleEnabled, repeatEnabled, onTogglePlayback, onPrevious, onNext, onToggleShuffle, onToggleRepeat, hapticsEnabled, onExpand = { showFullPlayer = true })
             }
+        }
+        if (showEqualizer) {
+            EqualizerDialog(
+                enabled = eqEnabled, gains = eqGains, selectedPreset = eqPresetName, userPresets = eqUserPresets,
+                onEnabledChange = onEqEnabledChange, onGainChange = onEqGainChange, onApplyPreset = onApplyEqPreset,
+                onSavePreset = onSaveEqPreset, onDeletePreset = onDeleteEqPreset, onDismiss = { showEqualizer = false }
+            )
         }
         if (showGlobalImportDialog) {
             AlertDialog(
