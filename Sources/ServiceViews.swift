@@ -628,6 +628,11 @@ struct AppSettingsView: View {
     @State private var spotifyConnected = SpotifyCredentials.isConnected
     @State private var spotifyStatus: String?
     @State private var isSpotifySigningIn = false
+    @State private var isCheckingUpdates = false
+    @State private var isDownloadingUpdate = false
+    @State private var updateInfo: AppUpdateInfo?
+    @State private var downloadedIPA: URL?
+    @State private var updateStatus: String?
 
     var body: some View {
         NavigationStack {
@@ -729,6 +734,82 @@ struct AppSettingsView: View {
                         }
                     }
                     if let spotifyStatus { Text(spotifyStatus).font(.footnote).foregroundStyle(.secondary) }
+                }
+                Section("Обновление приложения") {
+                    Button {
+                        checkForAppUpdates()
+                    } label: {
+                        HStack {
+                            if isCheckingUpdates {
+                                ProgressView()
+                            } else {
+                                Label("Проверить обновления", systemImage: "arrow.clockwise")
+                            }
+                        }
+                    }
+                    .disabled(isCheckingUpdates || isDownloadingUpdate)
+
+                    if let updateInfo {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(updateInfo.releaseName)
+                                .font(.subheadline.weight(.semibold))
+                            if let latestBuild = updateInfo.latestBuild {
+                                Text("Установлена сборка \(updateInfo.installedBuild) · доступна сборка \(latestBuild)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text("Номер сборки релиза не указан.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            if !updateInfo.releaseNotes.isEmpty {
+                                Text(updateInfo.releaseNotes)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                            }
+                            Text("Размер IPA: \(ByteCountFormatter.string(fromByteCount: Int64(updateInfo.fileSize), countStyle: .file))")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            if updateInfo.isUpdateAvailable || updateInfo.latestBuild == nil {
+                                Button {
+                                    downloadAppUpdate()
+                                } label: {
+                                    HStack {
+                                        if isDownloadingUpdate {
+                                            ProgressView()
+                                        } else {
+                                            Label("Скачать IPA", systemImage: "arrow.down.circle")
+                                        }
+                                    }
+                                }
+                                .disabled(isDownloadingUpdate)
+                            } else {
+                                Label("Установлена последняя сборка", systemImage: "checkmark.circle.fill")
+                                    .font(.footnote)
+                                    .foregroundStyle(.green)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+
+                    if let downloadedIPA {
+                        ShareLink(item: downloadedIPA) {
+                            Label("Передать IPA на компьютер", systemImage: "square.and.arrow.up")
+                        }
+                        Text("Передай файл на ПК, открой его в Sideloadly и установи с тем же Apple ID и Bundle ID, чтобы заменить текущую копию и сохранить данные.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let updateStatus {
+                        Text(updateStatus)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    Text("iOS не разрешает приложению самостоятельно установить IPA. После скачивания передай файл на компьютер и установи его через Sideloadly.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 Section("Воспроизведение") {
                     Picker("Скорость", selection: $player.playbackRate) {
@@ -837,5 +918,42 @@ struct AppSettingsView: View {
         }
         .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
         .preferredColorScheme(.dark)
+    }
+
+    private func checkForAppUpdates() {
+        isCheckingUpdates = true
+        updateStatus = nil
+        downloadedIPA = nil
+        Task {
+            do {
+                let info = try await AppUpdateService.checkForUpdates()
+                updateInfo = info
+                if info.latestBuild == nil {
+                    updateStatus = "Релиз найден, но его номер сборки не удалось определить. Можно скачать IPA и установить вручную."
+                } else if info.isUpdateAvailable {
+                    updateStatus = "Доступно обновление."
+                } else {
+                    updateStatus = "Новых сборок нет."
+                }
+            } catch {
+                updateStatus = error.localizedDescription
+            }
+            isCheckingUpdates = false
+        }
+    }
+
+    private func downloadAppUpdate() {
+        guard let updateInfo else { return }
+        isDownloadingUpdate = true
+        updateStatus = nil
+        Task {
+            do {
+                downloadedIPA = try await AppUpdateService.downloadIPA(from: updateInfo.downloadURL)
+                updateStatus = "IPA скачан и сохранён в приложении."
+            } catch {
+                updateStatus = error.localizedDescription
+            }
+            isDownloadingUpdate = false
+        }
     }
 }
