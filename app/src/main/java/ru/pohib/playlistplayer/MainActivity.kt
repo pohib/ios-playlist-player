@@ -1846,6 +1846,13 @@ private fun ColumnScope.PlaylistDetailScreen(
         }
         if (!sourceUrl.isNullOrBlank()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Default.DeleteOutline,
+                    contentDescription = "Удалять пропавшие треки",
+                    tint = AccentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
                 Text("Удалять пропавшие из источника треки", color = Color.LightGray,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                 Switch(
@@ -2094,7 +2101,16 @@ private fun SettingsScreen(
                     enabled = appleTokenDraft.trim().isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Сохранить токен") }
-                Text("Личная медиатека и воспроизведение через официальный Android MusicKit SDK будут подключены отдельным этапом: SDK Apple распространяется отдельно.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                OutlinedButton(
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.MusicNote, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Импортировать все песни медиатеки")
+                }
+                Text("Импорт личной медиатеки и воспроизведение через Apple Music пока не поддерживаются в Android-версии: официальный MusicKit SDK для Android ещё не подключён.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
