@@ -855,9 +855,20 @@ class MainActivity : ComponentActivity() {
                             queueIndex = 0
                         } else if (wasCurrent) {
                             playQueue(updated, index.coerceAtMost(updated.lastIndex))
-                        } else {
-                            if (index < queueIndex) queueIndex -= 1
+                        } else if (index < queueIndex) {
+                            queueIndex -= 1
                         }
+                    }
+                },
+                onClearUpcomingQueue = {
+                    if (queueIndex in queueTracks.indices && queueIndex < queueTracks.lastIndex) {
+                        val wasResolving = queueResolving
+                        val trimmed = clearUpcomingTracks(queueTracks, queueIndex, queueOriginalTracks) { it.id }
+                        queueTracks = trimmed.tracks
+                        queueOriginalTracks = trimmed.originalTracks
+                        queueIndex = trimmed.currentIndex
+                        if (wasResolving) startQueueTrack(queueTracks, queueIndex)
+                        importMessage = "Будущие треки удалены из очереди"
                     }
                 }
             )
@@ -1397,7 +1408,8 @@ private fun PlaylistPlayerApp(
     onVolumeChange: (Float) -> Unit,
     onSpeedChange: () -> Unit,
     onSelectQueueItem: (Int) -> Unit,
-    onRemoveQueueItem: (Int) -> Unit
+    onRemoveQueueItem: (Int) -> Unit,
+    onClearUpcomingQueue: () -> Unit
 ) {
     var showFullPlayer by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
@@ -1636,6 +1648,7 @@ private fun PlaylistPlayerApp(
                 onSelectQueueItem = onSelectQueueItem,
                 onRemoveQueueItem = onRemoveQueueItem,
                 onMoveQueueItem = onMoveQueueItem,
+                onClearUpcomingQueue = onClearUpcomingQueue,
                 onDismiss = { showFullPlayer = false },
                 onToggle = onTogglePlayback,
                 onPrevious = onPrevious,
@@ -3564,6 +3577,7 @@ private fun FullPlayerDialog(
     onSelectQueueItem: (Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
+    onClearUpcomingQueue: () -> Unit,
     onDismiss: () -> Unit,
     onToggle: () -> Unit,
     onPrevious: () -> Unit,
@@ -4059,6 +4073,7 @@ private fun FullPlayerDialog(
                 },
                 onRemove = onRemoveQueueItem,
                 onMove = onMoveQueueItem,
+                onClearUpcoming = onClearUpcomingQueue,
                 hapticsEnabled = hapticsEnabled
             )
         }
@@ -4073,6 +4088,7 @@ private fun QueueDialog(
     onSelect: (Int) -> Unit,
     onRemove: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
+    onClearUpcoming: () -> Unit,
     hapticsEnabled: Boolean
 ) {
     Dialog(onDismissRequest = onDismiss) {
@@ -4091,10 +4107,19 @@ private fun QueueDialog(
                         modifier = Modifier.weight(1f))
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Закрыть", tint = Color.LightGray) }
                 }
-                Text("${tracks.size} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                LazyColumn(Modifier.heightIn(max = 360.dp).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${tracks.size} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f))
+                    if (currentIndex in tracks.indices && currentIndex < tracks.lastIndex) {
+                        TextButton(onClick = onClearUpcoming) {
+                            Text("Очистить следующие", color = Color(0xFFFF9AAB), style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                LazyColumn(Modifier.heightIn(max = 420.dp).fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     items(tracks.indices.toList(), key = { index -> "${tracks[index].id}-$index" }) { index ->
                         val track = tracks[index]
+                        var showTrackActions by remember(track.id) { mutableStateOf(false) }
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                 .background(
@@ -4124,8 +4149,27 @@ private fun QueueDialog(
                                     Text("↓", color = if (index < tracks.lastIndex) Color.White else Color.Gray)
                                 }
                             }
-                            HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { onRemove(index) }) {
-                                Icon(Icons.Default.DeleteOutline, "Убрать из очереди", tint = Color.LightGray)
+                            Box {
+                                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showTrackActions = true }) {
+                                    Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.LightGray)
+                                }
+                                DropdownMenu(expanded = showTrackActions, onDismissRequest = { showTrackActions = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Играть следующим") },
+                                        enabled = index > currentIndex + 1,
+                                        onClick = {
+                                            onMove(index, currentIndex + 1)
+                                            showTrackActions = false
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Убрать из очереди", color = Color(0xFFFF8B9A)) },
+                                        onClick = {
+                                            onRemove(index)
+                                            showTrackActions = false
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
