@@ -1,3 +1,5 @@
+- Android updater cleanup: on app startup, remove interrupted `.part` downloads and delete the cached update APK after its version is installed; retain only a valid APK newer than the installed app so a canceled installation can be retried. Added version-comparison regression tests.
+
 - В очереди полноэкранного плеера добавлена перестановка треков перетаскиванием за отдельный handle после долгого нажатия; перетаскиваемая строка получает лёгкое выделение. Кнопки перемещения вверх/вниз и контекстные действия оставлены как альтернативы.
 - Компоновка FFT-анализатора в плеерах приведена к iOS: в полноэкранном плеере спектр больше не растягивается фоном на всё окно, а отображается отдельной полосой высотой 26 dp под обложкой; в мини-плеере он ограничен полосой высотой 22 dp с боковыми отступами, скруглением и отдельной прозрачностью для воспроизведения/паузы.
 
