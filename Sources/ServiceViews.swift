@@ -244,20 +244,11 @@ struct YandexAccountPlaylistsSheet: View {
                         .padding(.horizontal, 18)
                         .padding(.vertical, 14)
 
-                        Button { importAllSongs() } label: {
-                            Label("Импортировать все песни медиатеки", systemImage: "music.note.list")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(SoftButtonStyle())
-                        .padding(.horizontal, 18)
-                        .padding(.bottom, 8)
-                        .disabled(isImporting)
-
                         if playlists.isEmpty {
                             ContentUnavailableView(
                                 "Плейлистов нет",
                                 systemImage: "music.note.list",
-                                description: Text("Можно импортировать все песни медиатеки кнопкой выше.")
+                                description: Text("Импортируй плейлисты из своего аккаунта Яндекс Музыки.")
                             )
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
@@ -387,23 +378,6 @@ struct YandexAccountPlaylistsSheet: View {
         }
     }
 
-    private func importAllSongs() {
-        isImporting = true
-        resultMessage = nil
-        Task {
-            do {
-                let id = try await library.importAppleMusicLibrarySongs()
-                completed = library.playlist(id: id)?.tracks.count ?? 0
-                failed = 0
-                resultMessage = "Импортировано песен из медиатеки: \(completed)."
-            } catch {
-                failed = 1
-                resultMessage = error.localizedDescription
-            }
-            isImporting = false
-        }
-    }
-
     private func importSelected() {
         let chosen = playlists.filter { selected.contains($0.id) }
         guard !chosen.isEmpty else { return }
@@ -483,6 +457,15 @@ struct AppleMusicAccountPlaylistsSheet: View {
                         }
                         .padding(.horizontal, 18)
                         .padding(.vertical, 14)
+
+                        Button { importAllSongs() } label: {
+                            Label("Импортировать все песни медиатеки", systemImage: "music.note.list")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(SoftButtonStyle())
+                        .padding(.horizontal, 18)
+                        .padding(.bottom, 8)
+                        .disabled(isImporting)
 
                         List {
                             ForEach(playlists) { playlist in
@@ -577,6 +560,23 @@ struct AppleMusicAccountPlaylistsSheet: View {
                 errorMessage = error.localizedDescription
             }
             isLoading = false
+        }
+    }
+
+    private func importAllSongs() {
+        isImporting = true
+        resultMessage = nil
+        Task {
+            do {
+                let id = try await library.importAppleMusicLibrarySongs()
+                completed = library.playlist(id: id)?.tracks.count ?? 0
+                failed = 0
+                resultMessage = "Импортировано песен из медиатеки: \(completed)."
+            } catch {
+                failed = 1
+                resultMessage = error.localizedDescription
+            }
+            isImporting = false
         }
     }
 
