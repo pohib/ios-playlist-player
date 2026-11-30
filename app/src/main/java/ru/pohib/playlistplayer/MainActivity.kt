@@ -143,6 +143,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import ru.pohib.playlistplayer.data.AppDatabase
 import ru.pohib.playlistplayer.data.AppleMusicClient
 import ru.pohib.playlistplayer.data.LibraryRepository
@@ -901,30 +906,29 @@ class MainActivity : ComponentActivity() {
             active.play()
             importMessage = null
 
-            var skipped = 0
-            for (index in startIndex + 1 until tracks.size) {
-                if (generation != queueLoadGeneration || controller !== active) return@launch
-                val track = tracks[index]
-                val item = runCatching { mediaItemFor(track) }.getOrNull()
-                if (item == null) {
-                    skipped++
-                    continue
-                }
-                active.addMediaItem(active.mediaItemCount, item)
-                queueTracks = queueTracks + track
+            // Resolve remote audio URLs concurrently while preserving playlist order.
+            val semaphore = Semaphore(4)
+            val resolved = coroutineScope {
+                tracks.indices.filter { it != startIndex }.map { index ->
+                    async(Dispatchers.IO) {
+                        semaphore.withPermit { index to runCatching { mediaItemFor(tracks[index]) }.getOrNull() }
+                    }
+                }.awaitAll()
             }
-            // Prepend earlier tracks after playback starts so Previous works without delaying Play.
-            for (index in startIndex - 1 downTo 0) {
-                if (generation != queueLoadGeneration || controller !== active) return@launch
-                val track = tracks[index]
-                val item = runCatching { mediaItemFor(track) }.getOrNull()
-                if (item == null) {
-                    skipped++
-                    continue
+            if (generation != queueLoadGeneration || controller !== active) return@launch
+            var skipped = 0
+            resolved.filter { it.first > startIndex }.forEach { (index, item) ->
+                if (item == null) skipped++ else {
+                    active.addMediaItem(active.mediaItemCount, item)
+                    queueTracks = queueTracks + tracks[index]
                 }
-                active.addMediaItem(0, item)
-                queueTracks = listOf(track) + queueTracks
-                queueIndex = active.currentMediaItemIndex.coerceAtLeast(0)
+            }
+            resolved.filter { it.first < startIndex }.asReversed().forEach { (index, item) ->
+                if (item == null) skipped++ else {
+                    active.addMediaItem(0, item)
+                    queueTracks = listOf(tracks[index]) + queueTracks
+                    queueIndex = active.currentMediaItemIndex.coerceAtLeast(0)
+                }
             }
             if (skipped > 0) importMessage = "Не удалось добавить в очередь треков: $skipped"
         }
@@ -1786,6 +1790,7 @@ private fun ColumnScope.PlaylistDetailScreen(
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var selectionMode by remember { mutableStateOf(false) }
+    var showPlaylistMenu by remember { mutableStateOf(false) }
     var selectedTrackIds by remember { mutableStateOf(setOf<String>()) }
     var transferMove by remember { mutableStateOf(false) }
     var showTransferDialog by remember { mutableStateOf(false) }
@@ -1893,31 +1898,47 @@ private fun ColumnScope.PlaylistDetailScreen(
         val playlistArtwork = playlistEntity?.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
             ?: coverTrack?.let { it.coverPath?.let { path -> Uri.fromFile(File(path)).toString() } ?: it.coverUrl }
         val playableTracks = remember(tracks) { tracks.filter { it.isPlayable } }
-        Column(Modifier.fillMaxWidth().padding(top = 0.dp, bottom = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 0.dp, bottom = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
             TrackArtwork(playlistArtwork, Modifier.size(76.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(14.dp)))
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
+            Text(title, color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = TextAlign.Center)
             Text("${tracks.size} треков", color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.labelSmall)
-            Row(Modifier.padding(top = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Surface(color = Color.Transparent, shape = CircleShape, modifier = Modifier.clip(CircleShape).background(Brush.horizontalGradient(listOf(AccentColor, Violet))).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, 0) }) {
-                    Text("▶  Играть", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+                    Text("▶  Играть", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 17.dp, vertical = 9.dp))
                 }
+                Spacer(Modifier.width(10.dp))
                 Surface(color = Color.White.copy(alpha = 0.09f), shape = CircleShape, modifier = Modifier.clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape).hapticClickable(enabled = playableTracks.isNotEmpty(), hapticsEnabled = hapticsEnabled) { if (playableTracks.isNotEmpty()) onPlayTrack(playableTracks, playableTracks.indices.random()) }) {
-                    Text("⤨  Перемешать", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
+                    Text("⤨  Перемешать", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 15.dp, vertical = 9.dp))
                 }
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            TextButton(onClick = { onSharePlaylist(title, tracks) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
-                Text("Поделиться", color = AccentColor, style = MaterialTheme.typography.labelSmall)
-            }
-            Spacer(Modifier.weight(1f))
-            if (!sourceUrl.isNullOrBlank()) {
-                TextButton(onClick = { onRefreshPlaylist(currentPlaylistId.orEmpty()) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) {
-                    Text("Обновить", color = AccentColor, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.width(6.dp))
+                Box {
+                    IconButton(onClick = { showPlaylistMenu = true }, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.MoreHoriz, "Настройки плейлиста", tint = Color.White, modifier = Modifier.size(25.dp))
+                    }
+                    DropdownMenu(expanded = showPlaylistMenu, onDismissRequest = { showPlaylistMenu = false }) {
+                        DropdownMenuItem(text = { Text("Поделиться плейлистом") }, onClick = { onSharePlaylist(title, tracks); showPlaylistMenu = false })
+                        if (!sourceUrl.isNullOrBlank()) {
+                            DropdownMenuItem(text = { Text("Обновить из источника") }, onClick = { onRefreshPlaylist(currentPlaylistId.orEmpty()); showPlaylistMenu = false })
+                            DropdownMenuItem(text = { Text(if (removeMissingOnSync) "Не удалять пропавшие треки" else "Удалять пропавшие треки") }, onClick = {
+                                onToggleRemoveMissing(currentPlaylistId.orEmpty(), !removeMissingOnSync)
+                                showPlaylistMenu = false
+                            })
+                        }
+                        DropdownMenuItem(text = { Text(if (selectionMode) "Завершить выбор" else "Выбрать треки") }, onClick = {
+                            selectionMode = !selectionMode
+                            selectedTrackIds = emptySet()
+                            showPlaylistMenu = false
+                        })
+                        DropdownMenuItem(text = { Text("Сортировка: $sortMode") }, onClick = {
+                            sortMode = when (sortMode) {
+                                "Добавлены" -> "Название"
+                                "Название" -> "Исполнитель"
+                                "Исполнитель" -> "Длительность"
+                                else -> "Добавлены"
+                            }
+                            showPlaylistMenu = false
+                        })
+                    }
                 }
             }
         }
@@ -1983,53 +2004,18 @@ private fun ColumnScope.PlaylistDetailScreen(
                 }
             }
         }
-        if (!sourceUrl.isNullOrBlank()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Default.DeleteOutline,
-                    contentDescription = "Удалять пропавшие треки",
-                    tint = AccentColor,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text("Удалять пропавшие из источника треки", color = Color.LightGray,
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                Switch(
-                    checked = removeMissingOnSync,
-                    onCheckedChange = { onToggleRemoveMissing(currentPlaylistId.orEmpty(), it) }
-                )
-            }
-        }
         Spacer(Modifier.height(3.dp))
         if (tracks.isNotEmpty()) {
-            Row(
-                Modifier.fillMaxWidth().height(34.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                TextButton(
-                    onClick = {
-                        selectionMode = !selectionMode
-                        selectedTrackIds = emptySet()
-                    },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                ) { Text(if (selectionMode) "Готово" else "Выбрать", color = AccentColor, style = MaterialTheme.typography.labelMedium) }
-                if (selectionMode) {
-                    TextButton(
-                        onClick = {
-                            selectedTrackIds = if (selectedTrackIds.size == visibleTracks.size) emptySet() else visibleTracks.map { it.id }.toSet()
-                        },
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                    ) { Text(if (selectedTrackIds.size == visibleTracks.size) "Снять" else "Все", color = Color.LightGray, style = MaterialTheme.typography.labelMedium) }
-                    Text("${selectedTrackIds.size}", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            if (selectionMode) {
+                Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${selectedTrackIds.size} выбрано", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { selectedTrackIds = if (selectedTrackIds.size == visibleTracks.size) emptySet() else visibleTracks.map { it.id }.toSet() }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) {
+                        Text(if (selectedTrackIds.size == visibleTracks.size) "Снять" else "Все", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    }
                     if (selectedTrackIds.isNotEmpty()) {
-                        TextButton(onClick = { transferMove = false; showTransferDialog = true },
-                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
-                        ) { Text("Копировать", color = AccentColor, style = MaterialTheme.typography.labelSmall) }
-                        TextButton(onClick = { transferMove = true; showTransferDialog = true },
-                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)
-                        ) { Text("Переместить", color = AccentColor, style = MaterialTheme.typography.labelSmall) }
+                        TextButton(onClick = { transferMove = false; showTransferDialog = true }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) { Text("Копировать", color = AccentColor, style = MaterialTheme.typography.labelSmall) }
+                        TextButton(onClick = { transferMove = true; showTransferDialog = true }, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 0.dp)) { Text("Переместить", color = AccentColor, style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }
@@ -2079,10 +2065,10 @@ private fun ColumnScope.PlaylistDetailScreen(
                                         detailMessage = "Для «${track.title}» ещё не привязан аудиофайл."
                                     }
                                 }
-                            }.padding(horizontal = 7.dp, vertical = 3.dp),
+                            }.padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(36.dp).clip(RoundedCornerShape(7.dp)))
+                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
                         Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                             Text(track.artist, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
