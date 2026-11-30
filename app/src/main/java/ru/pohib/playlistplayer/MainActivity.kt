@@ -2106,7 +2106,7 @@ private fun SettingsScreen(
                     enabled = false,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Default.MusicNote, contentDescription = null)
+                    Icon(Icons.Default.LibraryMusic, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Импортировать все песни медиатеки")
                 }
