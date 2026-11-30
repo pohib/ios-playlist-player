@@ -50,7 +50,10 @@ jobs:
           files: PlaylistPlayer.ipa
           overwrite_files: true
           fail_on_unmatched_files: true
-          body: |\n            Build: ${{ github.run_number }}\n            Commit: ${{ github.sha }}\n          generate_release_notes: false
+          body: |
+            Build: ${{ github.run_number }}
+            Commit: ${{ github.sha }}
+          generate_release_notes: false
 
       - uses: actions/upload-artifact@v4
         if: always()
