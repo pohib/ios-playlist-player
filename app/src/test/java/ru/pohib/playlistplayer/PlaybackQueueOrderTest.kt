@@ -9,7 +9,7 @@ class PlaybackQueueOrderTest {
         val tracks = listOf("zero", "one", "two", "three", "four")
 
         assertEquals(
-            listOf("zero", "two", "four"),
+            listOf("zero", "one", "two", "four"),
             orderedQueueTracks(tracks, currentIndex = 2, resolvedNeighbourIndexes = setOf(0, 1, 4))
         )
     }
