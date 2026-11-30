@@ -356,6 +356,13 @@ struct PlaylistsView: View {
                         showLocalImporter = true
                     }
                     Button("Новый плейлист", systemImage: "plus.rectangle.on.folder") { newTitle = ""; showNewLocal = true }
+                    Button("Слушать всю музыку вперемешку", systemImage: "shuffle") {
+                        let tracks = library.orderedPlaylists.flatMap(\.playable)
+                        guard !tracks.isEmpty else { return }
+                        player.shuffle = true
+                        player.play(tracks, startAt: 0)
+                    }
+                    .disabled(library.orderedPlaylists.allSatisfy { $0.playable.isEmpty })
                 } label: {
                     Image(systemName: "plus.circle.fill").font(.title3)
                 }
