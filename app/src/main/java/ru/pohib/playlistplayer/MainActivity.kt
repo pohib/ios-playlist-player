@@ -514,6 +514,14 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onCancelOfflineDownload = { offlineBatchJob?.cancel() },
+                onClearPlaylistOffline = { id ->
+                    lifecycleScope.launch {
+                        if (offlineBatchPlaylistId == id && offlineBatchRunning) offlineBatchJob?.cancel()
+                        val removed = repository.clearPlaylistOfflineDownloads(id)
+                        offlineStorageBytes = repository.offlineStorageUsageBytes()
+                        importMessage = "Удалено офлайн-копий из плейлиста: $removed"
+                    }
+                },
                 onClearOfflineDownloads = {
                     lifecycleScope.launch {
                         val removed = repository.clearOfflineDownloads()
@@ -745,6 +753,7 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 onPlayTrack = { list, index -> playQueue(list, index) },
+                onPlayAllTracks = { list, shuffle -> playQueue(list, 0, shuffle) },
                 onTogglePlayback = { togglePlayback() },
                 onPrevious = { skipToPrevious() },
                 onNext = { skipToNext() },
@@ -908,8 +917,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun playQueue(tracks: List<TrackEntity>, startIndex: Int) {
+    private fun playQueue(tracks: List<TrackEntity>, startIndex: Int, shuffle: Boolean? = null) {
         if (tracks.isEmpty() || startIndex !in tracks.indices) return
+        shuffle?.let { shuffleEnabled = it }
         queueOriginalTracks = tracks
         if (shuffleEnabled) {
             val selected = tracks[startIndex]
@@ -1270,6 +1280,8 @@ private fun PlaylistPlayerApp(
     onRefreshPlaylist: (String) -> Unit,
     onToggleRemoveMissing: (String, Boolean) -> Unit,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
+    onPlayAllTracks: (List<TrackEntity>, Boolean) -> Unit,
+    onClearPlaylistOffline: (String) -> Unit,
     onTogglePlayback: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -1291,6 +1303,7 @@ private fun PlaylistPlayerApp(
     val favoriteList by favoriteTracks.collectAsState(initial = emptyList())
     val favoriteKeys = remember(favoriteList) { favoriteList.map { it.favoriteKey }.toSet() }
     var showAddMenu by remember { mutableStateOf(false) }
+    var showPlayAllMenu by remember { mutableStateOf(false) }
     var showGlobalImportDialog by remember { mutableStateOf(false) }
     var globalImportLink by remember { mutableStateOf("") }
     var editingPlaylists by remember { mutableStateOf(false) }
@@ -1339,7 +1352,7 @@ private fun PlaylistPlayerApp(
                                     .background(Color.White.copy(alpha = 0.075f))
                                     .border(1.dp, AccentColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                             ) { Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = AccentColor, modifier = Modifier.size(19.dp)) }
-                            IconButton(onClick = { showEqualizer = true }, modifier = Modifier.size(36.dp)) {
+                            IconButton(onClick = { showEqualizer = true }, modifier = Modifier.padding(vertical = 5.dp).size(36.dp)) {
                                 Icon(Icons.Default.Tune, contentDescription = "Эквалайзер", tint = Color.White, modifier = Modifier.size(21.dp))
                             }
                         }
@@ -1358,7 +1371,7 @@ private fun PlaylistPlayerApp(
                         if (selected == 0 && selectedPlaylistId == null) {
                             IconButton(
                                 onClick = { editingPlaylists = !editingPlaylists },
-                                modifier = Modifier.padding(start = 5.dp, end = 5.dp).size(36.dp)
+                                modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp).size(36.dp)
                                     .clip(CircleShape)
                                     .background(if (editingPlaylists) AccentColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.045f))
                             ) {
@@ -1370,15 +1383,37 @@ private fun PlaylistPlayerApp(
                                     trackList.filter { it.playlistId == playlist.id && it.isPlayable }.sortedBy { it.sortOrder }
                                 }
                             }
-                            IconButton(
-                                onClick = { if (allPlaylistTracks.isNotEmpty()) onPlayTrack(allPlaylistTracks, 0) },
-                                enabled = allPlaylistTracks.isNotEmpty(),
-                                modifier = Modifier.padding(horizontal = 5.dp).size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.07f))
-                            ) { Icon(Icons.Default.PlayArrow, contentDescription = "Слушать все плейлисты", tint = if (allPlaylistTracks.isNotEmpty()) Color.White else Color.Gray, modifier = Modifier.size(23.dp)) }
+                            Box {
+                                IconButton(
+                                    onClick = { showPlayAllMenu = true },
+                                    enabled = allPlaylistTracks.isNotEmpty(),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 5.dp).size(36.dp)
+                                        .clip(CircleShape).background(Color.White.copy(alpha = 0.07f))
+                                ) {
+                                    Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизведение всех плейлистов",
+                                        tint = if (allPlaylistTracks.isNotEmpty()) Color.White else Color.Gray, modifier = Modifier.size(23.dp))
+                                }
+                                DropdownMenu(expanded = showPlayAllMenu, onDismissRequest = { showPlayAllMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Все плейлисты по порядку") },
+                                        onClick = {
+                                            onPlayAllTracks(allPlaylistTracks, false)
+                                            showPlayAllMenu = false
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Все плейлисты вперемешку") },
+                                        onClick = {
+                                            onPlayAllTracks(allPlaylistTracks, true)
+                                            showPlayAllMenu = false
+                                        }
+                                    )
+                                }
+                            }
                             Box {
                                 IconButton(
                                     onClick = { showAddMenu = true },
-                                    modifier = Modifier.padding(start = 5.dp).size(36.dp).clip(CircleShape)
+                                    modifier = Modifier.padding(start = 5.dp, top = 5.dp, bottom = 5.dp).size(36.dp).clip(CircleShape)
                                         .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.72f), Violet)))
                                 ) { Icon(Icons.Default.Add, contentDescription = "Добавить", tint = Color.White, modifier = Modifier.size(22.dp)) }
                                 DropdownMenu(expanded = showAddMenu, onDismissRequest = { showAddMenu = false }) {
@@ -1394,7 +1429,7 @@ private fun PlaylistPlayerApp(
                         if (selectedPlaylistId == null) {
                             LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
                         } else {
-                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumEnabled, spectrumHistory, hapticsEnabled)
+                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumEnabled, spectrumHistory, hapticsEnabled)
                         }
                     } else {
                         SettingsScreen(
@@ -2008,6 +2043,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     onDownloadTrack: (TrackEntity) -> Unit,
     onRemoveOffline: (TrackEntity) -> Unit,
     onDownloadPlaylist: (String) -> Unit,
+    onClearPlaylistOffline: (String) -> Unit,
     offlineBatchRunning: Boolean,
     offlineBatchPlaylistId: String?,
     offlineBatchProcessed: Int,
@@ -2034,6 +2070,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     hapticsEnabled: Boolean
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
+    var showClearPlaylistOfflineDialog by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var showPlaylistMenu by remember { mutableStateOf(false) }
     var selectedTrackIds by remember { mutableStateOf(setOf<String>()) }
@@ -2058,6 +2095,22 @@ private fun ColumnScope.PlaylistDetailScreen(
             "Длительность" -> filtered.sortedBy { it.durationMs }
             else -> filtered.sortedBy { it.sortOrder }
         }
+    }
+    if (showClearPlaylistOfflineDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearPlaylistOfflineDialog = false },
+            containerColor = Color(0xF21A182D),
+            tonalElevation = 0.dp,
+            title = { Text("Удалить офлайн-копии?") },
+            text = { Text("Скачанные файлы этого плейлиста будут удалены, если на них не ссылаются другие треки библиотеки. Сами композиции останутся в плейлисте.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    currentPlaylistId?.let(onClearPlaylistOffline)
+                    showClearPlaylistOfflineDialog = false
+                }) { Text("Удалить", color = Color(0xFFFF8297)) }
+            },
+            dismissButton = { TextButton(onClick = { showClearPlaylistOfflineDialog = false }) { Text("Отмена") } }
+        )
     }
     if (showTransferDialog) {
         AlertDialog(
@@ -2221,6 +2274,17 @@ private fun ColumnScope.PlaylistDetailScreen(
                             Text("Готово", color = Color(0xFF82DDAA), style = MaterialTheme.typography.labelSmall)
                         } else {
                             Text("${(downloadedCount * 100 / totalDownloads)}%", color = AccentColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                        IconButton(
+                            onClick = { showClearPlaylistOfflineDialog = true },
+                            enabled = downloadedCount > 0 && !isThisPlaylistDownloading,
+                            modifier = Modifier.size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x22FF6B83))
+                        ) {
+                            Icon(Icons.Default.DeleteOutline, contentDescription = "Удалить офлайн-копии плейлиста",
+                                tint = if (downloadedCount > 0 && !isThisPlaylistDownloading) Color(0xFFFF8297) else Color.Gray,
+                                modifier = Modifier.size(18.dp))
                         }
                     }
                     LinearProgressIndicator(
