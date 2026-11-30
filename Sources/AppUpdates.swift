@@ -32,12 +32,29 @@ struct AppUpdateInfo {
     let publishedAt: Date?
     let downloadURL: URL
     let fileSize: Int
+    let latestVersion: String?
+    let installedVersion: String
     let latestBuild: Int?
-    let installedBuild: Int
+    let installedBuild: Int?
 
     var isUpdateAvailable: Bool {
-        guard let latestBuild else { return false }
+        if let latestVersion {
+            let comparison = Self.compareVersions(latestVersion, installedVersion)
+            if comparison != 0 { return comparison > 0 }
+        }
+        guard let latestBuild, let installedBuild else { return false }
         return latestBuild > installedBuild
+    }
+
+    private static func compareVersions(_ lhs: String, _ rhs: String) -> Int {
+        let left = lhs.split(separator: ".").map { Int($0) ?? 0 }
+        let right = rhs.split(separator: ".").map { Int($0) ?? 0 }
+        for index in 0..<max(left.count, right.count) {
+            let a = index < left.count ? left[index] : 0
+            let b = index < right.count ? right[index] : 0
+            if a != b { return a > b ? 1 : -1 }
+        }
+        return 0
     }
 }
 
@@ -66,8 +83,13 @@ enum AppUpdateService {
         string: "https://api.github.com/repos/pohib/ios-playlist-player/releases/tags/ios-latest"
     )!
 
-    static var installedBuild: Int {
-        Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
+    static var installedVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+    }
+
+    static var installedBuild: Int? {
+        guard let value = Bundle.main.infoDictionary?["CFBundleVersion"] as? String else { return nil }
+        return Int(value)
     }
 
     static func checkForUpdates() async throws -> AppUpdateInfo {
@@ -88,6 +110,12 @@ enum AppUpdateService {
             throw AppUpdateError.ipaNotFound
         }
 
+        let versionPattern = #"(?im)^Version:\s*([0-9]+(?:\.[0-9]+){1,2})\s*$"#
+        let latestVersion = release.body.flatMap { body -> String? in
+            guard let range = body.range(of: versionPattern, options: .regularExpression) else { return nil }
+            return body[range].split(separator: ":").last.map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+
         let buildPattern = #"(?im)^Build:\s*(\d+)\s*$"#
         let latestBuild = release.body.flatMap { body -> Int? in
             guard let range = body.range(of: buildPattern, options: .regularExpression) else { return nil }
@@ -101,6 +129,8 @@ enum AppUpdateService {
             publishedAt: release.publishedAt,
             downloadURL: asset.browserDownloadURL,
             fileSize: asset.size,
+            latestVersion: latestVersion,
+            installedVersion: installedVersion,
             latestBuild: latestBuild,
             installedBuild: installedBuild
         )
