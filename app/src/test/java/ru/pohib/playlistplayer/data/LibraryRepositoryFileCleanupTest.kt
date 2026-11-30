@@ -173,6 +173,90 @@ class LibraryRepositoryFileCleanupTest {
         assertTrue(moved.playlistId == "target")
     }
 
+    @Test
+    fun syncingAwayMissingTrackDeletesItsUnreferencedOfflineFile() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val offlineDirectory = File(context.filesDir, "offline").apply { mkdirs() }
+        val audio = File(offlineDirectory, "removed.mp3").apply { writeBytes(ByteArray(2048)) }
+        val playlist = PlaylistEntity(id = "synced", title = "Synced")
+        val removed = TrackEntity(
+            id = "removed-track",
+            playlistId = playlist.id,
+            source = TrackSource.YANDEX,
+            artist = "Artist",
+            title = "Removed",
+            localUri = Uri.fromFile(audio).toString(),
+            localFilename = audio.name,
+            offlineDownload = true
+        )
+        database.playlistDao().upsertPlaylist(playlist)
+        database.playlistDao().upsertTracks(listOf(removed))
+
+        repository.replaceSyncedPlaylist(playlist, listOf(removed), emptyList())
+
+        assertFalse("Removed offline audio must not become an orphan", audio.exists())
+        assertTrue(database.playlistDao().getTracks(playlist.id).isEmpty())
+    }
+
+    @Test
+    fun syncingAwayTrackPreservesOfflineFileStillUsedByAnotherPlaylist() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val offlineDirectory = File(context.filesDir, "offline").apply { mkdirs() }
+        val shared = File(offlineDirectory, "shared-sync.mp3").apply { writeBytes(ByteArray(2048)) }
+        val synced = PlaylistEntity(id = "synced", title = "Synced")
+        val other = PlaylistEntity(id = "other", title = "Other")
+        val removed = TrackEntity(
+            id = "removed-track",
+            playlistId = synced.id,
+            source = TrackSource.YANDEX,
+            artist = "Artist",
+            title = "Removed",
+            localUri = Uri.fromFile(shared).toString(),
+            localFilename = shared.name,
+            offlineDownload = true
+        )
+        val reference = removed.copy(
+            id = "other-reference",
+            playlistId = other.id,
+            title = "Still used",
+            offlineDownload = false
+        )
+        database.playlistDao().upsertPlaylist(synced)
+        database.playlistDao().upsertPlaylist(other)
+        database.playlistDao().upsertTracks(listOf(removed, reference))
+
+        repository.replaceSyncedPlaylist(synced, listOf(removed), emptyList())
+
+        assertTrue("A remaining library reference must keep the file", shared.exists())
+        assertTrue(database.playlistDao().getTrack(reference.id) != null)
+    }
+
+    @Test
+    fun syncingAwayTrackDeletesOnlyItsManagedLocalAudioAndCover() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val playlist = PlaylistEntity(id = "synced", title = "Synced")
+        val audioFolder = File(context.filesDir, "audio/${playlist.id}").apply { mkdirs() }
+        val audio = File(audioFolder, "removed.mp3").apply { writeBytes(ByteArray(2048)) }
+        val cover = File(audioFolder, "removed.cover").apply { writeBytes(ByteArray(2048)) }
+        val removed = TrackEntity(
+            id = "removed-track",
+            playlistId = playlist.id,
+            source = TrackSource.YANDEX,
+            artist = "Artist",
+            title = "Removed",
+            localUri = Uri.fromFile(audio).toString(),
+            localFilename = audio.name,
+            coverPath = cover.absolutePath
+        )
+        database.playlistDao().upsertPlaylist(playlist)
+        database.playlistDao().upsertTracks(listOf(removed))
+
+        repository.replaceSyncedPlaylist(playlist, listOf(removed), emptyList())
+
+        assertFalse("Removed app-managed audio must be deleted", audio.exists())
+        assertFalse("Unreferenced managed artwork must be deleted", cover.exists())
+    }
+
     private fun track(id: String, playlistId: String, audio: File) = TrackEntity(
         id = id,
         playlistId = playlistId,
