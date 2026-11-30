@@ -1680,27 +1680,72 @@ private fun ColumnScope.LibraryScreen(
                 ) {
                     gridItems(filteredPlaylists, key = { it.id }) { playlist ->
                         val playlistTracks = tracks.filter { it.playlistId == playlist.id }.sortedBy { it.sortOrder }
+                        val playableTracks = playlistTracks.filter { it.isPlayable }
                         val firstTrack = playlistTracks.firstOrNull()
                         val cover = playlist.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
                             ?: firstTrack?.let { it.coverPath?.let { path -> Uri.fromFile(File(path)).toString() } ?: it.coverUrl }
+                        val sourceLabel = when {
+                            playlist.sourceUrl?.contains("music.yandex", ignoreCase = true) == true -> "Яндекс"
+                            playlist.sourceUrl?.contains("apple.com", ignoreCase = true) == true -> "Apple Music"
+                            playlist.sourceUrl?.contains("spotify", ignoreCase = true) == true -> "Spotify"
+                            playlist.sourceUrl != null -> "VK"
+                            else -> "Медиатека"
+                        }
                         var menuExpanded by remember(playlist.id) { mutableStateOf(false) }
                         Column(Modifier.fillMaxWidth()) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                            Box(
+                                Modifier.fillMaxWidth().aspectRatio(1f)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(18.dp))
+                            ) {
                                 TrackArtwork(
                                     cover,
-                                    Modifier.fillMaxSize().clip(RoundedCornerShape(18.dp))
-                                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(18.dp))
+                                    Modifier.fillMaxSize()
                                         .hapticClickable(hapticsEnabled = hapticsEnabled) { onOpenPlaylist(playlist.id) }
                                 )
+                                Box(
+                                    Modifier.fillMaxSize().background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Transparent,
+                                            0.48f to Color.Transparent,
+                                            1f to Color.Black.copy(alpha = 0.56f)
+                                        )
+                                    )
+                                )
                                 if (playlist.isPinned) {
-                                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.38f)), contentAlignment = Alignment.Center) {
-                                        Text("📌", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                                    Box(
+                                        Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp)
+                                            .clip(CircleShape).background(Color.Black.copy(alpha = 0.42f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(Icons.Default.PushPin, "Закреплённый плейлист", tint = Color.White, modifier = Modifier.size(14.dp))
                                     }
+                                }
+                                Box(
+                                    Modifier.align(Alignment.BottomStart).padding(8.dp)
+                                        .size(38.dp).clip(CircleShape)
+                                        .background(Brush.linearGradient(listOf(AccentColor, Violet)))
+                                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
+                                        .hapticClickable(
+                                            enabled = playableTracks.isNotEmpty(),
+                                            hapticsEnabled = hapticsEnabled
+                                        ) { onPlayTrack(playableTracks, 0) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Default.PlayArrow,
+                                        contentDescription = if (playableTracks.isNotEmpty()) "Играть плейлист" else "Нет доступных треков",
+                                        tint = if (playableTracks.isNotEmpty()) Color.White else Color.White.copy(alpha = 0.45f),
+                                        modifier = Modifier.size(23.dp)
+                                    )
                                 }
                                 Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
                                     IconButton(
                                         onClick = { menuExpanded = true },
-                                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.48f))
+                                        modifier = Modifier.size(34.dp).clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.48f))
+                                            .border(1.dp, Color.White.copy(alpha = 0.12f), CircleShape)
                                     ) { Icon(Icons.Default.MoreHoriz, "Действия с плейлистом", tint = Color.White, modifier = Modifier.size(19.dp)) }
                                     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                                         if (playlist.id != LibraryIds.FAVORITES) {
@@ -1751,15 +1796,24 @@ private fun ColumnScope.LibraryScreen(
                             }
                             Text(playlist.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                            val sourceLabel = when {
-                                playlist.sourceUrl?.contains("music.yandex", ignoreCase = true) == true -> " · Яндекс"
-                                playlist.sourceUrl?.contains("apple.com", ignoreCase = true) == true -> " · Apple Music"
-                                playlist.sourceUrl?.contains("spotify", ignoreCase = true) == true -> " · Spotify"
-                                playlist.sourceUrl != null -> " · VK"
-                                else -> ""
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "${playlistTracks.size} треков",
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    sourceLabel,
+                                    color = AccentColor.copy(alpha = 0.92f),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1
+                                )
                             }
-                            Text("${playlistTracks.size} треков$sourceLabel", color = Color.White.copy(alpha = 0.55f),
-                                style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
                 }
