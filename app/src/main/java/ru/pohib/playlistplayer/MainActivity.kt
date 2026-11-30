@@ -69,6 +69,9 @@ import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
@@ -1181,7 +1184,7 @@ private fun PlaylistPlayerApp(
                                     .border(1.dp, AccentColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                             ) { Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = AccentColor, modifier = Modifier.size(19.dp)) }
                             IconButton(onClick = { showEqualizer = true }, modifier = Modifier.size(36.dp)) {
-                                Text("≡", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                Icon(Icons.Default.Tune, contentDescription = "Эквалайзер", tint = Color.White, modifier = Modifier.size(21.dp))
                             }
                         }
                         Text(
@@ -1597,7 +1600,7 @@ private fun ColumnScope.LibraryScreen(
                                 )
                                 if (playlist.isPinned) {
                                     Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.38f)), contentAlignment = Alignment.Center) {
-                                        Text("⌖", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                                        Text("📌", color = Color.White, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                                 Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
@@ -2566,7 +2569,7 @@ private fun MiniPlayer(
                     Text(artist.ifBlank { "Локальная библиотека" }, color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                 }
                 HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.ArrowBack, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.SkipPrevious, "Предыдущий трек", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
                 HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.size(38.dp)) {
                     Box(
@@ -2578,7 +2581,7 @@ private fun MiniPlayer(
                     }
                 }
                 HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.ArrowBack, "Следующий трек", tint = Color.White, modifier = Modifier.size(19.dp).graphicsLayer(rotationZ = 180f))
+                    Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(22.dp))
                 }
             }
             Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(3.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.11f))) {
@@ -2660,7 +2663,7 @@ private fun FullPlayerDialog(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Назад", tint = Color.White) }
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.Close, "Закрыть", tint = Color.White) }
                     Text("СЕЙЧАС ИГРАЕТ", color = Color.LightGray, style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.weight(1f))
                     Box {
