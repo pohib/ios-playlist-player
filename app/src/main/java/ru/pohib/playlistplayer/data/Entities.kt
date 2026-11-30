@@ -1,5 +1,6 @@
 package ru.pohib.playlistplayer.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import androidx.room.TypeConverter
@@ -26,7 +27,7 @@ data class PlaylistEntity(
     val customCoverPath: String? = null,
     val isSinglesBucket: Boolean = false,
     val sortOrder: Int = 0,
-    val isPinned: Boolean = false
+    @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false
 )
 
 @Entity(tableName = "tracks")
