@@ -1508,107 +1508,127 @@ private fun ColumnScope.LibraryScreen(
         }
 
     } else {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.weight(1f)) {
-            if (searchQuery.isNotBlank() && filteredPlaylists.isNotEmpty()) {
-                item { Text("Плейлисты", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)) }
-            }
-            items(filteredPlaylists, key = { it.id }) { playlist ->
-                var dragDistance by remember(playlist.id) { mutableStateOf(0f) }
-                val dragModifier = if (editingPlaylists) Modifier.pointerInput(playlist.id, editingPlaylists) {
-                    detectDragGesturesAfterLongPress(
-                        onDragStart = { dragDistance = 0f },
-                        onDragEnd = { dragDistance = 0f },
-                        onDragCancel = { dragDistance = 0f },
-                        onDrag = { change, amount ->
-                            change.consume()
-                            dragDistance += amount.y
-                            if (dragDistance >= 72f) {
-                                onMovePlaylist(playlist.id, 1)
-                                dragDistance = 0f
-                            } else if (dragDistance <= -72f) {
-                                onMovePlaylist(playlist.id, -1)
-                                dragDistance = 0f
+        if (searchQuery.isNotBlank()) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
+                if (filteredPlaylists.isNotEmpty()) {
+                    item { Text("Плейлисты", color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
+                    items(filteredPlaylists, key = { it.id }) { playlist ->
+                        val cover = playlist.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
+                            ?: tracks.firstOrNull { it.playlistId == playlist.id }?.let { it.coverPath?.let { path -> Uri.fromFile(File(path)).toString() } ?: it.coverUrl }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.045f))
+                                .hapticClickable(hapticsEnabled = hapticsEnabled) { onOpenPlaylist(playlist.id) }
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TrackArtwork(cover, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)))
+                            Column(Modifier.weight(1f).padding(horizontal = 11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(playlist.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("${tracks.count { it.playlistId == playlist.id }} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                             }
+                            Icon(Icons.Default.ArrowBack, null, tint = Color.LightGray, modifier = Modifier.graphicsLayer(rotationZ = 180f).size(18.dp))
                         }
-                    )
-                } else Modifier
-                Card(
-                    modifier = Modifier.fillMaxWidth()
-                        .then(dragModifier)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(
-                            if (editingPlaylists) {
-                                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.32f), Color(0x88302B50), Violet.copy(alpha = 0.22f), Color(0x701B1A32)))
-                            } else {
-                                Brush.linearGradient(listOf(Color(0x78302B50), Color(0x621B1A32), AccentColor.copy(alpha = 0.08f)))
+                    }
+                }
+                if (filteredTracks.isNotEmpty()) {
+                    item { Text("Треки", color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp)) }
+                    items(filteredTracks, key = { "search-${it.id}" }) { track ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(Color.White.copy(alpha = 0.045f))
+                                .hapticClickable(hapticsEnabled = hapticsEnabled) {
+                                    val sourceTracks = tracks.filter { it.playlistId == track.playlistId }.sortedBy { it.sortOrder }
+                                    val index = sourceTracks.indexOfFirst { it.id == track.id }
+                                    if (index >= 0) onPlayTrack(sourceTracks, index)
+                                }.padding(9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(46.dp).clip(RoundedCornerShape(9.dp)))
+                            Column(Modifier.weight(1f).padding(horizontal = 11.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                Text(playlists.firstOrNull { it.id == track.playlistId }?.title ?: "Медиатека", color = AccentColor, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                             }
-                        )
-                        .border(1.dp, if (editingPlaylists) AccentColor.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(18.dp))
-                        .hapticClickable(enabled = !editingPlaylists, hapticsEnabled = hapticsEnabled) { onOpenPlaylist(playlist.id) },
-                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                    shape = RoundedCornerShape(18.dp)
+                            Icon(Icons.Default.PlayArrow, "Воспроизвести", tint = AccentColor)
+                        }
+                    }
+                }
+                if (filteredPlaylists.isEmpty() && filteredTracks.isEmpty()) {
+                    item { Text("Ничего не найдено", color = Color.LightGray, modifier = Modifier.fillMaxWidth().padding(top = 36.dp), textAlign = TextAlign.Center) }
+                }
+            }
+        } else {
+            val totalDuration = tracks.sumOf { it.durationMs }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Плейлистов: ${playlists.size} · ${tracks.size} треков" + if (totalDuration > 0) " · ${formatTime(totalDuration)}" else "",
+                    color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
+                )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(bottom = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(22.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val playlistArtwork = playlist.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
-                            ?: tracks.firstOrNull { it.playlistId == playlist.id }?.let { track ->
-                                track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl
-                            }
-                        TrackArtwork(playlistArtwork, Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)))
-                        Text(playlist.title, Modifier.weight(1f).padding(horizontal = 12.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
-                        if (editingPlaylists) {
-                            if (playlist.id != LibraryIds.FAVORITES) {
-                                TextButton(onClick = { onPinPlaylist(playlist.id, !playlist.isPinned) }) {
-                                    Text(if (playlist.isPinned) "📌" else "Закрепить", color = if (playlist.isPinned) AccentColor else Color.LightGray)
+                    gridItems(filteredPlaylists, key = { it.id }) { playlist ->
+                        val playlistTracks = tracks.filter { it.playlistId == playlist.id }.sortedBy { it.sortOrder }
+                        val firstTrack = playlistTracks.firstOrNull()
+                        val cover = playlist.customCoverPath?.let { Uri.fromFile(File(it)).toString() }
+                            ?: firstTrack?.let { it.coverPath?.let { path -> Uri.fromFile(File(path)).toString() } ?: it.coverUrl }
+                        var menuExpanded by remember(playlist.id) { mutableStateOf(false) }
+                        Column(Modifier.fillMaxWidth()) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+                                TrackArtwork(
+                                    cover,
+                                    Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(16.dp))
+                                        .hapticClickable(hapticsEnabled = hapticsEnabled) { onOpenPlaylist(playlist.id) }
+                                )
+                                if (playlist.isPinned) {
+                                    Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.38f)), contentAlignment = Alignment.Center) {
+                                        Text("⌖", color = Color.White, style = MaterialTheme.typography.titleSmall)
+                                    }
                                 }
-                                IconButton(onClick = {
-                                    actionPlaylist = playlist
-                                    deleteDialog = true
-                                }) { Icon(Icons.Default.DeleteOutline, "Удалить", tint = Color(0xFFFF8297)) }
-                            } else {
-                                Text("Избранное", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                                Box(Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
+                                    IconButton(
+                                        onClick = { menuExpanded = true },
+                                        modifier = Modifier.size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.48f))
+                                    ) { Icon(Icons.Default.MoreHoriz, "Действия с плейлистом", tint = Color.White, modifier = Modifier.size(19.dp)) }
+                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                        if (playlist.id != LibraryIds.FAVORITES) {
+                                            DropdownMenuItem(text = { Text(if (playlist.isPinned) "Открепить" else "Закрепить") }, onClick = { onPinPlaylist(playlist.id, !playlist.isPinned); menuExpanded = false })
+                                            DropdownMenuItem(text = { Text("Переместить выше") }, onClick = { onMovePlaylist(playlist.id, -1); menuExpanded = false })
+                                            DropdownMenuItem(text = { Text("Переместить ниже") }, onClick = { onMovePlaylist(playlist.id, 1); menuExpanded = false })
+                                        }
+                                        DropdownMenuItem(text = { Text("Название и обложка") }, onClick = { actionPlaylist = playlist; renameTitle = playlist.title; renameDialog = true; menuExpanded = false })
+                                        if (playlist.id != LibraryIds.FAVORITES) {
+                                            DropdownMenuItem(text = { Text("Удалить", color = Color(0xFFFF8297)) }, onClick = { actionPlaylist = playlist; deleteDialog = true; menuExpanded = false })
+                                        }
+                                    }
+                                }
+                                if (editingPlaylists) {
+                                    Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(28.dp).clip(CircleShape).background(AccentColor), contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Edit, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                    }
+                                }
                             }
-                            Text("☰", color = AccentColor, modifier = Modifier.padding(start = 4.dp))
-                        } else {
-                            if (playlist.isPinned) Text("📌", modifier = Modifier.padding(end = 4.dp))
-                            IconButton(onClick = {
-                                actionPlaylist = playlist
-                                renameTitle = playlist.title
-                                renameDialog = false
-                                deleteDialog = false
-                            }) { Icon(Icons.Default.MoreHoriz, null, tint = Color.LightGray) }
+                            Text(playlist.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                                maxLines = 2, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                            val sourceLabel = when {
+                                playlist.sourceUrl?.contains("music.yandex", ignoreCase = true) == true -> " · Яндекс"
+                                playlist.sourceUrl?.contains("apple.com", ignoreCase = true) == true -> " · Apple Music"
+                                playlist.sourceUrl?.contains("spotify", ignoreCase = true) == true -> " · Spotify"
+                                playlist.sourceUrl != null -> " · VK"
+                                else -> ""
+                            }
+                            Text("${playlistTracks.size} треков$sourceLabel", color = Color.White.copy(alpha = 0.55f),
+                                style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
                 }
-            }
-            if (searchQuery.isNotBlank() && filteredTracks.isNotEmpty()) {
-                item { Text("Треки", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp)) }
-                items(filteredTracks, key = { "search-${it.id}" }) { track ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(Brush.linearGradient(listOf(Color(0x78302B50), Color(0x621B1A32), AccentColor.copy(alpha = 0.08f))))
-                            .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(14.dp))
-                            .hapticClickable(hapticsEnabled = hapticsEnabled) {
-                                val sourceTracks = tracks.filter { it.playlistId == track.playlistId }.sortedBy { it.sortOrder }
-                                val index = sourceTracks.indexOfFirst { it.id == track.id }
-                                if (index >= 0) onPlayTrack(sourceTracks, index)
-                            }
-                            .padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
-                            Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)))
-                        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
-                            Text(track.title, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                            Text(playlists.firstOrNull { it.id == track.playlistId }?.title ?: "Медиатека",
-                                color = AccentColor.copy(alpha = 0.9f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
-                        Icon(Icons.Default.PlayArrow, contentDescription = "Воспроизвести", tint = AccentColor)
-                    }
-                }
-            }
-            if (filteredPlaylists.isEmpty() && filteredTracks.isEmpty()) {
-                item { Text("Ничего не найдено", color = Color.LightGray, modifier = Modifier.padding(vertical = 18.dp)) }
             }
         }
         OperationStatus(importMessage, Modifier.padding(vertical = 8.dp))
