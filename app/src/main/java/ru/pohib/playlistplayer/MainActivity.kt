@@ -1583,31 +1583,73 @@ private fun ColumnScope.LibraryScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.96f)),
-                shape = RoundedCornerShape(26.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = 12.dp).size(190.dp)
+                        .background(
+                            Brush.radialGradient(listOf(AccentColor.copy(alpha = 0.22f), Violet.copy(alpha = 0.10f), Color.Transparent)),
+                            CircleShape
+                        )
+                )
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Panel.copy(alpha = 0.78f)),
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier.fillMaxWidth()
+                        .border(
+                            1.dp,
+                            Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.34f), Color.White.copy(alpha = 0.10f), Violet.copy(alpha = 0.24f))),
+                            RoundedCornerShape(28.dp)
+                        )
                 ) {
-                    Box(
-                        Modifier.padding(8.dp).clip(RoundedCornerShape(30.dp))
-                            .background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f), Color(0xFF30234B))))
-                            .padding(28.dp)
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(11.dp)
                     ) {
-                        Icon(Icons.Default.LibraryMusic, null, tint = Color.White, modifier = Modifier.size(38.dp))
+                        Box(
+                            Modifier.padding(bottom = 4.dp).size(112.dp)
+                                .clip(RoundedCornerShape(34.dp))
+                                .background(
+                                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.13f), AccentColor.copy(alpha = 0.12f), Violet.copy(alpha = 0.08f)))
+                                )
+                                .border(1.dp, AccentColor.copy(alpha = 0.34f), RoundedCornerShape(34.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.LibraryMusic, null, tint = AccentColor, modifier = Modifier.size(48.dp))
+                        }
+                        Text(
+                            "Твоя музыка начинается здесь",
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            "Создай свою библиотеку: перенеси плейлист по ссылке или добавь музыку с устройства.",
+                            color = Color.White.copy(alpha = 0.68f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Button(
+                            onClick = { importLinkDialog = true },
+                            modifier = Modifier.fillMaxWidth().height(50.dp)
+                        ) {
+                            Text("Импортировать по ссылке", fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = onPickAudio,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) { Text("Добавить аудиофайлы") }
+                        OutlinedButton(
+                            onClick = onPickFolder,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) { Text("Импортировать папку с музыкой") }
+                        TextButton(onClick = { createDialog = true }) {
+                            Text("Создать пустой плейлист", color = AccentColor)
+                        }
+                        OperationStatus(importMessage)
                     }
-                    Text("Твоя музыка начинается здесь", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text("Импортируй плейлист или все треки по ссылке, добавь аудиофайлы с устройства.", color = Color.LightGray, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(6.dp))
-                    Button(onClick = { createDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Создать плейлист") }
-                    OutlinedButton(onClick = onPickAudio, modifier = Modifier.fillMaxWidth()) { Text("Добавить аудиофайлы") }
-                    OutlinedButton(onClick = { importLinkDialog = true }, modifier = Modifier.fillMaxWidth()) { Text("Импортировать по ссылке") }
-                    TextButton(onClick = onPickFolder) { Text("Импортировать папку", color = AccentColor) }
-                    OperationStatus(importMessage)
                 }
             }
         }
