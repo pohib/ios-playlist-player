@@ -322,6 +322,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch(Dispatchers.IO) { cleanupInstalledUpdateApk(this@MainActivity) }
         repository = LibraryRepository(this, dao)
         yandexConnected = YandexTokenStore.read(this) != null
         appleMusicDeveloperToken = getSharedPreferences("app-preferences", MODE_PRIVATE).getString("apple_music_developer_token", "").orEmpty()
