@@ -18,6 +18,9 @@ import kotlinx.coroutines.ensureActive
 private const val RELEASE_API = "https://api.github.com/repos/pohib/ios-playlist-player/releases/tags/android-latest"
 private const val UPDATE_FILE_NAME = "playlist-player-update.apk"
 
+fun isReleaseVersionNewer(releaseVersionCode: Long, installedVersionCode: Long): Boolean =
+    releaseVersionCode > installedVersionCode
+
 data class AppUpdateInfo(
     val version: String,
     val currentVersion: String,
@@ -81,7 +84,7 @@ fun checkLatestAppRelease(context: Context): AppUpdateInfo {
             expectedSha256 = digest,
             downloadSize = size,
             releaseVersionCode = versionCode,
-            isNewer = versionCode == 0L || versionCode > currentCode
+            isNewer = versionCode == 0L || isReleaseVersionNewer(versionCode, currentCode)
         )
     } finally {
         connection.disconnect()
@@ -149,19 +152,32 @@ suspend fun downloadLatestAppRelease(
 
 private fun validateUpdateApk(context: Context, apk: File, expectedVersionCode: Long) {
     val manager = context.packageManager
-    val archive = manager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+    val signingFlags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+    val archive = manager.getPackageArchiveInfo(apk.absolutePath, signingFlags)
         ?: throw IOException("Скачанный файл не является корректным APK.")
     if (archive.packageName != context.packageName) throw IOException("APK предназначен для другого приложения.")
     @Suppress("DEPRECATION")
-    val installed = manager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+    val installed = manager.getPackageInfo(context.packageName, signingFlags)
     val archiveCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
     if (expectedVersionCode > 0L && archiveCode != expectedVersionCode) {
         throw IOException("Версия APK не совпадает с метаданными релиза.")
     }
     val installedCode = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
     if (archiveCode <= installedCode) throw IOException("APK не новее установленной версии.")
-    val installedSigners = installed.signingInfo?.apkContentsSigners.orEmpty().map { sha256(it.toByteArray()) }.toSet()
-    val archiveSigners = archive.signingInfo?.apkContentsSigners.orEmpty().map { sha256(it.toByteArray()) }.toSet()
+    val installedCertificates = if (Build.VERSION.SDK_INT >= 28) {
+        installed.signingInfo?.apkContentsSigners.orEmpty()
+    } else {
+        @Suppress("DEPRECATION")
+        installed.signatures.orEmpty().toList()
+    }
+    val archiveCertificates = if (Build.VERSION.SDK_INT >= 28) {
+        archive.signingInfo?.apkContentsSigners.orEmpty()
+    } else {
+        @Suppress("DEPRECATION")
+        archive.signatures.orEmpty().toList()
+    }
+    val installedSigners = installedCertificates.map { sha256(it.toByteArray()) }.toSet()
+    val archiveSigners = archiveCertificates.map { sha256(it.toByteArray()) }.toSet()
     if (installedSigners.isEmpty() || archiveSigners.isEmpty() || installedSigners != archiveSigners) {
         throw IOException("Подпись APK отличается от установленного приложения. Установка заблокирована, чтобы не повредить приложение и его данные.")
     }
