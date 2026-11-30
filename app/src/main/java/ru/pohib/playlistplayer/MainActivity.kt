@@ -639,7 +639,8 @@ class MainActivity : ComponentActivity() {
                         playQueue(listOf(track), 0)
                     } else {
                         val insertAt = (queueIndex + 1).coerceIn(0, queueTracks.size)
-                        queueTracks = queueTracks.toMutableList().apply { add(insertAt, track) }
+                        val queuedCopy = track.copy(id = UUID.randomUUID().toString())
+                        queueTracks = queueTracks.toMutableList().apply { add(insertAt, queuedCopy) }
                         importMessage = "Добавлено следующим: ${track.title}"
                     }
                 },
