@@ -2513,8 +2513,8 @@ private fun MiniPlayer(title: String, artist: String, artworkUri: String?, playi
                     HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext) { Icon(Icons.Default.ArrowBack, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.graphicsLayer(rotationZ = 180f)) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = onShuffle) { Text(if (shuffle) "Перемешано" else "Перемешать", color = if (shuffle) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
-                    TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор: выкл.", color = if (repeat) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
+                    HapticTextButton(onClick = onShuffle, hapticsEnabled = hapticsEnabled) { Text(if (shuffle) "Перемешано" else "Перемешать", color = if (shuffle) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
+                    HapticTextButton(onClick = onRepeat, hapticsEnabled = hapticsEnabled) { Text(if (repeat) "Повтор: всё" else "Повтор: выкл.", color = if (repeat) AccentColor else Color.LightGray, style = MaterialTheme.typography.labelSmall) }
                 }
             }
             HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onExpand) {
@@ -2746,11 +2746,11 @@ private fun FullPlayerDialog(
                         Text("${(volume * 100).toInt()}%", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(onClick = onSpeedChange) { Text("Скорость: ${playbackSpeed}×", color = AccentColor) }
+                        HapticTextButton(onClick = onSpeedChange, hapticsEnabled = hapticsEnabled) { Text("Скорость: ${playbackSpeed}×", color = AccentColor) }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onShuffle) { Text("Перемешать", color = if (shuffle) AccentColor else Color.LightGray) }
+                        HapticTextButton(onClick = onShuffle, hapticsEnabled = hapticsEnabled) { Text("Перемешать", color = if (shuffle) AccentColor else Color.LightGray) }
                         HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onPrevious) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
                         HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onToggle, modifier = Modifier.background(
                             Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.55f))), CircleShape
@@ -2761,7 +2761,7 @@ private fun FullPlayerDialog(
                         HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext) {
                             Icon(Icons.Default.ArrowBack, null, tint = Color.White, modifier = Modifier.graphicsLayer(rotationZ = 180f))
                         }
-                        TextButton(onClick = onRepeat) { Text(if (repeat) "Повтор: всё" else "Повтор", color = if (repeat) AccentColor else Color.LightGray) }
+                        HapticTextButton(onClick = onRepeat, hapticsEnabled = hapticsEnabled) { Text(if (repeat) "Повтор: всё" else "Повтор", color = if (repeat) AccentColor else Color.LightGray) }
                     }
                 }
             }
