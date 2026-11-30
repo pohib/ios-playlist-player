@@ -2489,74 +2489,119 @@ private fun ColumnScope.PlaylistDetailScreen(
                 items(visibleTracks, key = { it.id }) { track ->
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     val isCurrentTrack = track.id == playingTrackId
-                    Box {
-                        if (isCurrentTrack && spectrumEnabled) {
-                            SpectrumAnalyzerBackground(spectrumHistory, Modifier.matchParentSize(), height = 66.dp, opacity = 0.72f, isActive = isPlaying)
-                        }
-                        Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    val rowShape = RoundedCornerShape(14.dp)
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .clip(rowShape)
                             .background(
                                 when {
-                                    track.id in selectedTrackIds -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f)))
-                                    isCurrentTrack && spectrumEnabled -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.10f), Violet.copy(alpha = 0.08f), Color.Transparent))
-                                    isCurrentTrack -> Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.28f), Violet.copy(alpha = 0.17f), Color.White.copy(alpha = 0.055f)))
-                                    else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.065f), Color.White.copy(alpha = 0.025f), AccentColor.copy(alpha = 0.035f)))
+                                    track.id in selectedTrackIds -> Brush.linearGradient(
+                                        listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f))
+                                    )
+                                    isCurrentTrack -> Brush.linearGradient(
+                                        listOf(Color(0xF20D0D1D), Color(0xE91B1530), Color(0xE922123B))
+                                    )
+                                    else -> Brush.linearGradient(
+                                        listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))
+                                    )
                                 }
                             )
                             .border(
-                                1.dp,
-                                when {
-                                    track.id in selectedTrackIds -> AccentColor.copy(alpha = 0.55f)
-                                    isCurrentTrack -> AccentColor.copy(alpha = 0.82f)
-                                    else -> Color.White.copy(alpha = 0.045f)
+                                width = if (isCurrentTrack && isPlaying) 1.5.dp else 0.9.dp,
+                                brush = when {
+                                    track.id in selectedTrackIds -> Brush.linearGradient(
+                                        listOf(AccentColor.copy(alpha = 0.72f), Violet.copy(alpha = 0.56f))
+                                    )
+                                    isCurrentTrack -> Brush.linearGradient(
+                                        listOf(AccentColor.copy(alpha = if (isPlaying) 0.88f else 0.62f), Violet.copy(alpha = if (isPlaying) 0.72f else 0.48f))
+                                    )
+                                    else -> Brush.linearGradient(
+                                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.075f))
+                                    )
                                 },
-                                RoundedCornerShape(14.dp)
+                                shape = rowShape
                             )
-                            .hapticClickable(hapticsEnabled = hapticsEnabled) {
-                                if (selectionMode) {
-                                    selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
-                                } else {
-                                    val playIndex = playableTracks.indexOfFirst { it.id == track.id }
-                                    if (playIndex >= 0) {
-                                        detailMessage = null
-                                        onPlayTrack(playableTracks, playIndex)
-                                    } else if (track.source == TrackSource.APPLE_MUSIC && !track.appleMusicUrl.isNullOrBlank()) {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(track.appleMusicUrl)))
+                    ) {
+                        if (isCurrentTrack) {
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            AccentColor.copy(alpha = if (isPlaying) 0.17f else 0.09f),
+                                            Violet.copy(alpha = if (isPlaying) 0.20f else 0.10f)
+                                        )
+                                    )
+                                )
+                            )
+                            if (spectrumEnabled) {
+                                SpectrumAnalyzerBackground(
+                                    spectrumHistory,
+                                    Modifier.matchParentSize(),
+                                    height = 0.dp,
+                                    opacity = if (isPlaying) 0.58f else 0.24f,
+                                    isActive = isPlaying
+                                )
+                            }
+                            Box(
+                                Modifier.matchParentSize().background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color(0xFF0D0D1D).copy(alpha = 0.34f),
+                                            Color.Transparent,
+                                            Color(0xFF17132B).copy(alpha = 0.24f)
+                                        )
+                                    )
+                                )
+                            )
+                        }
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .hapticClickable(hapticsEnabled = hapticsEnabled) {
+                                    if (selectionMode) {
+                                        selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
                                     } else {
-                                        detailMessage = "Для «${track.title}» ещё не привязан аудиофайл."
+                                        val playIndex = playableTracks.indexOfFirst { it.id == track.id }
+                                        if (playIndex >= 0) {
+                                            detailMessage = null
+                                            onPlayTrack(playableTracks, playIndex)
+                                        } else if (track.source == TrackSource.APPLE_MUSIC && !track.appleMusicUrl.isNullOrBlank()) {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(track.appleMusicUrl)))
+                                        } else {
+                                            detailMessage = "Для «${track.title}» ещё не привязан аудиофайл."
+                                        }
                                     }
                                 }
-                            }.padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
-                        Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(track.title, color = Color.White, fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                            Text(track.artist, color = Color.White.copy(alpha = if (isCurrentTrack) 0.82f else 0.62f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                            if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
-                        }
-                        if (selectionMode) {
-                            Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) AccentColor else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
-                        } else {
-                            Box {
-                                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.LightGray, modifier = Modifier.size(20.dp)) }
-                                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                                    if (track.isPlayable) {
-                                        DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { onPlayNext(track); menuExpanded = false })
-                                        DropdownMenuItem(text = { Text(if (track.favoriteKey in favoriteKeys) "Убрать из избранного" else "В избранное") }, onClick = { onToggleFavorite(track); menuExpanded = false })
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl, Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)))
+                            Column(Modifier.weight(1f).padding(start = 9.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(track.title, color = Color.White, fontWeight = if (isCurrentTrack) FontWeight.Bold else FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                                Text(track.artist, color = Color.White.copy(alpha = if (isCurrentTrack) 0.86f else 0.68f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
+                            }
+                            if (selectionMode) {
+                                Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) AccentColor else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
+                            } else {
+                                Box {
+                                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) { Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.LightGray, modifier = Modifier.size(20.dp)) }
+                                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                                        if (track.isPlayable) {
+                                            DropdownMenuItem(text = { Text("Играть следующим") }, onClick = { onPlayNext(track); menuExpanded = false })
+                                            DropdownMenuItem(text = { Text(if (track.favoriteKey in favoriteKeys) "Убрать из избранного" else "В избранное") }, onClick = { onToggleFavorite(track); menuExpanded = false })
+                                        }
+                                        if (sortMode == "Добавлены") {
+                                            DropdownMenuItem(text = { Text("Переместить выше") }, onClick = { onReorderTrack(track, -1); menuExpanded = false })
+                                            DropdownMenuItem(text = { Text("Переместить ниже") }, onClick = { onReorderTrack(track, 1); menuExpanded = false })
+                                        }
+                                        DropdownMenuItem(text = { Text("Изменить название и исполнителя") }, onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist; menuExpanded = false })
+                                        if (track.source in setOf(TrackSource.VK, TrackSource.YANDEX)) {
+                                            DropdownMenuItem(text = { Text(if (track.offlineDownload) "Удалить офлайн-копию" else "Скачать офлайн") }, onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track); menuExpanded = false })
+                                        }
+                                        DropdownMenuItem(text = { Text("Удалить из плейлиста", color = Color(0xFFFF8297)) }, onClick = { onDeleteTrack(track.id); menuExpanded = false })
                                     }
-                                    if (sortMode == "Добавлены") {
-                                        DropdownMenuItem(text = { Text("Переместить выше") }, onClick = { onReorderTrack(track, -1); menuExpanded = false })
-                                        DropdownMenuItem(text = { Text("Переместить ниже") }, onClick = { onReorderTrack(track, 1); menuExpanded = false })
-                                    }
-                                    DropdownMenuItem(text = { Text("Изменить название и исполнителя") }, onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist; menuExpanded = false })
-                                    if (track.source in setOf(TrackSource.VK, TrackSource.YANDEX)) {
-                                        DropdownMenuItem(text = { Text(if (track.offlineDownload) "Удалить офлайн-копию" else "Скачать офлайн") }, onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track); menuExpanded = false })
-                                    }
-                                    DropdownMenuItem(text = { Text("Удалить из плейлиста", color = Color(0xFFFF8297)) }, onClick = { onDeleteTrack(track.id); menuExpanded = false })
                                 }
                             }
-                        }
                         }
                     }
                 }
