@@ -1977,9 +1977,11 @@ private fun ColumnScope.PlaylistDetailScreen(
             val totalDownloads = downloadableTracks.size
             val isThisPlaylistDownloading = offlineBatchRunning && offlineBatchPlaylistId == currentPlaylistId
             Surface(
-                color = Color(0xAA171626),
+                color = Color(0xB8141224),
                 shape = RoundedCornerShape(15.dp),
-                modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.075f), RoundedCornerShape(15.dp))
+                modifier = Modifier.fillMaxWidth()
+                    .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.045f), AccentColor.copy(alpha = 0.055f), Violet.copy(alpha = 0.035f))), RoundedCornerShape(15.dp))
+                    .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.28f), Color.White.copy(alpha = 0.08f))), RoundedCornerShape(15.dp))
             ) {
                 Column(Modifier.padding(horizontal = 11.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -2076,7 +2078,15 @@ private fun ColumnScope.PlaylistDetailScreen(
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(if (track.id in selectedTrackIds) Color(0xFF3B2A50) else Color.White.copy(alpha = 0.045f))
+                            .background(
+                                if (track.id in selectedTrackIds) Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f)))
+                                else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.065f), Color.White.copy(alpha = 0.025f), AccentColor.copy(alpha = 0.035f)))
+                            )
+                            .border(
+                                1.dp,
+                                if (track.id in selectedTrackIds) AccentColor.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.045f),
+                                RoundedCornerShape(14.dp)
+                            )
                             .hapticClickable(hapticsEnabled = hapticsEnabled) {
                                 if (selectionMode) {
                                     selectedTrackIds = if (track.id in selectedTrackIds) selectedTrackIds - track.id else selectedTrackIds + track.id
@@ -2792,7 +2802,7 @@ private fun MiniPlayer(
         shape = RoundedCornerShape(20.dp),
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+            .border(1.dp, Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.48f), Violet.copy(alpha = 0.34f), Color.White.copy(alpha = 0.13f))), RoundedCornerShape(20.dp))
             .hapticClickable(hapticsEnabled = hapticsEnabled, onClick = onExpand)
     ) {
         Column(
@@ -3088,7 +3098,9 @@ private fun FullPlayerDialog(
                         }
                         HapticIconButton(
                             hapticsEnabled = hapticsEnabled, onClick = onToggle,
-                            modifier = Modifier.size(60.dp).clip(CircleShape).background(Brush.linearGradient(listOf(AccentColor, Violet)))
+                            modifier = Modifier.size(60.dp).clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(AccentColor, Violet, Color(0xFF8A55E8))))
+                                .border(1.dp, Color.White.copy(alpha = 0.32f), CircleShape)
                         ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или пауза", tint = Color.White, modifier = Modifier.size(28.dp)) }
                         HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(42.dp)) {
                             Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White, modifier = Modifier.size(26.dp))
@@ -3231,7 +3243,15 @@ private fun QueueDialog(
     hapticsEnabled: Boolean
 ) {
     Dialog(onDismissRequest = onDismiss) {
-        Surface(color = Panel.copy(alpha = 0.96f), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            color = Color(0xF21A182D),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth().border(
+                1.dp,
+                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.46f), Violet.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f))),
+                RoundedCornerShape(20.dp)
+            )
+        ) {
             Column(Modifier.padding(12.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Очередь воспроизведения", color = Color.White, style = MaterialTheme.typography.titleLarge,
@@ -3244,7 +3264,11 @@ private fun QueueDialog(
                         val track = tracks[index]
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                .background(if (index == currentIndex) AccentColor.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.035f))
+                                .background(
+                                    if (index == currentIndex) Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.26f), Violet.copy(alpha = 0.18f)))
+                                    else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.02f)))
+                                )
+                                .border(1.dp, if (index == currentIndex) AccentColor.copy(alpha = 0.38f) else Color.White.copy(alpha = 0.045f), RoundedCornerShape(12.dp))
                                 .hapticClickable(hapticsEnabled = hapticsEnabled) { onSelect(index) }.padding(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
