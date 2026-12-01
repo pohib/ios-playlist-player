@@ -53,7 +53,7 @@ class AppUpdateTest {
         assertEquals("application/vnd.android.package-archive", intent.type)
         assertEquals(uri, intent.data)
         assertTrue(intent.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
-        assertTrue(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertFalse(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertEquals(uri, intent.clipData?.getItemAt(0)?.uri)
         assertTrue(intent.getBooleanExtra(android.content.Intent.EXTRA_RETURN_RESULT, false))
     }

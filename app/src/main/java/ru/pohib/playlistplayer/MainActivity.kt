@@ -3761,7 +3761,20 @@ private fun MiniPlayer(
             .clip(RoundedCornerShape(20.dp))
             .hapticClickable(hapticsEnabled = hapticsEnabled, onClick = onExpand)
     ) {
-        Column(Modifier) {
+        Column(
+            Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color(0xE80D0D1D),
+                            Color(0xE91B1530),
+                            Color(0xE922123B),
+                            AccentColor.copy(alpha = 0.20f)
+                        )
+                    )
+                )
+        ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
