@@ -130,6 +130,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
@@ -1583,7 +1584,32 @@ private fun PlaylistPlayerApp(
                 containerColor = Color.Transparent
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
-                    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                    Column(
+                        Modifier.fillMaxSize().padding(horizontal = 12.dp).drawWithContent {
+                            drawContent()
+                            // Render a second, clipped copy of the screen beneath the floating
+                            // mini-player through a GPU blur. The player itself is drawn later
+                            // by the parent Box and remains perfectly sharp.
+                            if (nowPlaying != "Ничего не воспроизводится" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val inset = 2.dp.toPx()
+                                val top = (size.height - 110.dp.toPx()).coerceAtLeast(0f)
+                                val bottom = (size.height - 8.dp.toPx()).coerceAtLeast(top)
+                                val bounds = android.graphics.RectF(inset, top, size.width - inset, bottom)
+                                val blurPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                                    renderEffect = android.graphics.RenderEffect.createBlurEffect(
+                                        22.dp.toPx(), 22.dp.toPx(), android.graphics.Shader.TileMode.CLAMP
+                                    )
+                                }
+                                val canvas = drawContext.canvas.nativeCanvas
+                                val clipSave = canvas.save()
+                                canvas.clipRoundRect(bounds, 20.dp.toPx(), 20.dp.toPx())
+                                val layerSave = canvas.saveLayer(bounds, blurPaint)
+                                drawContent()
+                                canvas.restoreToCount(layerSave)
+                                canvas.restoreToCount(clipSave)
+                            }
+                        }
+                    ) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -3016,8 +3042,8 @@ private fun SettingsScreen(
                                             )
                                             updateMessage = "Разреши установку приложений для Playlist Player, вернись сюда и нажми «Установить»."
                                         } else {
-                                            context.startActivity(createUpdateInstallIntent(context, downloadedApk!!))
-                                            updateMessage = "Открыл системный установщик Android. Подтверди обновление в его окне; APK останется сохранённым до успешной установки."
+                                            val sessionId = startUpdateInstall(context, downloadedApk!!)
+                                            updateMessage = "APK передан системному установщику (сессия $sessionId). Подтверди установку в окне Android."
                                         }
                                     }.onFailure { error ->
                                         updateMessage = error.message ?: "Не удалось запустить установщик Android."
@@ -3818,10 +3844,10 @@ private fun MiniPlayer(
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            Color(0x99100E20),
-                            Color(0x8C211832),
-                            Color(0x8023153B),
-                            AccentColor.copy(alpha = 0.16f)
+                            Color(0xE6100E20),
+                            Color(0xDC211832),
+                            Color(0xD223153B),
+                            AccentColor.copy(alpha = 0.30f)
                         )
                     )
                 )
