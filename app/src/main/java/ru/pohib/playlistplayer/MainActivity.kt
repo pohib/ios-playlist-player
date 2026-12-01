@@ -176,7 +176,6 @@ import ru.pohib.playlistplayer.data.TrackEntity
 import ru.pohib.playlistplayer.data.TrackSource
 import ru.pohib.playlistplayer.playback.PlaybackService
 import ru.pohib.playlistplayer.playback.PlaybackQueueState
-import ru.pohib.playlistplayer.playback.PlaybackQueueStateCodec
 import ru.pohib.playlistplayer.playback.PlaybackQueueStateStore
 import ru.pohib.playlistplayer.playback.AudioEffectsController
 import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
