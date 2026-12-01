@@ -1674,9 +1674,9 @@ private fun PlaylistPlayerApp(
                     }
                     if (selected == 0) {
                         if (selectedPlaylistId == null) {
-                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled)
+                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится")
                         } else {
-                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumLibraryEnabled, spectrumHistory, hapticsEnabled)
+                            PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumLibraryEnabled, spectrumHistory, hapticsEnabled, nowPlaying != "Ничего не воспроизводится")
                         }
                     } else {
                         SettingsScreen(
@@ -1818,7 +1818,8 @@ private fun ColumnScope.LibraryScreen(
     onDeletePlaylist: (String) -> Unit,
     editingPlaylists: Boolean,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
-    hapticsEnabled: Boolean
+    hapticsEnabled: Boolean,
+    miniPlayerVisible: Boolean
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val filteredPlaylists = remember(playlists, searchQuery) {
@@ -2030,7 +2031,7 @@ private fun ColumnScope.LibraryScreen(
 
     } else {
         if (searchQuery.isNotBlank()) {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 116.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = if (miniPlayerVisible) 116.dp else 18.dp)) {
                 if (filteredPlaylists.isNotEmpty()) {
                     item { Text("Плейлисты", color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
                     items(filteredPlaylists, key = { it.id }) { playlist ->
@@ -2326,7 +2327,8 @@ private fun ColumnScope.PlaylistDetailScreen(
     isPlaying: Boolean,
     spectrumEnabled: Boolean,
     spectrumHistory: List<List<Float>>,
-    hapticsEnabled: Boolean
+    hapticsEnabled: Boolean,
+    miniPlayerVisible: Boolean
 ) {
     var editingTrack by remember { mutableStateOf<TrackEntity?>(null) }
     var showClearPlaylistOfflineDialog by remember { mutableStateOf(false) }
