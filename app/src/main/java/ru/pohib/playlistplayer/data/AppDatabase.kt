@@ -31,12 +31,41 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        // Version 4 refreshes Room's identity hash after the isPinned default-value
-        // annotation was aligned with the v2->v3 SQL migration. Existing v3 databases
-        // already have the correct SQLite column; only Room's recorded schema identity
-        // needs to be advanced.
+        // Older v3 installs contain isPinned without SQLite DEFAULT 0 even though
+        // the current Room entity requires it. Rebuild the table so the physical
+        // schema (not just Room's identity hash) matches the exported entity schema.
         internal val MIGRATION_3_4 = object : Migration(3, 4) {
-            override fun migrate(db: SupportSQLiteDatabase) = Unit
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE playlists_new (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        sourceUrl TEXT,
+                        lastSyncedAt INTEGER,
+                        removeMissingOnSync INTEGER NOT NULL,
+                        customCoverPath TEXT,
+                        isSinglesBucket INTEGER NOT NULL,
+                        sortOrder INTEGER NOT NULL,
+                        isPinned INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO playlists_new (
+                        id, title, sourceUrl, lastSyncedAt, removeMissingOnSync,
+                        customCoverPath, isSinglesBucket, sortOrder, isPinned
+                    )
+                    SELECT
+                        id, title, sourceUrl, lastSyncedAt, removeMissingOnSync,
+                        customCoverPath, isSinglesBucket, sortOrder, isPinned
+                    FROM playlists
+                    """.trimIndent()
+                )
+                db.execSQL("DROP TABLE playlists")
+                db.execSQL("ALTER TABLE playlists_new RENAME TO playlists")
+            }
         }
 
         internal val ALL_MIGRATIONS = arrayOf(
