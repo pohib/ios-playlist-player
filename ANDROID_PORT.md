@@ -1,3 +1,7 @@
+- [x] Закреплены сторонние GitHub Actions в Android/iOS workflow по полным commit SHA вместо изменяемых тегов.
+- [x] Полноэкранный FFT-спектр перенесён в полупрозрачный фоновый слой нижней части плеера (примерно нижние 58% контейнера); он не перекрывает обложку отдельной полосой и остаётся под контролами.
+- [x] Очередь визуально переработана: увеличены карточки треков, выделен текущий трек, добавлены аккуратные обложки и drag-handle; убраны постоянно видимые кнопки перемещения вверх/вниз и нумерация.
+
 - [x] Android launcher branding: label `УДАЛИТЬ ЯЙЦО` и исходная iOS AppIcon без перерисовки.\n- [x] Room migration v3→v4: перестраивает `playlists`, добавляет физический `DEFAULT 0` для `isPinned` и сохраняет записи/флаг закрепления; отдельный регрессионный тест воспроизводит старую схему v3 без default.\n- [x] Android in-app updater: verified APKs are stored in the app-private `files/updates/` directory under a single fixed filename, so downloads replace rather than accumulate. On next app launch, remove `.part` leftovers and remove the downloaded APK once its version is already installed (retain a valid newer APK for retry).
 # Android port — feature parity roadmap
 
