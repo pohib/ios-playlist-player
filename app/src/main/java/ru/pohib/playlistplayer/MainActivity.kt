@@ -1705,7 +1705,7 @@ private fun PlaylistPlayerApp(
                     if (nowPlaying != "Ничего не воспроизводится") {
                         MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled,
                             positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled, spectrumMiniPlayerEnabled, spectrumHistory,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 0.dp).padding(bottom = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
                             onExpand = { showFullPlayer = true })
                     }
                 }
@@ -2860,34 +2860,6 @@ private fun SettingsScreen(
     var downloadedApk by remember {
         mutableStateOf(File(context.filesDir, "updates/playlist-player-update.apk").takeIf { it.isFile && it.length() > 0L })
     }
-    val updateInstallLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val status = result.data?.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, Int.MIN_VALUE)
-            ?: Int.MIN_VALUE
-        val installerMessage = result.data
-            ?.getStringExtra(android.content.pm.PackageInstaller.EXTRA_STATUS_MESSAGE)
-            ?.takeIf { it.isNotBlank() }
-        when {
-            status == android.content.pm.PackageInstaller.STATUS_SUCCESS ||
-                result.resultCode == android.app.Activity.RESULT_OK -> {
-                downloadedApk = null
-                updateInfo = null
-                updateMessage = "Android подтвердил установку обновления."
-            }
-            status != Int.MIN_VALUE -> {
-                updateMessage = buildString {
-                    append("Android не установил обновление (код ")
-                    append(status)
-                    append(")")
-                    if (installerMessage != null) append(": ").append(installerMessage)
-                    append(".")
-                }
-            }
-            result.resultCode == android.app.Activity.RESULT_CANCELED ->
-                updateMessage = "Установщик закрылся без подтверждения установки. APK сохранён — можно повторить попытку."
-            else ->
-                updateMessage = "Не удалось получить результат установки от Android. APK сохранён для повторной попытки."
-        }
-    }
     Column(
         modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(9.dp)
@@ -3039,8 +3011,8 @@ private fun SettingsScreen(
                                             )
                                             updateMessage = "Разреши установку приложений для Playlist Player, вернись сюда и нажми «Установить»."
                                         } else {
-                                            updateInstallLauncher.launch(createUpdateInstallIntent(context, downloadedApk!!))
-                                            updateMessage = "Передал APK системному установщику Android. После подтверждения здесь появится результат установки."
+                                            context.startActivity(createUpdateInstallIntent(context, downloadedApk!!))
+                                            updateMessage = "Открыл системный установщик Android. Подтверди обновление в его окне; APK останется сохранённым до успешной установки."
                                         }
                                     }.onFailure { error ->
                                         updateMessage = error.message ?: "Не удалось запустить установщик Android."
@@ -3826,25 +3798,38 @@ private fun MiniPlayer(
         label = "mini-cover-scale"
     )
     val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val miniShape = RoundedCornerShape(20.dp)
     Surface(
         color = Color.Transparent,
-        shape = RoundedCornerShape(20.dp),
+        shape = miniShape,
+        shadowElevation = 15.dp,
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(miniShape)
             .hapticClickable(hapticsEnabled = hapticsEnabled, onClick = onExpand)
     ) {
         Column(
             Modifier
-                .clip(RoundedCornerShape(20.dp))
+                .clip(miniShape)
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            Color(0xE80D0D1D),
-                            Color(0xE91B1530),
-                            Color(0xE922123B),
-                            AccentColor.copy(alpha = 0.20f)
+                            Color(0x99100E20),
+                            Color(0x8C211832),
+                            Color(0x8023153B),
+                            AccentColor.copy(alpha = 0.16f)
                         )
                     )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            AccentColor.copy(alpha = if (playing) 0.52f else 0.30f),
+                            Color.White.copy(alpha = 0.20f),
+                            Violet.copy(alpha = if (playing) 0.42f else 0.24f)
+                        )
+                    ),
+                    shape = miniShape
                 )
         ) {
             Row(

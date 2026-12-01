@@ -1,3 +1,7 @@
+## Android — 2026-12-01
+- Переработан мини-плеер: полупрозрачная стеклянная поверхность с видимым под ней контентом библиотеки, акцентной рамкой и плавающей тенью; убран внешний нижний отступ.
+- Исправлен запуск обновления: вместо ACTION_INSTALL_PACKAGE с ожиданием результата Activity используется стандартный ACTION_VIEW для APK, с сохранением FileProvider URI и явного разрешения чтения. Убрана ошибочная трактовка закрытия Activity установщика как неудачной установки.
+
 - Android EQ: added one-tap reset to flat gains/default frequencies/Q and a measured real-time FFT overlay behind the interactive EQ response curve; opening EQ requests capture and closing it releases capture unless a spectrum surface is enabled.
 - Android mini-player: restored its rounded gradient surface while keeping the area outside and below the player transparent; no separate rectangular backing or frame.
 - Android updater: removed `FLAG_ACTIVITY_NEW_TASK` from the Activity Result installer Intent so Android can return the installation result to the app; added a regression assertion for the flag.

@@ -225,12 +225,10 @@ fun createUpdateInstallIntent(context: Context, apk: File): android.content.Inte
 }
 
 internal fun createUpdateInstallIntent(uri: Uri): android.content.Intent =
-    android.content.Intent(android.content.Intent.ACTION_INSTALL_PACKAGE).apply {
+    android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
         setDataAndType(uri, "application/vnd.android.package-archive")
         clipData = ClipData.newRawUri("Android app update", uri)
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        // Ask Android's installer to return the actual install result to the caller.
-        putExtra(android.content.Intent.EXTRA_RETURN_RESULT, true)
     }
 
 private fun sha256(bytes: ByteArray): String =
