@@ -13,6 +13,97 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class AppDatabaseMigrationTest {
     @Test
+    fun migratesLegacyVersionThreePlaylistDefaultWithoutLosingPinnedState() {
+        val context = RuntimeEnvironment.getApplication()
+        val databaseName = "playlist-player-migration-v3-test.db"
+        context.deleteDatabase(databaseName)
+
+        val legacy = context.openOrCreateDatabase(databaseName, 0, null)
+        try {
+            legacy.execSQL(
+                """
+                CREATE TABLE playlists (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    sourceUrl TEXT,
+                    lastSyncedAt INTEGER,
+                    removeMissingOnSync INTEGER NOT NULL,
+                    customCoverPath TEXT,
+                    isSinglesBucket INTEGER NOT NULL,
+                    sortOrder INTEGER NOT NULL,
+                    isPinned INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            legacy.execSQL(
+                """
+                CREATE TABLE tracks (
+                    id TEXT NOT NULL PRIMARY KEY,
+                    playlistId TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    artist TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    durationMs INTEGER NOT NULL,
+                    coverUrl TEXT,
+                    vkAudioId TEXT,
+                    localUri TEXT,
+                    localFilename TEXT,
+                    coverPath TEXT,
+                    offlineDownload INTEGER NOT NULL,
+                    addedManually INTEGER NOT NULL,
+                    yandexId TEXT,
+                    yandexUrl TEXT,
+                    appleMusicId TEXT,
+                    appleMusicUrl TEXT,
+                    sortOrder INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            legacy.execSQL(
+                """
+                INSERT INTO playlists (
+                    id, title, sourceUrl, lastSyncedAt, removeMissingOnSync,
+                    customCoverPath, isSinglesBucket, sortOrder, isPinned
+                ) VALUES ('pinned-playlist', 'Pinned playlist', NULL, NULL, 0, NULL, 0, 7, 1)
+                """.trimIndent()
+            )
+            legacy.version = 3
+        } finally {
+            legacy.close()
+        }
+
+        val migrated = Room.databaseBuilder(context, AppDatabase::class.java, databaseName)
+            .addMigrations(*AppDatabase.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val playlist = migrated.playlistDao().getPlaylist("pinned-playlist")
+            assertEquals(4, migrated.openHelper.readableDatabase.version)
+            assertEquals("Pinned playlist", playlist?.title)
+            assertEquals(true, playlist?.isPinned)
+
+            val columns = migrated.openHelper.readableDatabase.query("PRAGMA table_info(playlists)")
+            try {
+                var pinnedDefault: String? = null
+                val nameIndex = columns.getColumnIndexOrThrow("name")
+                val defaultIndex = columns.getColumnIndexOrThrow("dflt_value")
+                while (columns.moveToNext()) {
+                    if (columns.getString(nameIndex) == "isPinned") {
+                        pinnedDefault = columns.getString(defaultIndex)
+                        break
+                    }
+                }
+                assertEquals("0", pinnedDefault)
+            } finally {
+                columns.close()
+            }
+        } finally {
+            migrated.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
+    @Test
     fun migratesVersionOneDatabaseToLatestWithoutLosingLibraryData() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val databaseName = "playlist-player-migration-v1-test.db"
