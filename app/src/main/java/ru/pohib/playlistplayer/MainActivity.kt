@@ -2092,7 +2092,7 @@ private fun ColumnScope.LibraryScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(bottom = 116.dp),
+                    contentPadding = PaddingValues(bottom = if (miniPlayerVisible) 116.dp else 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp)
                 ) {
@@ -2664,7 +2664,7 @@ private fun ColumnScope.PlaylistDetailScreen(
         } else if (visibleTracks.isEmpty()) {
             Text("По запросу ничего не найдено", color = Color.LightGray)
         } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(bottom = 116.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(bottom = if (miniPlayerVisible) 116.dp else 18.dp)) {
                 items(visibleTracks, key = { it.id }) { track ->
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     val isCurrentTrack = track.id == playingTrackId
