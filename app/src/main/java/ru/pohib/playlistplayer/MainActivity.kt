@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import java.util.UUID
@@ -130,7 +131,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
@@ -1585,30 +1586,29 @@ private fun PlaylistPlayerApp(
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 12.dp).drawWithContent {
-                            drawContent()
-                            // Render a second, clipped copy of the screen beneath the floating
-                            // mini-player through a GPU blur. The player itself is drawn later
-                            // by the parent Box and remains perfectly sharp.
-                            if (nowPlaying != "Ничего не воспроизводится" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                val inset = 2.dp.toPx()
-                                val top = (size.height - 110.dp.toPx()).coerceAtLeast(0f)
-                                val bottom = (size.height - 8.dp.toPx()).coerceAtLeast(top)
-                                val bounds = android.graphics.RectF(inset, top, size.width - inset, bottom)
-                                val blurPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        Modifier.fillMaxSize().padding(horizontal = 12.dp)
+                            // Blur only the bottom strip of the app content. The clipped content
+                            // is rendered into this graphics layer first, then RenderEffect blurs
+                            // that layer; the floating player is a sibling drawn above it.
+                            .graphicsLayer {
+                                if (nowPlaying != "Ничего не воспроизводится" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                                     renderEffect = android.graphics.RenderEffect.createBlurEffect(
                                         22.dp.toPx(), 22.dp.toPx(), android.graphics.Shader.TileMode.CLAMP
-                                    )
+                                    ).asComposeRenderEffect()
                                 }
-                                val canvas = drawContext.canvas.nativeCanvas
-                                val clipSave = canvas.save()
-                                canvas.clipRoundRect(bounds, 20.dp.toPx(), 20.dp.toPx())
-                                val layerSave = canvas.saveLayer(bounds, blurPaint)
-                                drawContent()
-                                canvas.restoreToCount(layerSave)
-                                canvas.restoreToCount(clipSave)
                             }
-                        }
+                            .drawWithContent {
+                                if (nowPlaying != "Ничего не воспроизводится" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    val top = (size.height - 110.dp.toPx()).coerceAtLeast(0f)
+                                    val bottom = (size.height - 8.dp.toPx()).coerceAtLeast(top)
+                                    drawContext.canvas.save()
+                                    drawContext.canvas.clipRect(0f, top, size.width, bottom)
+                                    drawContent()
+                                    drawContext.canvas.restore()
+                                } else {
+                                    drawContent()
+                                }
+                            }
                     ) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
