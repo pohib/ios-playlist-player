@@ -8,7 +8,7 @@ Before installation the app checks:
 - application ID and monotonically increasing version code;
 - APK signing certificate against the currently installed app.
 
-The APK is handed to Android through `ACTION_INSTALL_PACKAGE`; the content URI is granted both as an Intent permission and as `ClipData` for installer compatibility across Android versions and OEM builds. The final installation confirmation is handled by Android. On Android 8+, the user may first need to allow **Install unknown apps** for Playlist Player. The app opens that system settings page and the user returns to Settings to tap Install. The app never silently bypasses Android's installer.
+The APK is handed to Android through `ACTION_INSTALL_PACKAGE`; the content URI is granted both as an Intent permission and as `ClipData` for installer compatibility across Android versions and OEM builds. The final installation confirmation is handled by Android; the app requests the install result and reports Android's returned status/message instead of assuming that opening the installer means success. The downloaded APK is retained if installation is canceled or fails, so the user can retry. On Android 8+, the user may first need to allow **Install unknown apps** for Playlist Player. The app opens that system settings page and the user returns to Settings to tap Install. The app never silently bypasses Android's installer.
 
 ## Required persistent signing key
 
