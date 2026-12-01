@@ -1582,7 +1582,8 @@ private fun PlaylistPlayerApp(
                 modifier = Modifier.fillMaxSize(),
                 containerColor = Color.Transparent
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 12.dp)) {
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1702,10 +1703,12 @@ private fun PlaylistPlayerApp(
                              onSpectrumFullPlayerToggle = onSpectrumFullPlayerToggle
                         )
                     }
+                    }
                     if (nowPlaying != "Ничего не воспроизводится") {
                         MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled,
                             positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled, spectrumMiniPlayerEnabled, spectrumHistory,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                .padding(horizontal = 14.dp).padding(bottom = 8.dp),
                             onExpand = { showFullPlayer = true })
                     }
                 }
@@ -2027,7 +2030,7 @@ private fun ColumnScope.LibraryScreen(
 
     } else {
         if (searchQuery.isNotBlank()) {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 116.dp)) {
                 if (filteredPlaylists.isNotEmpty()) {
                     item { Text("Плейлисты", color = Color.White, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp)) }
                     items(filteredPlaylists, key = { it.id }) { playlist ->
@@ -2659,7 +2662,7 @@ private fun ColumnScope.PlaylistDetailScreen(
         } else if (visibleTracks.isEmpty()) {
             Text("По запросу ничего не найдено", color = Color.LightGray)
         } else {
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp), contentPadding = PaddingValues(bottom = 116.dp)) {
                 items(visibleTracks, key = { it.id }) { track ->
                     var menuExpanded by remember(track.id) { mutableStateOf(false) }
                     val isCurrentTrack = track.id == playingTrackId

@@ -52,6 +52,8 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
     )
     private var z1 = Array(5) { DoubleArray(0) }
     private var z2 = Array(5) { DoubleArray(0) }
+    private var activeCoefficients: List<Coefficients> = List(5) { identity() }
+    private var activeCompensation = 1.0
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat {
         return if (inputAudioFormat.sampleRate > 0 &&
@@ -63,6 +65,8 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
     override fun onFlush() {
         z1 = Array(5) { DoubleArray(inputAudioFormat.channelCount.coerceAtLeast(0)) }
         z2 = Array(5) { DoubleArray(inputAudioFormat.channelCount.coerceAtLeast(0)) }
+        activeCoefficients = List(5) { identity() }
+        activeCompensation = 1.0
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
@@ -74,18 +78,8 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
         val sampleCount = inputBuffer.remaining() / bytesPerSample
         val output = replaceOutputBuffer(sampleCount * bytesPerSample).order(ByteOrder.nativeOrder())
 
-        // A disabled or completely flat EQ must be bit-transparent. Apart from
-        // avoiding needless work, this prevents a 16-bit round-trip from losing
-        // one least-significant bit and clears stale filter history on bypass.
-        if (!settings.enabled || settings.gains.all { abs(it) < 0.0001f }) {
-            z1.forEach { it.fill(0.0) }
-            z2.forEach { it.fill(0.0) }
-            output.put(inputBuffer)
-            output.flip()
-            return
-        }
-
-        val coefficients = if (settings.enabled) {
+        val bypass = !settings.enabled || settings.gains.all { abs(it) < 0.0001f }
+        val targetCoefficients = if (bypass) List(5) { identity() } else {
             (0..4).map { band ->
                 coefficient(
                     band,
@@ -95,29 +89,59 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
                     inputAudioFormat.sampleRate.toDouble()
                 )
             }
-        } else List(5) { identity() }
-        val compensation = if (settings.enabled) {
+        }
+        val targetCompensation = if (bypass) 1.0 else
             10.0.pow((-max(0f, settings.gains.maxOrNull() ?: 0f) * 0.7f).toDouble() / 20.0)
-        } else 1.0
+        val startCoefficients = activeCoefficients
+        val startCompensation = activeCompensation
+        val identityCoefficients = List(5) { identity() }
+        // Keep the flat/bypass path bit-transparent when no transition is pending.
+        if (bypass && startCoefficients == identityCoefficients && abs(startCompensation - 1.0) < 1e-12) {
+            z1.forEach { it.fill(0.0) }
+            z2.forEach { it.fill(0.0) }
+            output.put(inputBuffer)
+            output.flip()
+            return
+        }
+
+        // Interpolate filter coefficients and output compensation over this PCM block.
+        // This avoids abrupt coefficient jumps (zipper noise/clicks) when a preset,
+        // band gain, or EQ enable state changes while audio is playing.
+        val frameCount = (sampleCount / channels).coerceAtLeast(1)
         repeat(sampleCount) { sampleIndex ->
             val channel = sampleIndex % channels
+            val frame = sampleIndex / channels
+            val transition = ((frame + 1).toDouble() / frameCount).coerceIn(0.0, 1.0)
             val input = if (bytesPerSample == 4) inputBuffer.getFloat().toDouble()
                 else inputBuffer.getShort().toDouble() / 32768.0
             var value = input
             for (band in 0..4) {
-                val c = coefficients[band]
+                val from = startCoefficients[band]
+                val to = targetCoefficients[band]
+                val c = Coefficients(
+                    lerp(from.b0, to.b0, transition),
+                    lerp(from.b1, to.b1, transition),
+                    lerp(from.b2, to.b2, transition),
+                    lerp(from.a1, to.a1, transition),
+                    lerp(from.a2, to.a2, transition)
+                )
                 val result = c.b0 * value + z1[band][channel]
                 z1[band][channel] = c.b1 * value - c.a1 * result + z2[band][channel]
                 z2[band][channel] = c.b2 * value - c.a2 * result
                 value = result
             }
+            val compensation = lerp(startCompensation, targetCompensation, transition)
             value = (value * compensation).coerceIn(-1.0, 1.0)
             if (bytesPerSample == 4) output.putFloat(value.toFloat())
             else output.putShort((value * 32768.0).toInt().coerceIn(-32768, 32767).toShort())
         }
+        activeCoefficients = targetCoefficients
+        activeCompensation = targetCompensation
         inputBuffer.position(inputBuffer.limit())
         output.flip()
     }
+
+    private fun lerp(from: Double, to: Double, fraction: Double) = from + (to - from) * fraction
 
     private fun identity() = Coefficients(1.0, 0.0, 0.0, 0.0, 0.0)
 

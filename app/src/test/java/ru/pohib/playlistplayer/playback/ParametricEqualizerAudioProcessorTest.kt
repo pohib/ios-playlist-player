@@ -71,4 +71,29 @@ class ParametricEqualizerAudioProcessorTest {
         assertTrue("EQ should change the 1 kHz signal (inRms=$inputRms, outRms=$outputRms)", outputRms > inputRms * 1.1)
         processor.reset()
     }
+    @Test
+    fun presetChangesRampAcrossPcmBlocksInsteadOfJumpingToFullGain() {
+        ParametricEqSettings.update(
+            ParametricEqParameters(
+                enabled = true,
+                gains = listOf(0f, 0f, 12f, 0f, 0f),
+                frequencies = listOf(60f, 230f, 1000f, 3600f, 14000f),
+                qValues = List(5) { 1f }
+            )
+        )
+        val processor = configuredProcessor()
+        fun tone(frames: Int) = ShortArray(frames * 2) { index ->
+            val frame = index / 2
+            (sin(2.0 * PI * 1000.0 * frame / 48_000.0) * 3000.0).toInt().toShort()
+        }
+        val firstInput = tone(1024)
+        val firstOutput = process(processor, firstInput)
+        val steadyInput = tone(12_000)
+        val steadyOutput = process(processor, steadyInput)
+        val firstRms = sqrt(firstOutput.map { it.toDouble() * it }.average())
+        val steadyRms = sqrt(steadyOutput.drop(2000).map { it.toDouble() * it }.average())
+        assertTrue("The first block should ramp toward the target gain (first=$firstRms, steady=$steadyRms)", steadyRms > firstRms * 1.1)
+        processor.reset()
+    }
+
 }
