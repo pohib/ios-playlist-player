@@ -3524,21 +3524,16 @@ private fun SpectrumAnalyzerBackground(
     isActive: Boolean = true,
     heightFraction: Float = 0.92f
 ) {
-    val transition = rememberInfiniteTransition(label = "spectrum-analyzer")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI.toFloat() * 2f),
-        animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing), RepeatMode.Restart),
-        label = "spectrum-analyzer-phase"
-    )
+    // Every visible bar is driven only by the latest real Visualizer FFT frame.
+    // No infinite-transition waveform is drawn when capture is silent/unavailable.
     val frame = history.lastOrNull()
     Canvas(modifier.then(if (height > 0.dp) Modifier.height(height) else Modifier)) {
-        if (size.width <= 0f || size.height <= 0f) return@Canvas
+        if (size.width <= 0f || size.height <= 0f || frame == null) return@Canvas
         val count = AudioSpectrumCapture.BAR_COUNT
         val gap = (2.dp.toPx()).coerceAtMost(size.width / (count * 3f))
         val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1f)
-        val activePhase = if (isActive) phase else 0f
         val maxHeight = size.height * heightFraction.coerceIn(0.15f, 1f)
+        val alpha = opacity.coerceIn(0f, 1f) * if (isActive) 1f else 0.62f
         val colors = listOf(
             Color(0xFF38D9F5),
             Color(0xFF6D82FF),
@@ -3546,44 +3541,41 @@ private fun SpectrumAnalyzerBackground(
             Color(0xFFFF63C7)
         )
         for (index in 0 until count) {
-            val measured = frame?.getOrNull(index)?.coerceIn(0f, 1f) ?: 0f
+            val measured = frame.getOrNull(index)?.coerceIn(0f, 1f) ?: 0f
+            if (measured <= 0.001f) continue
             val x = index * (barWidth + gap)
-            val wave = (kotlin.math.sin(index * 0.47f + activePhase) * 0.5f + 0.5f)
-            // Bar height is driven by the latest FFT frame; phase only adds a subtle
-            // optical shimmer and never invents an audio-reactive fallback signal.
-            val level = (measured * (0.94f + wave * 0.06f)).coerceIn(0f, 1f)
-            val barHeight = (maxHeight * level).coerceAtLeast(2.dp.toPx())
+            val barHeight = (maxHeight * measured).coerceAtLeast(1.dp.toPx())
             val top = size.height - barHeight
             val radius = (barWidth * 0.48f).coerceAtMost(4.dp.toPx())
             val barSize = Size(barWidth, barHeight)
             val topLeft = Offset(x, top)
             val gradient = Brush.verticalGradient(
                 colors = colors.mapIndexed { colorIndex, color ->
-                    color.copy(alpha = (0.28f + colorIndex * 0.19f) * opacity.coerceIn(0f, 1f))
+                    color.copy(alpha = (0.28f + colorIndex * 0.19f) * alpha)
                 },
                 startY = size.height,
                 endY = top
             )
-            // Soft bloom under the bar gives the same luminous, glassy character as iOS.
+            // Bloom follows measured energy too; it cannot move independently
+            // and therefore cannot be mistaken for a fabricated spectrum.
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(colors[2].copy(alpha = 0.10f * opacity), Color.Transparent)),
+                brush = Brush.verticalGradient(
+                    listOf(colors[2].copy(alpha = 0.10f * alpha * measured), Color.Transparent)
+                ),
                 topLeft = Offset(x - barWidth * 0.18f, top - 3.dp.toPx()),
                 size = Size(barWidth * 1.36f, barHeight + 6.dp.toPx()),
                 cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius * 1.4f)
             )
-            drawRoundRect(brush = gradient, topLeft = topLeft, size = barSize,
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius))
-            val peakLevel = (level + 0.08f + wave * 0.045f).coerceIn(0.05f, 1f)
-            val peakY = size.height - maxHeight * peakLevel
             drawRoundRect(
-                color = Color.White.copy(alpha = (0.24f + wave * 0.20f) * opacity.coerceIn(0f, 1f)),
-                topLeft = Offset(x, peakY),
-                size = Size(barWidth, 2.dp.toPx().coerceAtMost(barWidth)),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())
+                brush = gradient,
+                topLeft = topLeft,
+                size = barSize,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius)
             )
         }
     }
 }
+
 @Composable
 private fun PlayingTrackGradientText(
     value: String,
