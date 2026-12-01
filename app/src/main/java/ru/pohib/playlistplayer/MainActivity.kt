@@ -599,6 +599,19 @@ class MainActivity : ComponentActivity() {
                         persistEqualizerSettings()
                     }
                 },
+                onResetEq = {
+                    eqGains = List(5) { 0f }
+                    eqPresetName = "Плоский"
+                    val defaults = listOf(60f, 230f, 910f, 3600f, 14000f)
+                    val qDefaults = List(5) { 1f }
+                    getSharedPreferences("audio-effects", MODE_PRIVATE).edit()
+                        .putString("frequencies", defaults.joinToString(","))
+                        .putString("q_values", qDefaults.joinToString(","))
+                        .apply()
+                    audioEffects.apply(eqGains)
+                    audioEffects.setCurve(defaults, qDefaults)
+                    persistEqualizerSettings()
+                },
                 onApplyEqPreset = { name ->
                     val userPreset = eqUserPresets[name]
                     val gains = AudioEffectsController.presets[name] ?: userPreset?.gains
@@ -641,6 +654,9 @@ class MainActivity : ComponentActivity() {
                 onSpectrumLibraryToggle = { enabled -> updateSpectrumSurface("library", enabled) },
                 onSpectrumMiniPlayerToggle = { enabled -> updateSpectrumSurface("mini", enabled) },
                 onSpectrumFullPlayerToggle = { enabled -> updateSpectrumSurface("full", enabled) },
+                onEqualizerVisibilityChange = { visible ->
+                    requestSpectrumCapture(if (visible) true else spectrumLibraryEnabled || spectrumMiniPlayerEnabled || spectrumFullPlayerEnabled)
+                },
                 onSetSleepTimer = { minutes ->
                     sleepAfterTrack = false
                     if (minutes == null) {
@@ -1485,6 +1501,8 @@ private fun PlaylistPlayerApp(
     onApplyEqPreset: (String) -> Unit,
     onSaveEqPreset: (String) -> Unit,
     onDeleteEqPreset: (String) -> Unit,
+    onResetEq: () -> Unit,
+    onEqualizerVisibilityChange: (Boolean) -> Unit,
     onSpectrumLibraryToggle: (Boolean) -> Unit,
     onSpectrumMiniPlayerToggle: (Boolean) -> Unit,
     onSpectrumFullPlayerToggle: (Boolean) -> Unit,
@@ -1580,7 +1598,7 @@ private fun PlaylistPlayerApp(
                                     .background(Color.White.copy(alpha = 0.075f))
                                     .border(1.dp, AccentColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                             ) { Icon(Icons.Default.Settings, contentDescription = "Настройки", tint = AccentColor, modifier = Modifier.size(19.dp)) }
-                            IconButton(onClick = { showEqualizer = true }, modifier = Modifier.padding(vertical = 5.dp).size(36.dp)) {
+                            IconButton(onClick = { showEqualizer = true; onEqualizerVisibilityChange(true) }, modifier = Modifier.padding(vertical = 5.dp).size(36.dp)) {
                                 Icon(Icons.Default.Tune, contentDescription = "Эквалайзер", tint = Color.White, modifier = Modifier.size(21.dp))
                             }
                         }
@@ -1676,6 +1694,9 @@ private fun PlaylistPlayerApp(
                             onKeepScreenAwakeChange = onKeepScreenAwakeChange, onEqEnabledChange = onEqEnabledChange,
                             onEqGainChange = onEqGainChange, onApplyEqPreset = onApplyEqPreset, onSaveEqPreset = onSaveEqPreset,
                             onDeleteEqPreset = onDeleteEqPreset,
+                            onResetEq = onResetEq,
+                            onEqualizerVisibilityChange = onEqualizerVisibilityChange,
+                            spectrumHistory = spectrumHistory,
                              onSpectrumLibraryToggle = onSpectrumLibraryToggle,
                              onSpectrumMiniPlayerToggle = onSpectrumMiniPlayerToggle,
                              onSpectrumFullPlayerToggle = onSpectrumFullPlayerToggle
@@ -1694,7 +1715,9 @@ private fun PlaylistPlayerApp(
             EqualizerDialog(
                 enabled = eqEnabled, gains = eqGains, selectedPreset = eqPresetName, userPresets = eqUserPresets,
                 onEnabledChange = onEqEnabledChange, onGainChange = onEqGainChange, onApplyPreset = onApplyEqPreset,
-                onSavePreset = onSaveEqPreset, onDeletePreset = onDeleteEqPreset, onDismiss = { showEqualizer = false }
+                onSavePreset = onSaveEqPreset, onDeletePreset = onDeleteEqPreset,
+                onReset = onResetEq, spectrumHistory = spectrumHistory,
+                onDismiss = { showEqualizer = false; onEqualizerVisibilityChange(false) }
             )
         }
         if (showGlobalImportDialog) {
@@ -2813,6 +2836,7 @@ private fun SettingsScreen(
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     onEqEnabledChange: (Boolean) -> Unit,
     onEqGainChange: (Int, Float) -> Unit,
+    spectrumHistory: List<List<Float>>,
     onApplyEqPreset: (String) -> Unit,
     onSaveEqPreset: (String) -> Unit,
     onDeleteEqPreset: (String) -> Unit,
@@ -3158,7 +3182,7 @@ private fun SettingsScreen(
                         Text("5-полосный эквалайзер", color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text(eqPresetName ?: "Пользовательская настройка", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick = { showEqualizer = true }) { Text("Настроить", color = AccentColor) }
+                    TextButton(onClick = { showEqualizer = true; onEqualizerVisibilityChange(true) }) { Text("Настроить", color = AccentColor) }
                 }
                 Text("Где показывать анализатор", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -3197,7 +3221,9 @@ private fun SettingsScreen(
             onApplyPreset = onApplyEqPreset,
             onSavePreset = onSaveEqPreset,
             onDeletePreset = onDeleteEqPreset,
-            onDismiss = { showEqualizer = false }
+            onReset = onResetEq,
+            spectrumHistory = spectrumHistory,
+            onDismiss = { showEqualizer = false; onEqualizerVisibilityChange(false) }
         )
     }
     if (showClearOfflineDialog) {
@@ -3297,6 +3323,8 @@ private fun EqualizerDialog(
     onApplyPreset: (String) -> Unit,
     onSavePreset: (String) -> Unit,
     onDeletePreset: (String) -> Unit,
+    onReset: () -> Unit,
+    spectrumHistory: List<List<Float>>,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -3401,7 +3429,16 @@ private fun EqualizerDialog(
                         }
                     }
                 }
-                Text("Кривая АЧХ", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Кривая АЧХ", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        onReset()
+                        frequencies = listOf(60f, 230f, 910f, 3600f, 14000f)
+                        qValues = List(5) { 1f }
+                        saveCurveSettings()
+                        selectedBand = 0
+                    }) { Text("↺ Сбросить", color = AccentColor) }
+                }
                 Canvas(
                     Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFF100F20).copy(alpha = 0.88f))
@@ -3423,6 +3460,23 @@ private fun EqualizerDialog(
                         (kotlin.math.ln(frequency / 20f) / kotlin.math.ln(1000f)) * width
                     }
                     val yFor = { gain: Float -> ((12f - gain.coerceIn(-12f, 12f)) / 24f) * height }
+                    val liveFrame = spectrumHistory.lastOrNull()
+                    if (liveFrame != null) {
+                        val binCount = liveFrame.size.coerceAtLeast(1)
+                        for (index in liveFrame.indices) {
+                            val level = liveFrame[index].coerceIn(0f, 1f)
+                            if (level <= 0.005f) continue
+                            val left = width * index / binCount
+                            val right = width * (index + 1) / binCount
+                            val barHeight = (height * 0.72f * level).coerceAtLeast(1f)
+                            drawRoundRect(
+                                brush = Brush.verticalGradient(listOf(AccentColor.copy(alpha = 0.28f), Violet.copy(alpha = 0.07f))),
+                                topLeft = Offset(left + 1f, height - barHeight),
+                                size = Size((right - left - 2f).coerceAtLeast(1f), barHeight),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                            )
+                        }
+                    }
                     for (db in listOf(-12f, -6f, 0f, 6f, 12f)) {
                         val y = yFor(db)
                         drawLine(
@@ -3468,6 +3522,18 @@ private fun EqualizerDialog(
                         drawCircle(AccentColor, radius = if (active) 3.dp.toPx() else 2.dp.toPx(), center = point)
                     }
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(AccentColor))
+                    Spacer(Modifier.width(6.dp))
+                    Text("СПЕКТР В РЕАЛЬНОМ ВРЕМЕНИ", color = AccentColor, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text(if (spectrumHistory.isEmpty()) "Ожидание аудио" else "LIVE", color = if (spectrumHistory.isEmpty()) Color.Gray else Color(0xFF82DDAA), style = MaterialTheme.typography.labelSmall)
+                }
+                Text(
+                    if (spectrumHistory.isEmpty()) "Запусти воспроизведение — измеренный FFT-спектр появится поверх графика АЧХ."
+                    else "Цветные полосы показывают измеренную энергию частот; линия — настройку эквалайзера.",
+                    color = Color.LightGray, style = MaterialTheme.typography.labelSmall
+                )
                 Text("Перетаскивай точки на графике: вверх/вниз — усиление, влево/вправо — частота.", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                 val bandGain = gains.getOrElse(selectedBand) { 0f }
                 val range = frequencyRange(selectedBand)

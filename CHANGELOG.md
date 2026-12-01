@@ -1,3 +1,4 @@
+- Android EQ: added one-tap reset to flat gains/default frequencies/Q and a measured real-time FFT overlay behind the interactive EQ response curve; opening EQ requests capture and closing it releases capture unless a spectrum surface is enabled.
 - Android mini-player: restored its rounded gradient surface while keeping the area outside and below the player transparent; no separate rectangular backing or frame.
 - Android updater: removed `FLAG_ACTIVITY_NEW_TASK` from the Activity Result installer Intent so Android can return the installation result to the app; added a regression assertion for the flag.
 - Android updater: установка запускается через Activity Result API с `EXTRA_RETURN_RESULT`; статус/ошибка системного установщика отображаются в настройках, а APK сохраняется для повторной попытки при отмене или сбое. Удалена подложка и рамка мини-плеера — остаются только обложка, текст, управление и прогресс.
