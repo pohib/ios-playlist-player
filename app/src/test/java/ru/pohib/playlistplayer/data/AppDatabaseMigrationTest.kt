@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class AppDatabaseMigrationTest {
     @Test
-    fun migratesLegacyVersionThreePlaylistDefaultWithoutLosingPinnedState() {
+    fun migratesLegacyVersionThreePlaylistDefaultWithoutLosingPinnedState() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val databaseName = "playlist-player-migration-v3-test.db"
         context.deleteDatabase(databaseName)
@@ -101,6 +101,7 @@ class AppDatabaseMigrationTest {
             migrated.close()
             context.deleteDatabase(databaseName)
         }
+    }
     }
 
     @Test
