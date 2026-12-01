@@ -49,11 +49,11 @@ class AppUpdateTest {
         val uri = android.net.Uri.parse("content://ru.pohib.playlistplayer.fileprovider/app_updates/update.apk")
         val intent = createUpdateInstallIntent(uri)
 
-        assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+        assertEquals(android.content.Intent.ACTION_INSTALL_PACKAGE, intent.action)
         assertEquals("application/vnd.android.package-archive", intent.type)
         assertEquals(uri, intent.data)
         assertTrue(intent.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
-        assertFalse(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+        assertTrue(intent.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertEquals(uri, intent.clipData?.getItemAt(0)?.uri)
     }
 }
