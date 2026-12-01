@@ -10,7 +10,7 @@ import androidx.room.TypeConverters
 
 @Database(
     entities = [PlaylistEntity::class, TrackEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(DatabaseConverters::class)
@@ -31,7 +31,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        internal val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        // Version 4 refreshes Room's identity hash after the isPinned default-value
+        // annotation was aligned with the v2->v3 SQL migration. Existing v3 databases
+        // already have the correct SQLite column; only Room's recorded schema identity
+        // needs to be advanced.
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) = Unit
+        }
+
+        internal val ALL_MIGRATIONS = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4
+        )
 
         @Volatile private var instance: AppDatabase? = null
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
