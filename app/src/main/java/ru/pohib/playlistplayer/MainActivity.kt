@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -3871,6 +3872,17 @@ private fun FullPlayerDialog(
                         listOf(Color(0xC9080812), Color(0xB817132B), Color(0xD9301747))
                     )))
                 }
+                if (spectrumEnabled) {
+                    SpectrumAnalyzerBackground(
+                        history = spectrumHistory,
+                        modifier = Modifier.fillMaxWidth().fillMaxHeight(0.58f)
+                            .align(Alignment.BottomCenter),
+                        height = 0.dp,
+                        opacity = if (playing) 0.34f else 0.10f,
+                        isActive = playing,
+                        heightFraction = 0.80f
+                    )
+                }
                 Column(
                     Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp).verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -4027,16 +4039,6 @@ private fun FullPlayerDialog(
                             Icon(Icons.Default.SkipNext, "Следующий трек", tint = Color.White.copy(alpha = 0.48f), modifier = Modifier.size(25.dp))
                         }
                     }
-                }
-                if (spectrumEnabled) {
-                    SpectrumAnalyzerBackground(
-                        history = spectrumHistory,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(8.dp)),
-                        height = 26.dp,
-                        opacity = if (playing) 0.30f else 0.08f,
-                        isActive = playing
-                    )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -4355,143 +4357,193 @@ private fun QueueDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
-            color = Color(0xF21A182D),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().border(
-                1.dp,
-                Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.46f), Violet.copy(alpha = 0.30f), Color.White.copy(alpha = 0.10f))),
-                RoundedCornerShape(20.dp)
-            )
+            color = Color(0xF217162B),
+            shape = RoundedCornerShape(28.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .heightIn(max = 680.dp)
+                .border(
+                    1.dp,
+                    Brush.linearGradient(
+                        listOf(AccentColor.copy(alpha = 0.48f), Violet.copy(alpha = 0.32f), Color.White.copy(alpha = 0.09f))
+                    ),
+                    RoundedCornerShape(28.dp)
+                )
         ) {
-            Column(Modifier.padding(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Очередь воспроизведения", color = Color.White, style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f))
-                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss) { Icon(Icons.Default.ArrowBack, "Закрыть", tint = Color.LightGray) }
+                    Box(
+                        Modifier.size(44.dp).clip(RoundedCornerShape(15.dp))
+                            .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.20f))))
+                            .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(15.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.QueueMusic, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                    }
+                    Column(
+                        Modifier.weight(1f).padding(start = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text("Очередь", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (tracks.isEmpty()) "Нет треков" else
+                                "${tracks.size} композиций · ${if (currentIndex in tracks.indices) "трек ${currentIndex + 1} из ${tracks.size}" else "ожидают воспроизведения"}",
+                            color = Color.White.copy(alpha = 0.56f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.Close, "Закрыть очередь", tint = Color.White.copy(alpha = 0.72f))
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${tracks.size} треков", color = Color.LightGray, style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f))
+                    Text("СЛЕДУЮТ ДАЛЕЕ", color = Color.White.copy(alpha = 0.42f), style = MaterialTheme.typography.labelSmall,
+                        letterSpacing = 1.1.sp, modifier = Modifier.weight(1f))
                     if (currentIndex in tracks.indices && currentIndex < tracks.lastIndex) {
-                        TextButton(onClick = onClearUpcoming) {
-                            Text("Очистить следующие", color = Color(0xFFFF9AAB), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = onClearUpcoming, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                            Text("Очистить", color = Color(0xFFFF9AAA), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.heightIn(max = 420.dp).fillMaxWidth().padding(top = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    items(tracks.indices.toList(), key = { index -> "${tracks[index].id}-$index" }) { index ->
-                        val track = tracks[index]
-                        var showTrackActions by remember(track.id) { mutableStateOf(false) }
-                        Row(
-                            Modifier.fillMaxWidth().graphicsLayer {
-                                translationY = if (draggedIndex == index) dragOffset else 0f
-                                scaleX = if (draggedIndex == index) 1.015f else 1f
-                                scaleY = if (draggedIndex == index) 1.015f else 1f
-                                alpha = if (draggedIndex == index) 0.92f else 1f
-                            }.clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (index == currentIndex) Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.26f), Violet.copy(alpha = 0.18f)))
-                                    else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.055f), Color.White.copy(alpha = 0.02f)))
-                                )
-                                .border(
-                                    1.dp,
-                                    if (draggedIndex == index) AccentColor.copy(alpha = 0.72f)
-                                    else if (index == currentIndex) AccentColor.copy(alpha = 0.38f)
-                                    else Color.White.copy(alpha = 0.045f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .hapticClickable(hapticsEnabled = hapticsEnabled) { onSelect(index) }.padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${index + 1}", color = if (index == currentIndex) AccentColor else Color.LightGray,
-                                modifier = Modifier.padding(end = 10.dp))
-                            TrackArtwork(
-                                track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
-                                Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))
-                            )
-                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                                Text(track.title, color = Color.White, maxLines = 1, fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Normal)
-                                Text(track.artist, color = Color.LightGray, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                            }
-                            if (index == currentIndex) Text("Играет", color = AccentColor, style = MaterialTheme.typography.labelSmall)
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(
-                                    "⠿",
-                                    color = if (draggedIndex == index) AccentColor else Color.White.copy(alpha = 0.66f),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    modifier = Modifier
-                                        .padding(horizontal = 5.dp, vertical = 2.dp)
-                                        .pointerInput(track.id) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = {
-                                                    draggedIndex = index
-                                                    dragOffset = 0f
-                                                },
-                                                onDragEnd = {
-                                                    stopAutoScroll()
-                                                    draggedIndex = -1
-                                                    dragOffset = 0f
-                                                },
-                                                onDragCancel = {
-                                                    stopAutoScroll()
-                                                    draggedIndex = -1
-                                                    dragOffset = 0f
-                                                },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    if (draggedIndex !in tracks.indices) return@detectDragGesturesAfterLongPress
-                                                    dragOffset += amount.y
-                                                    val draggedItem = listState.layoutInfo.visibleItemsInfo
-                                                        .firstOrNull { it.index == draggedIndex }
-                                                    if (draggedItem != null) {
-                                                        val center = draggedItem.offset + draggedItem.size / 2 + dragOffset
-                                                        updateAutoScroll(center)
-                                                        val target = listState.layoutInfo.visibleItemsInfo
-                                                            .firstOrNull { center >= it.offset && center <= it.offset + it.size }
-                                                            ?.index
-                                                        if (target != null && target != draggedIndex) {
-                                                            onMove(draggedIndex, target)
-                                                            draggedIndex = target
-                                                            dragOffset = 0f
-                                                        }
+                if (tracks.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Default.QueueMusic, null, tint = Color.White.copy(alpha = 0.28f), modifier = Modifier.size(34.dp))
+                            Text("Очередь пока пуста", color = Color.White.copy(alpha = 0.62f))
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.heightIn(max = 540.dp).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 4.dp)
+                    ) {
+                        items(tracks.indices.toList(), key = { index -> "${tracks[index].id}-$index" }) { index ->
+                            val track = tracks[index]
+                            var showTrackActions by remember(track.id) { mutableStateOf(false) }
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 68.dp).graphicsLayer {
+                                    translationY = if (draggedIndex == index) dragOffset else 0f
+                                    scaleX = if (draggedIndex == index) 1.025f else 1f
+                                    scaleY = if (draggedIndex == index) 1.025f else 1f
+                                    alpha = if (draggedIndex == index) 0.94f else 1f
+                                }.clip(RoundedCornerShape(18.dp))
+                                    .background(
+                                        if (index == currentIndex) Brush.linearGradient(
+                                            listOf(AccentColor.copy(alpha = 0.25f), Violet.copy(alpha = 0.18f), Color.White.copy(alpha = 0.045f))
+                                        ) else Brush.linearGradient(
+                                            listOf(Color.White.copy(alpha = 0.065f), Color.White.copy(alpha = 0.025f))
+                                        )
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (draggedIndex == index) AccentColor.copy(alpha = 0.78f)
+                                        else if (index == currentIndex) AccentColor.copy(alpha = 0.52f)
+                                        else Color.White.copy(alpha = 0.055f),
+                                        RoundedCornerShape(18.dp)
+                                    )
+                                    .hapticClickable(hapticsEnabled = hapticsEnabled) { onSelect(index) }
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    TrackArtwork(
+                                        track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
+                                        Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp))
+                                    )
+                                    if (index == currentIndex) {
+                                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.48f)), contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.PlayArrow, null, tint = Color.White, modifier = Modifier.size(25.dp))
+                                        }
+                                    }
+                                }
+                                Column(Modifier.weight(1f).padding(start = 11.dp, end = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(
+                                        track.title,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        fontWeight = if (index == currentIndex) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                    Text(track.artist, color = Color.White.copy(alpha = 0.54f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                                    if (index == currentIndex) {
+                                        Text("ВОСПРОИЗВОДИТСЯ", color = AccentColor, style = MaterialTheme.typography.labelSmall,
+                                            letterSpacing = 0.8.sp, maxLines = 1)
+                                    }
+                                }
+                                Icon(
+                                    Icons.Default.DragHandle,
+                                    "Перетащить трек",
+                                    tint = if (draggedIndex == index) AccentColor else Color.White.copy(alpha = 0.46f),
+                                    modifier = Modifier.padding(horizontal = 3.dp).size(22.dp).pointerInput(track.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                draggedIndex = index
+                                                dragOffset = 0f
+                                            },
+                                            onDragEnd = {
+                                                stopAutoScroll()
+                                                draggedIndex = -1
+                                                dragOffset = 0f
+                                            },
+                                            onDragCancel = {
+                                                stopAutoScroll()
+                                                draggedIndex = -1
+                                                dragOffset = 0f
+                                            },
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                if (draggedIndex !in tracks.indices) return@detectDragGesturesAfterLongPress
+                                                dragOffset += amount.y
+                                                val draggedItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == draggedIndex }
+                                                if (draggedItem != null) {
+                                                    val center = draggedItem.offset + draggedItem.size / 2 + dragOffset
+                                                    updateAutoScroll(center)
+                                                    val target = listState.layoutInfo.visibleItemsInfo
+                                                        .firstOrNull { center >= it.offset && center <= it.offset + it.size }
+                                                        ?.index
+                                                    if (target != null && target != draggedIndex) {
+                                                        onMove(draggedIndex, target)
+                                                        draggedIndex = target
+                                                        dragOffset = 0f
                                                     }
                                                 }
-                                            )
-                                        }
+                                            }
+                                        )
+                                    }
                                 )
-                                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { if (index > 0) onMove(index, index - 1) }, enabled = index > 0) {
-                                    Text("↑", color = if (index > 0) Color.White else Color.Gray)
-                                }
-                                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { if (index < tracks.lastIndex) onMove(index, index + 1) }, enabled = index < tracks.lastIndex) {
-                                    Text("↓", color = if (index < tracks.lastIndex) Color.White else Color.Gray)
-                                }
-                            }
-                            Box {
-                                HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showTrackActions = true }) {
-                                    Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.LightGray)
-                                }
-                                DropdownMenu(expanded = showTrackActions, onDismissRequest = { showTrackActions = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text("Играть следующим") },
-                                        enabled = index > currentIndex + 1,
-                                        onClick = {
-                                            onMove(index, currentIndex + 1)
-                                            showTrackActions = false
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Убрать из очереди", color = Color(0xFFFF8B9A)) },
-                                        onClick = {
-                                            onRemove(index)
-                                            showTrackActions = false
-                                        }
-                                    )
+                                Box {
+                                    HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = { showTrackActions = true }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Default.MoreHoriz, "Действия с треком", tint = Color.White.copy(alpha = 0.62f))
+                                    }
+                                    DropdownMenu(expanded = showTrackActions, onDismissRequest = { showTrackActions = false }) {
+                                        DropdownMenuItem(
+                                            text = { Text("Играть следующим") },
+                                            enabled = index > currentIndex + 1,
+                                            onClick = {
+                                                onMove(index, currentIndex + 1)
+                                                showTrackActions = false
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Убрать из очереди", color = Color(0xFFFF8B9A)) },
+                                            onClick = {
+                                                onRemove(index)
+                                                showTrackActions = false
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
