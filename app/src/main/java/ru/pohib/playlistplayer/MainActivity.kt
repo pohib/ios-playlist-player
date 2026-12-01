@@ -2840,6 +2840,8 @@ private fun SettingsScreen(
     onApplyEqPreset: (String) -> Unit,
     onSaveEqPreset: (String) -> Unit,
     onDeleteEqPreset: (String) -> Unit,
+    onResetEq: () -> Unit,
+    onEqualizerVisibilityChange: (Boolean) -> Unit,
     onSpectrumLibraryToggle: (Boolean) -> Unit,
     onSpectrumMiniPlayerToggle: (Boolean) -> Unit,
     onSpectrumFullPlayerToggle: (Boolean) -> Unit
