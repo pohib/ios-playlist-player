@@ -177,6 +177,7 @@ import ru.pohib.playlistplayer.data.TrackSource
 import ru.pohib.playlistplayer.playback.PlaybackService
 import ru.pohib.playlistplayer.playback.PlaybackQueueState
 import ru.pohib.playlistplayer.playback.PlaybackQueueStateCodec
+import ru.pohib.playlistplayer.playback.PlaybackQueueStateStore
 import ru.pohib.playlistplayer.playback.AudioEffectsController
 import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
 import ru.pohib.playlistplayer.playback.ParametricEqParameters
@@ -262,6 +263,9 @@ class MainActivity : ComponentActivity() {
     private var queueLoadGeneration = 0L
     private var queueResolving = false
     private var lastPlaybackPersistMillis = 0L
+    private val playbackQueueStateStore by lazy {
+        PlaybackQueueStateStore(getSharedPreferences("playback-state", MODE_PRIVATE))
+    }
     private var appRepeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -721,6 +725,7 @@ class MainActivity : ComponentActivity() {
                             val originalInsert = (originalIndex + 1).coerceIn(0, queueOriginalTracks.size)
                             queueOriginalTracks = queueOriginalTracks.toMutableList().apply { add(originalInsert, queuedCopy) }
                         }
+                        controller?.let(::persistPlaybackState)
                         importMessage = "Добавлено следующим: ${track.title}"
                     }
                 },
@@ -730,6 +735,7 @@ class MainActivity : ComponentActivity() {
                         queueTracks = queueTracks.toMutableList().apply { add(to, removeAt(from)) }
                         queueIndex = queueTracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
                         if (!shuffleEnabled) queueOriginalTracks = queueTracks
+                        controller?.let(::persistPlaybackState)
                     }
                 },
                 onBackToLibrary = { selectedPlaylistId = null },
@@ -834,10 +840,12 @@ class MainActivity : ComponentActivity() {
                         queueIndex = queueTracks.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
                         shuffleEnabled = false
                     }
+                    controller?.let(::persistPlaybackState)
                 },
                 onToggleRepeat = {
                     appRepeatMode = if (appRepeatMode == Player.REPEAT_MODE_OFF) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
                     repeatEnabled = appRepeatMode != Player.REPEAT_MODE_OFF
+                    controller?.let(::persistPlaybackState)
                 },
                 onSeek = { value -> controller?.seekTo(value) },
                 onVolumeChange = { value ->
@@ -872,6 +880,7 @@ class MainActivity : ComponentActivity() {
                         } else if (index < queueIndex) {
                             queueIndex -= 1
                         }
+                        controller?.let(::persistPlaybackState)
                     }
                 },
                 onClearUpcomingQueue = {
@@ -882,6 +891,7 @@ class MainActivity : ComponentActivity() {
                         queueOriginalTracks = trimmed.originalTracks
                         queueIndex = trimmed.currentIndex
                         if (wasResolving) startQueueTrack(queueTracks, queueIndex)
+                        controller?.let(::persistPlaybackState)
                         importMessage = "Будущие треки удалены из очереди"
                     }
                 }
@@ -963,32 +973,41 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun persistPlaybackState(player: MediaController) {
-        if (queueTracks.isEmpty() || queueIndex !in queueTracks.indices) return
+        if (queueTracks.isEmpty() || queueIndex !in queueTracks.indices) {
+            // An empty queue is a real state, not "nothing to save". Keeping an old
+            // snapshot here would resurrect tracks after a force-stop/relaunch.
+            playbackQueueStateStore.clear()
+            return
+        }
+        val currentTrackId = queueTracks[queueIndex].id
+        val position = if (player.currentMediaItem?.mediaId == currentTrackId) {
+            player.currentPosition.coerceAtLeast(0L)
+        } else {
+            // The logical queue has advanced but the new source is still resolving.
+            0L
+        }
         val state = PlaybackQueueState(
             trackIds = queueTracks.map { it.id },
             originalTrackIds = queueOriginalTracks.map { it.id },
             currentIndex = queueIndex,
-            positionMs = player.currentPosition.coerceAtLeast(0L),
+            positionMs = position,
             shuffleEnabled = shuffleEnabled,
             repeatMode = appRepeatMode,
             playbackSpeed = player.playbackParameters.speed,
             volume = player.volume
         )
         runCatching {
-            getSharedPreferences("playback-state", MODE_PRIVATE).edit()
-                .putString("queue", PlaybackQueueStateCodec.encode(state))
-                .apply()
+            playbackQueueStateStore.write(state)
         }.onFailure { error ->
             android.util.Log.w("PlaylistPlayer", "Не удалось сохранить состояние очереди", error)
         }
     }
 
     private suspend fun restorePlaybackState(player: MediaController) {
-        val prefs = getSharedPreferences("playback-state", MODE_PRIVATE)
-        val state = PlaybackQueueStateCodec.decode(prefs.getString("queue", null)) ?: return
+        val state = playbackQueueStateStore.read() ?: return
         val restoredTracks = state.trackIds.mapNotNull { dao.getTrack(it) }
         if (restoredTracks.isEmpty()) {
-            prefs.edit().remove("queue").apply()
+            playbackQueueStateStore.clear()
             return
         }
 
@@ -1086,6 +1105,7 @@ class MainActivity : ComponentActivity() {
         if (tracks.isEmpty() || startIndex !in tracks.indices) return
         queueTracks = tracks
         queueIndex = startIndex
+        controller?.let(::persistPlaybackState)
         queueResolving = true
         importMessage = null
         val generation = ++queueLoadGeneration
