@@ -108,10 +108,13 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
         // This avoids abrupt coefficient jumps (zipper noise/clicks) when a preset,
         // band gain, or EQ enable state changes while audio is playing.
         val frameCount = (sampleCount / channels).coerceAtLeast(1)
+        // Keep the ramp short and independent of the decoder's buffer size. A long
+        // buffer must not spend hundreds of milliseconds below the requested EQ curve.
+        val transitionFrames = min(frameCount, (inputAudioFormat.sampleRate * 0.02).toInt().coerceAtLeast(1))
         repeat(sampleCount) { sampleIndex ->
             val channel = sampleIndex % channels
             val frame = sampleIndex / channels
-            val transition = ((frame + 1).toDouble() / frameCount).coerceIn(0.0, 1.0)
+            val transition = ((frame + 1).toDouble() / transitionFrames).coerceIn(0.0, 1.0)
             val input = if (bytesPerSample == 4) inputBuffer.getFloat().toDouble()
                 else inputBuffer.getShort().toDouble() / 32768.0
             var value = input
