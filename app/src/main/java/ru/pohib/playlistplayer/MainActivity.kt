@@ -3468,8 +3468,12 @@ private fun EqualizerDialog(
                         for (index in liveFrame.indices) {
                             val level = liveFrame[index].coerceIn(0f, 1f)
                             if (level <= 0.005f) continue
-                            val left = width * index / binCount
-                            val right = width * (index + 1) / binCount
+                            // FFT bands are logarithmic (30 Hz–16 kHz), matching the EQ graph's log frequency axis.
+                            val logSpan = kotlin.math.ln(1000f)
+                            val logMin = kotlin.math.ln(30f / 20f) / logSpan
+                            val logMax = kotlin.math.ln(16000f / 20f) / logSpan
+                            val left = width * (logMin + (logMax - logMin) * index / binCount)
+                            val right = width * (logMin + (logMax - logMin) * (index + 1) / binCount)
                             val barHeight = (height * 0.72f * level).coerceAtLeast(1f)
                             drawRoundRect(
                                 brush = Brush.verticalGradient(listOf(AccentColor.copy(alpha = 0.28f), Violet.copy(alpha = 0.07f))),
