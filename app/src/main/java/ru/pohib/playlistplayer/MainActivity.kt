@@ -172,6 +172,8 @@ import ru.pohib.playlistplayer.data.PlaylistEntity
 import ru.pohib.playlistplayer.data.TrackEntity
 import ru.pohib.playlistplayer.data.TrackSource
 import ru.pohib.playlistplayer.playback.PlaybackService
+import ru.pohib.playlistplayer.playback.PlaybackQueueState
+import ru.pohib.playlistplayer.playback.PlaybackQueueStateCodec
 import ru.pohib.playlistplayer.playback.AudioEffectsController
 import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
 import ru.pohib.playlistplayer.playback.ParametricEqParameters
@@ -256,6 +258,7 @@ class MainActivity : ComponentActivity() {
     private var queueIndex by mutableIntStateOf(0)
     private var queueLoadGeneration = 0L
     private var queueResolving = false
+    private var lastPlaybackPersistMillis = 0L
     private var appRepeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
     private var controller: MediaController? = null
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -914,6 +917,7 @@ class MainActivity : ComponentActivity() {
                             }
                         })
                         lifecycleScope.launch {
+                            restorePlaybackState(player)
                             while (isActive) {
                                 val sessionId = PlaybackService.currentAudioSessionId
                                 if (sessionId > 0 && sessionId != lastAudioSessionId) {
@@ -926,6 +930,11 @@ class MainActivity : ComponentActivity() {
                                 controller?.let { activePlayer ->
                                     positionMs = activePlayer.currentPosition.coerceAtLeast(0L)
                                     durationMs = activePlayer.duration.takeIf { it > 0L } ?: 0L
+                                    val persistNow = System.currentTimeMillis()
+                                    if (persistNow - lastPlaybackPersistMillis >= 2_000L) {
+                                        persistPlaybackState(activePlayer)
+                                        lastPlaybackPersistMillis = persistNow
+                                    }
                                     if (sleepDeadlineMillis > 0L) {
                                         val remaining = ((sleepDeadlineMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
                                         sleepRemainingSeconds = remaining
@@ -947,6 +956,75 @@ class MainActivity : ComponentActivity() {
                     }
                 }.onFailure { importMessage = "Не удалось запустить плеер: ${it.localizedMessage}" }
             }, mainExecutor)
+        }
+    }
+
+    private fun persistPlaybackState(player: MediaController) {
+        if (queueTracks.isEmpty() || queueIndex !in queueTracks.indices) return
+        val state = PlaybackQueueState(
+            trackIds = queueTracks.map { it.id },
+            originalTrackIds = queueOriginalTracks.map { it.id },
+            currentIndex = queueIndex,
+            positionMs = player.currentPosition.coerceAtLeast(0L),
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = appRepeatMode,
+            playbackSpeed = player.playbackParameters.speed,
+            volume = player.volume
+        )
+        runCatching {
+            getSharedPreferences("playback-state", MODE_PRIVATE).edit()
+                .putString("queue", PlaybackQueueStateCodec.encode(state))
+                .apply()
+        }.onFailure { error ->
+            android.util.Log.w("PlaylistPlayer", "Не удалось сохранить состояние очереди", error)
+        }
+    }
+
+    private suspend fun restorePlaybackState(player: MediaController) {
+        val prefs = getSharedPreferences("playback-state", MODE_PRIVATE)
+        val state = PlaybackQueueStateCodec.decode(prefs.getString("queue", null)) ?: return
+        val restoredTracks = state.trackIds.mapNotNull { dao.getTrack(it) }
+        if (restoredTracks.isEmpty()) {
+            prefs.edit().remove("queue").apply()
+            return
+        }
+
+        val currentId = state.trackIds.getOrNull(state.currentIndex)
+        val restoredIndex = restoredTracks.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: 0
+        queueTracks = restoredTracks
+        queueOriginalTracks = state.originalTrackIds.mapNotNull { id -> dao.getTrack(id) }
+            .ifEmpty { restoredTracks }
+        queueIndex = restoredIndex
+        shuffleEnabled = state.shuffleEnabled
+        appRepeatMode = state.repeatMode
+        repeatEnabled = appRepeatMode != Player.REPEAT_MODE_OFF
+        volume = state.volume
+        playbackSpeed = state.playbackSpeed
+        player.volume = volume
+        player.setPlaybackParameters(PlaybackParameters(playbackSpeed))
+
+        val activeTrack = restoredTracks[restoredIndex]
+        if (player.currentMediaItem?.mediaId == activeTrack.id) {
+            // The service survived an Activity recreation: keep its live decoder and position.
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            return
+        }
+
+        // The process/session was recreated. Restore the logical queue and seek position,
+        // but leave playback paused so opening the app never unexpectedly starts audio.
+        val item = runCatching { mediaItemFor(activeTrack) }.getOrNull()
+        if (item != null) {
+            player.setMediaItem(item)
+            player.prepare()
+            player.seekTo(state.positionMs)
+            player.pause()
+            positionMs = state.positionMs
+            nowPlaying = activeTrack.title
+            nowPlayingArtist = activeTrack.artist
+            nowPlayingArtworkUri = activeTrack.coverPath?.let { Uri.fromFile(File(it)).toString() }
+                ?: activeTrack.coverUrl
+        } else {
+            importMessage = "Очередь восстановлена, но аудио текущего трека пока недоступно."
         }
     }
 
@@ -1115,6 +1193,7 @@ class MainActivity : ComponentActivity() {
         spectrumCapture?.stop()
         spectrumCapture = null
         audioEffects.release()
+        controller?.let(::persistPlaybackState)
         controller?.release()
         controller = null
         controllerFuture?.cancel(true)
