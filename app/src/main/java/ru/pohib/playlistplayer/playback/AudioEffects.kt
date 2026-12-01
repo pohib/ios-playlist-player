@@ -65,10 +65,12 @@ internal object SpectrumFftProcessor {
     private const val MIN_FREQUENCY_HZ = 30f
     private const val MAX_FREQUENCY_HZ = 16_000f
     private const val FFT_BYTE_SCALE = 128f
-    private const val FLOOR_DB = -54f
-    private const val CEILING_DB = -6f
-    private const val ATTACK = 0.72f
-    private const val RELEASE = 0.24f
+    // Keep headroom at the loud end and expose quiet spectral detail instead of
+    // hard-gating bands below an arbitrary amplitude threshold.
+    private const val FLOOR_DB = -72f
+    private const val CEILING_DB = 0f
+    private const val ATTACK = 0.78f
+    private const val RELEASE = 0.22f
 
     fun decode(
         fft: ByteArray,
@@ -91,21 +93,29 @@ internal object SpectrumFftProcessor {
             val lastBin = kotlin.math.ceil(highHz / binHz).toInt().coerceIn(firstBin, bins - 1)
 
             var powerSum = 0.0
+            var peakPower = 0.0
             var binCount = 0
             for (bin in firstBin..lastBin) {
                 // Visualizer stores DC and Nyquist in bytes 0 and 1, then
                 // interleaved real/imaginary values for bins 1..N/2-1.
                 val real = fft[bin * 2].toInt()
                 val imaginary = fft[bin * 2 + 1].toInt()
-                powerSum += (real * real + imaginary * imaginary).toDouble()
+                val power = (real * real + imaginary * imaginary).toDouble()
+                powerSum += power
+                peakPower = max(peakPower, power)
                 binCount++
             }
 
             val rmsMagnitude = kotlin.math.sqrt(powerSum / binCount.coerceAtLeast(1)).toFloat()
-            val normalizedMagnitude = (rmsMagnitude / FFT_BYTE_SCALE).coerceAtLeast(0.0001f)
+            val peakMagnitude = kotlin.math.sqrt(peakPower).toFloat()
+            // Wide logarithmic bands can contain dozens of bins. A pure RMS
+            // average hides narrow tones in those bands, so blend their energy
+            // with a restrained peak contribution instead of dropping them.
+            val bandMagnitude = max(rmsMagnitude, peakMagnitude * 0.68f)
+            val normalizedMagnitude = (bandMagnitude / FFT_BYTE_SCALE).coerceAtLeast(0.0001f)
             val db = 20f * (ln(normalizedMagnitude) / ln(10f))
             val linearLevel = ((db - FLOOR_DB) / (CEILING_DB - FLOOR_DB)).coerceIn(0f, 1f)
-            val target = linearLevel.pow(0.86f)
+            val target = linearLevel.pow(0.72f)
 
             val old = previous.getOrNull(bar)?.coerceIn(0f, 1f) ?: target
             val coefficient = if (target > old) ATTACK else RELEASE
@@ -131,7 +141,7 @@ class AudioSpectrumCapture(
             visualizer = Visualizer(audioSessionId).also { capture ->
                 val range = Visualizer.getCaptureSizeRange()
                 capture.captureSize = range[1]
-                capture.scalingMode = Visualizer.SCALING_MODE_NORMALIZED
+                capture.scalingMode = Visualizer.SCALING_MODE_AS_PLAYED
                 capture.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                     override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) = Unit
 
