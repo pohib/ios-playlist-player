@@ -35,6 +35,9 @@ class PlaybackService : MediaSessionService() {
     }
     private var mediaSession: MediaSession? = null
 
+    internal val hasActiveMediaSession: Boolean
+        get() = mediaSession != null
+
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this, ParametricEqRenderersFactory(this)).build()
