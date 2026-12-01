@@ -102,7 +102,6 @@ class AppDatabaseMigrationTest {
             context.deleteDatabase(databaseName)
         }
     }
-    }
 
     @Test
     fun migratesVersionOneDatabaseToLatestWithoutLosingLibraryData() = runBlocking {
