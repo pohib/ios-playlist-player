@@ -1,5 +1,6 @@
 package ru.pohib.playlistplayer
 
+import android.content.ClipData
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -219,8 +220,9 @@ private fun validateUpdateApk(context: Context, apk: File, expectedVersionCode: 
 fun createUpdateInstallIntent(context: Context, apk: File): android.content.Intent {
     if (!apk.isFile || apk.length() <= 0L) throw IOException("Файл обновления не найден. Скачай его заново.")
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
-    return android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+    return android.content.Intent(android.content.Intent.ACTION_INSTALL_PACKAGE).apply {
         setDataAndType(uri, "application/vnd.android.package-archive")
+        clipData = ClipData.newRawUri("Android app update", uri)
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     }
