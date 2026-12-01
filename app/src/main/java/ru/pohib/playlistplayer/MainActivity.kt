@@ -2091,7 +2091,7 @@ private fun ColumnScope.LibraryScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxWidth().weight(1f),
-                    contentPadding = PaddingValues(bottom = 18.dp),
+                    contentPadding = PaddingValues(bottom = 116.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(22.dp)
                 ) {

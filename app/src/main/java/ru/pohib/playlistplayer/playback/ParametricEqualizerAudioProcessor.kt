@@ -118,16 +118,14 @@ class ParametricEqualizerAudioProcessor : BaseAudioProcessor() {
             for (band in 0..4) {
                 val from = startCoefficients[band]
                 val to = targetCoefficients[band]
-                val c = Coefficients(
-                    lerp(from.b0, to.b0, transition),
-                    lerp(from.b1, to.b1, transition),
-                    lerp(from.b2, to.b2, transition),
-                    lerp(from.a1, to.a1, transition),
-                    lerp(from.a2, to.a2, transition)
-                )
-                val result = c.b0 * value + z1[band][channel]
-                z1[band][channel] = c.b1 * value - c.a1 * result + z2[band][channel]
-                z2[band][channel] = c.b2 * value - c.a2 * result
+                val b0 = lerp(from.b0, to.b0, transition)
+                val b1 = lerp(from.b1, to.b1, transition)
+                val b2 = lerp(from.b2, to.b2, transition)
+                val a1 = lerp(from.a1, to.a1, transition)
+                val a2 = lerp(from.a2, to.a2, transition)
+                val result = b0 * value + z1[band][channel]
+                z1[band][channel] = b1 * value - a1 * result + z2[band][channel]
+                z2[band][channel] = b2 * value - a2 * result
                 value = result
             }
             val compensation = lerp(startCompensation, targetCompensation, transition)
