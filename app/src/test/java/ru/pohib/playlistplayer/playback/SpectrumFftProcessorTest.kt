@@ -41,6 +41,22 @@ class SpectrumFftProcessorTest {
     }
 
     @Test
+    fun narrowHighFrequencyToneIsNotLostInsideWideLogarithmicBand() {
+        val result = SpectrumFftProcessor.decode(tone(14_000f, 18), 44_100_000)
+
+        assertTrue("A real high-frequency FFT peak must remain visible", result.maxOrNull()!! > 0.20f)
+    }
+
+    @Test
+    fun loudSignalRetainsHeadroomInsteadOfClippingAtPreviousCeiling() {
+        val medium = SpectrumFftProcessor.decode(tone(1_000f, 72), 44_100_000)
+        val loud = SpectrumFftProcessor.decode(tone(1_000f, 120), 44_100_000)
+
+        assertTrue("Increasing FFT magnitude should still increase the rendered level",
+            loud.maxOrNull()!! > medium.maxOrNull()!!)
+    }
+
+    @Test
     fun fallingSignalUsesReleaseSmoothingInsteadOfInstantDrop() {
         val previous = List(SpectrumFftProcessor.BAR_COUNT) { 0.9f }
         val result = SpectrumFftProcessor.decode(ByteArray(1024), 44_100_000, previous)
