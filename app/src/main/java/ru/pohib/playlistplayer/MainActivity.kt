@@ -131,6 +131,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.haze
+import dev.chrisbanes.haze.hazeChild
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
@@ -1541,6 +1546,7 @@ private fun PlaylistPlayerApp(
     onClearUpcomingQueue: () -> Unit
 ) {
     var showFullPlayer by remember { mutableStateOf(false) }
+    val miniPlayerHazeState = remember { HazeState() }
     var showEqualizer by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(0) }
     val storedLibrary by playlists.collectAsState(initial = emptyList())
@@ -1585,7 +1591,7 @@ private fun PlaylistPlayerApp(
             ) { padding ->
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 12.dp)
+                        Modifier.fillMaxSize().padding(horizontal = 12.dp).haze(state = miniPlayerHazeState)
                     ) {
                     Row(
                         Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
@@ -1710,6 +1716,7 @@ private fun PlaylistPlayerApp(
                     if (nowPlaying != "Ничего не воспроизводится") {
                         MiniPlayer(nowPlaying, nowPlayingArtist, nowPlayingArtworkUri, isPlaying, coverAnimationEnabled,
                             positionMs, durationMs, onTogglePlayback, onPrevious, onNext, hapticsEnabled, spectrumMiniPlayerEnabled, spectrumHistory,
+                            hazeState = miniPlayerHazeState,
                             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                                 .padding(horizontal = 14.dp).padding(bottom = 8.dp),
                             onExpand = { showFullPlayer = true })
@@ -3797,6 +3804,7 @@ private fun MiniPlayer(
     hapticsEnabled: Boolean,
     spectrumEnabled: Boolean,
     spectrumHistory: List<List<Float>>,
+    hazeState: HazeState,
     modifier: Modifier = Modifier,
     onExpand: () -> Unit
 ) {
@@ -3812,6 +3820,15 @@ private fun MiniPlayer(
         shape = miniShape,
         shadowElevation = 15.dp,
         modifier = modifier
+            .hazeChild(
+                state = hazeState,
+                style = HazeStyle(
+                    backgroundColor = Color(0xE6100E20),
+                    tint = HazeTint(Color(0x66100E20)),
+                    blurRadius = 22.dp,
+                    noiseFactor = 0.12f
+                )
+            )
             .clip(miniShape)
             .hapticClickable(hapticsEnabled = hapticsEnabled, onClick = onExpand)
     ) {
