@@ -418,6 +418,7 @@ final class LibraryStore: ObservableObject {
             _ = try await addTrackByLink(expanded, to: id)
             return id
         }
+        if VKURL.parseProfile(expanded) != nil { return try await importVKProfile(url: expanded) }
         if VKURL.parsePlaylist(expanded) != nil { return try await importVKPlaylist(url: expanded) }
         if VKURL.parseTrack(expanded) != nil {
             let id = singlesPlaylistID()
@@ -456,6 +457,40 @@ final class LibraryStore: ObservableObject {
         if let key = track.identityKey, p.tracks.contains(where: { $0.identityKey == key }) { return false }
         mutate(id) { $0.tracks.insert(track, at: 0) }
         return true
+    }
+
+    @discardableResult
+    func importVKProfile(url: String) async throws -> UUID {
+        guard let screenName = VKURL.parseProfile(url) else {
+            throw AppError(message: "Не похоже на ссылку на профиль VK.")
+        }
+        let canonical = "https://vk.ru/\(screenName)"
+        let (title, tracks) = try await VKClient.shared.fetchProfile(url: canonical)
+        if let existing = playlists.first(where: { VKURL.parseProfile($0.sourceURL ?? "") == screenName }) {
+            let previous = Dictionary(existing.tracks.compactMap { track -> (String, Track)? in
+                guard let key = track.identityKey else { return nil }
+                return (key, track)
+            }, uniquingKeysWith: { first, _ in first })
+            mutate(existing.id) { playlist in
+                playlist.title = title
+                playlist.sourceURL = canonical
+                playlist.lastSyncedAt = Date()
+                playlist.tracks = tracks.map { incoming in
+                    guard let old = previous[incoming.identityKey ?? ""] else { return incoming }
+                    var merged = incoming
+                    merged.localFilename = old.localFilename
+                    merged.folder = old.folder
+                    merged.coverFilename = old.coverFilename
+                    merged.isOfflineDownload = old.isOfflineDownload
+                    return merged
+                }
+            }
+            return existing.id
+        }
+        let playlist = Playlist(title: title, sourceURL: canonical, tracks: tracks, lastSyncedAt: Date())
+        playlists.insert(playlist, at: 0)
+        save()
+        return playlist.id
     }
 
     @discardableResult
