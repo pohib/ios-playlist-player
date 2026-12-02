@@ -396,6 +396,39 @@ final class VKClient {
         }
     }
 
+    private static func findProfileAudioSection(_ value: Any, depth: Int = 0) -> [String: Any]? {
+        guard depth <= 6 else { return nil }
+        if let object = value as? [String: Any] {
+            if object["list"] as? [[Any]] != nil { return object }
+            for key in ["data", "payload"] {
+                if let nested = object[key],
+                   let section = findProfileAudioSection(nested, depth: depth + 1) {
+                    return section
+                }
+            }
+        } else if let array = value as? [Any] {
+            for nested in array {
+                if nested is NSNull { continue }
+                if let section = findProfileAudioSection(nested, depth: depth + 1) {
+                    return section
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func profileAudioSection(_ payload: [String: Any]) throws -> [String: Any] {
+        if let data = payload["data"] as? [Any], data.isEmpty || data.first is NSNull {
+            throw AppError(message: "VK не предоставил анонимный доступ к списку аудиозаписей. Сам профиль может быть публичным, но этот раздел требует авторизации.")
+        }
+        if let section = findProfileAudioSection(payload["data"] ?? NSNull())
+            ?? findProfileAudioSection(payload["payload"] ?? NSNull()) {
+            return section
+        }
+        let keys = payload.keys.sorted().joined(separator: ", ")
+        throw AppError(message: "VK изменил формат ответа списка музыки: не найден раздел data/payload с полем list (поля ответа: \(keys.isEmpty ? "нет" : keys)).")
+    }
+
     private func loadProfileAudioPage(ownerID: Int, offset: Int) async throws -> (ids: [String], hasMore: Bool) {
         let payload = try await postWebAudio([
             "act": "load_section",
@@ -406,17 +439,10 @@ final class VKClient {
             "access_hash": "",
             "is_loading_all": "1"
         ])
-        guard let data = payload["data"] as? [Any] else {
-            throw AppError(message: "VK вернул ответ без поля data. Это может означать, что анонимный запрос не прошёл.")
+        let first = try Self.profileAudioSection(payload)
+        guard let rows = first["list"] as? [[Any]] else {
+            throw AppError(message: "VK вернул раздел аудиозаписей без списка.")
         }
-        guard let firstValue = data.first, !(firstValue is NSNull) else {
-            throw AppError(message: "VK не предоставил анонимный доступ к списку аудиозаписей. Сам профиль может быть публичным, но этот раздел требует авторизации.")
-        }
-        guard let first = firstValue as? [String: Any],
-              let rawRows = first["list"] as? [[Any]] else {
-            throw AppError(message: "VK вернул раздел аудиозаписей в неожиданном формате.")
-        }
-        let rows = rawRows
         let ids = rows.compactMap { row -> String? in
             guard row.count > 13 else { return nil }
             let audioID = Self.string(row[0])
