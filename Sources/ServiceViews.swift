@@ -811,62 +811,7 @@ struct AppSettingsView: View {
                     }
                     .disabled(isCheckingUpdates || isDownloadingUpdate)
 
-                    if let updateInfo {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(updateInfo.releaseName)
-                                .font(.subheadline.weight(.semibold))
-                            let installedBuildLabel = updateInfo.installedBuild.map { String($0) } ?? "—"
-                            let installedVersionLabel = "Установлена версия \(updateInfo.installedVersion) (сборка \(installedBuildLabel))"
-                            let latestVersionLabel = updateInfo.latestVersion ?? "не указана"
-                            let latestBuildLabel = updateInfo.latestBuild.map { String($0) } ?? "—"
-                            let latestVersionDescription = "Последняя версия: \(latestVersionLabel) (сборка \(latestBuildLabel))"
-                            Text(installedVersionLabel)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(latestVersionDescription)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            if !updateInfo.releaseNotes.isEmpty {
-                                Text("Что изменено")
-                                    .font(.footnote.weight(.semibold))
-                                    .padding(.top, 5)
-                                Text(updateInfo.releaseNotes)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-
-                            VStack(alignment: .leading, spacing: 9) {
-                                Divider()
-                                Text("Установка обновления")
-                                    .font(.footnote.weight(.semibold))
-                                Text("Размер IPA: \(ByteCountFormatter.string(fromByteCount: Int64(updateInfo.fileSize), countStyle: .file))")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                if updateInfo.isUpdateAvailable {
-                                    Button {
-                                        downloadAppUpdate()
-                                    } label: {
-                                        HStack {
-                                            if isDownloadingUpdate {
-                                                ProgressView()
-                                            } else {
-                                                Label("Скачать IPA", systemImage: "arrow.down.circle")
-                                            }
-                                        }
-                                    }
-                                    .disabled(isDownloadingUpdate)
-                                } else {
-                                    Label("Установлена последняя версия", systemImage: "checkmark.circle.fill")
-                                        .font(.footnote)
-                                        .foregroundStyle(.green)
-                                }
-                            }
-                            .padding(.top, 4)
-                        }
-                        .padding(.vertical, 4)
-                    }
+                    updateInfoDetails
 
                     Picker("Способ установки", selection: $updateInstaller) {
                         ForEach(UpdateInstaller.allCases) { installer in
@@ -1100,6 +1045,67 @@ struct AppSettingsView: View {
             }
             isCheckingUpdates = false
         }
+    }
+
+
+    @ViewBuilder
+    private var updateInfoDetails: some View {
+                        if let updateInfo {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(updateInfo.releaseName)
+                                    .font(.subheadline.weight(.semibold))
+                                let installedBuildLabel = updateInfo.installedBuild.map { String($0) } ?? "—"
+                                let installedVersionLabel = "Установлена версия \(updateInfo.installedVersion) (сборка \(installedBuildLabel))"
+                                let latestVersionLabel = updateInfo.latestVersion ?? "не указана"
+                                let latestBuildLabel = updateInfo.latestBuild.map { String($0) } ?? "—"
+                                let latestVersionDescription = "Последняя версия: \(latestVersionLabel) (сборка \(latestBuildLabel))"
+                                Text(installedVersionLabel)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Text(latestVersionDescription)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if !updateInfo.releaseNotes.isEmpty {
+                                    Text("Что изменено")
+                                        .font(.footnote.weight(.semibold))
+                                        .padding(.top, 5)
+                                    Text(updateInfo.releaseNotes)
+                                        .font(.footnote)
+                                        .foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+        
+                                VStack(alignment: .leading, spacing: 9) {
+                                    Divider()
+                                    Text("Установка обновления")
+                                        .font(.footnote.weight(.semibold))
+                                    Text("Размер IPA: \(ByteCountFormatter.string(fromByteCount: Int64(updateInfo.fileSize), countStyle: .file))")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    if updateInfo.isUpdateAvailable {
+                                        Button {
+                                            downloadAppUpdate()
+                                        } label: {
+                                            HStack {
+                                                if isDownloadingUpdate {
+                                                    ProgressView()
+                                                } else {
+                                                    Label("Скачать IPA", systemImage: "arrow.down.circle")
+                                                }
+                                            }
+                                        }
+                                        .disabled(isDownloadingUpdate)
+                                    } else {
+                                        Label("Установлена последняя версия", systemImage: "checkmark.circle.fill")
+                                            .font(.footnote)
+                                            .foregroundStyle(.green)
+                                    }
+                                }
+                                .padding(.top, 4)
+                            }
+                            .padding(.vertical, 4)
+                        }
     }
 
     @ViewBuilder
