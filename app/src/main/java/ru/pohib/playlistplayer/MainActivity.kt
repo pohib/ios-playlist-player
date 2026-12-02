@@ -1957,12 +1957,6 @@ private fun PlaylistPlayerApp(
                              vkProfileConnected = vkProfileConnected, vkProfileUserLabel = vkProfileUserLabel,
                              vkProfileAuthMessage = vkProfileAuthMessage, vkProfileLoginPending = vkProfileLoginPending,
                              onVkProfileSignIn = onVkProfileSignIn,
-                             onVkProfileDisconnect = {
-                                 vkProfileAccessToken = null
-                                 vkProfileGrantedScopes = emptySet()
-                                 vkProfileUserLabel = null
-                                 vkProfileAuthMessage = "Аккаунт VK ID отключён."
-                             },
                              appleMusicDeveloperToken = appleMusicDeveloperToken,
                             onAppleMusicDeveloperTokenChange = onAppleMusicDeveloperTokenChange, offlineStorageBytes = offlineStorageBytes,
                             onClearOfflineDownloads = onClearOfflineDownloads, sleepRemainingSeconds = sleepRemainingSeconds,
@@ -2034,7 +2028,7 @@ private fun PlaylistPlayerApp(
                 dismissButton = { TextButton(onClick = { showGlobalImportDialog = false }) { Text("Отмена") } }
             )
         }
-        if (showFullPlayer) {        if (showFullPlayer) {
+        if (showFullPlayer) {
             FullPlayerDialog(
                 playlists = library,
                 currentTrack = queueTracks.getOrNull(queueIndex),
@@ -3376,7 +3370,6 @@ private fun SettingsScreen(
     vkProfileAuthMessage: String?,
     vkProfileLoginPending: Boolean,
     onVkProfileSignIn: () -> Unit,
-    onVkProfileDisconnect: () -> Unit,
     onYandexSignIn: () -> Unit,
     onYandexDisconnect: () -> Unit,
     onImportYandexAccount: () -> Unit,
@@ -3527,9 +3520,6 @@ private fun SettingsScreen(
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text("VK ID", color = Color.White, fontWeight = FontWeight.SemiBold)
                         Text(if (vkProfileConnected) "Аккаунт подключён" else "Нужен для импорта музыки из профилей", color = if (vkProfileConnected) Color(0xFF75D6A0) else Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (vkProfileConnected) {
-                        TextButton(onClick = onVkProfileDisconnect) { Text("Отключить", color = Color(0xFFFF8B9A)) }
                     }
                 }
                 if (!vkProfileConnected) {
