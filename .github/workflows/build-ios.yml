@@ -11,6 +11,7 @@ on:
       - "Sources/**"
       - "project.yml"
       - "Info.plist"
+      - "CHANGELOG.md"
       - "scripts/release.py"
       - "tests/test_release.py"
       - ".github/workflows/build-ios.yml"
