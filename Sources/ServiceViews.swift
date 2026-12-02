@@ -179,6 +179,8 @@ struct ImportLinkSheet: View {
             isYandexConnected = YandexCredentials.token != nil
         }) {
             AppSettingsView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
         .preferredColorScheme(.dark)
     }
