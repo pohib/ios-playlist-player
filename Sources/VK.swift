@@ -486,6 +486,9 @@ final class VKClient {
 
         var seenIDs = Set<String>()
         let uniqueIDs = audioIDs.filter { seenIDs.insert($0).inserted }
+        guard !uniqueIDs.isEmpty else {
+            throw AppError(message: "VK предоставил доступ к разделу, но не вернул в нём аудиозаписей.")
+        }
         var tracksByKey: [String: Track] = [:]
         for batchStart in stride(from: 0, to: uniqueIDs.count, by: 10) {
             let batch = Array(uniqueIDs[batchStart..<min(batchStart + 10, uniqueIDs.count)])
