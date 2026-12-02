@@ -825,11 +825,11 @@ class MainActivity : ComponentActivity() {
                             importMessage = "У этого плейлиста нет удалённого источника."
                         } else {
                             importMessage = "Обновляю плейлист…"
-                            val isVk = repository.isVkPlaylistLink(sourceUrl)
+                            val isVk = repository.isVkPlaylistLink(sourceUrl) || VkClient().isProfileLink(sourceUrl)
                             val isAppleMusic = AppleMusicClient(appleMusicDeveloperToken).parseLink(sourceUrl)?.isPlaylist == true
                             runCatching {
                                 when {
-                                    isVk -> repository.importVkPlaylist(sourceUrl)
+                                    isVk -> repository.importVkLink(sourceUrl)
                                     isAppleMusic -> repository.importAppleMusicLink(sourceUrl, appleMusicDeveloperToken)
                                     else -> repository.importYandexPlaylist(sourceUrl)
                                 }
