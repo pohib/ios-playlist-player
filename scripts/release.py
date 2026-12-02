@@ -151,6 +151,16 @@ def pending_release(commits: list[Commit]) -> str | None:
             return match.group(1)
     return None
 
+def prepend_changelog(old: str, notes: str) -> str:
+    """Insert release notes after the existing localized top-level heading."""
+    heading = re.search(r"(?m)^#\\s+(?:Changelog|Журнал изменений)\\s*$", old, re.IGNORECASE)
+    if not heading:
+        raise SystemExit("В CHANGELOG.md не найден заголовок # Changelog или # Журнал изменений")
+    title = heading.group(0)
+    prefix = old[:heading.start()]
+    rest = old[heading.end():].lstrip("\\n")
+    return prefix + title + "\\n\\n" + notes.rstrip() + "\\n\\n" + rest
+
 def changelog_section(version: str, entries: list[tuple[str, str]]) -> str:
     lines = [f"## {version}", ""]
     order = ["Added", "Fixed", "Security", "Changed", "Removed"]
@@ -194,10 +204,7 @@ def main() -> None:
                 raise SystemExit("Не удалось обновить MARKETING_VERSION в project.yml")
             PROJECT_FILE.write_text(updated, encoding="utf-8")
             old = CHANGELOG_FILE.read_text(encoding="utf-8")
-            if "# Changelog" not in old:
-                raise SystemExit("В CHANGELOG.md не найден заголовок # Changelog")
-            prefix, rest = old.split("# Changelog", 1)
-            CHANGELOG_FILE.write_text(prefix + "# Changelog\n\n" + notes + "\n" + rest.lstrip("\n"), encoding="utf-8")
+            CHANGELOG_FILE.write_text(prepend_changelog(old, notes), encoding="utf-8")
             should_release = True
     if args.output:
         with open(args.output, "a", encoding="utf-8") as output:
