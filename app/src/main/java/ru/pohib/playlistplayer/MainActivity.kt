@@ -1590,6 +1590,9 @@ private fun PlaylistPlayerApp(
     playbackSpeed: Float,
     queueTracks: List<TrackEntity>,
     queueIndex: Int,
+    recentPlayedTracks: List<TrackEntity>,
+    weeklyListeningSeconds: Long,
+    weeklyTrackStarts: Int,
     yandexConnected: Boolean,
     spotifyClientId: String,
     spotifyConnected: Boolean,
@@ -1807,7 +1810,7 @@ private fun PlaylistPlayerApp(
                     }
                     if (selected == 0) {
                         if (selectedPlaylistId == null) {
-                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится")
+                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится", recentPlayedTracks, weeklyListeningSeconds, weeklyTrackStarts)
                         } else {
                             PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumLibraryEnabled, spectrumHistory, hapticsEnabled, nowPlaying != "Ничего не воспроизводится")
                         }
@@ -1958,9 +1961,13 @@ private fun ColumnScope.LibraryScreen(
     editingPlaylists: Boolean,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
     hapticsEnabled: Boolean,
-    miniPlayerVisible: Boolean
+    miniPlayerVisible: Boolean,
+    recentPlayedTracks: List<TrackEntity>,
+    weeklyListeningSeconds: Long,
+    weeklyTrackStarts: Int
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var smartFilter by remember { mutableStateOf("Все") }
     var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
     LaunchedEffect(playlists) {
@@ -1975,8 +1982,14 @@ private fun ColumnScope.LibraryScreen(
             showBulkDeleteConfirmation = false
         }
     }
-    val filteredPlaylists = remember(playlists, searchQuery) {
-        if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
+    val filteredPlaylists = remember(playlists, tracks, searchQuery, smartFilter) {
+        val searched = if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
+        when (smartFilter) {
+            "С аудио" -> searched.filter { playlist -> tracks.any { it.playlistId == playlist.id && it.isPlayable } }
+            "Офлайн" -> searched.filter { playlist -> tracks.any { it.playlistId == playlist.id && (!it.localUri.isNullOrBlank() || !it.localFilename.isNullOrBlank()) } }
+            "Без аудио" -> searched.filter { playlist -> tracks.none { it.playlistId == playlist.id && it.isPlayable } }
+            else -> searched
+        }
     }
     val filteredTracks = remember(tracks, searchQuery) {
         val query = searchQuery.trim()
@@ -2106,6 +2119,71 @@ private fun ColumnScope.LibraryScreen(
             placeholder = "Треки и плейлисты",
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
         )
+    }
+    if (playlists.isNotEmpty() && searchQuery.isBlank()) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("Все", "С аудио", "Офлайн", "Без аудио").forEach { filter ->
+                val selectedFilter = smartFilter == filter
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selectedFilter) AccentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.055f))
+                        .border(1.dp, if (selectedFilter) AccentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(50))
+                        .hapticClickable(hapticsEnabled = hapticsEnabled) { smartFilter = filter }
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(filter, color = if (selectedFilter) Color.White else Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.labelMedium, fontWeight = if (selectedFilter) FontWeight.SemiBold else FontWeight.Normal)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Surface(
+                modifier = Modifier.weight(1f),
+                color = Color(0xA8242541),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Время за 7 дней", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall)
+                    Text(formatLibraryDuration(weeklyListeningSeconds * 1_000L), color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Surface(
+                modifier = Modifier.weight(1f),
+                color = Color(0xA8242541),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Запуски треков", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall)
+                    Text(weeklyTrackStarts.toString(), color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        if (recentPlayedTracks.isNotEmpty()) {
+            Text("Недавно прослушанное", color = Color.White, fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                recentPlayedTracks.take(4).forEach { track ->
+                    Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                            .background(Color.White.copy(alpha = 0.045f))
+                            .hapticClickable(hapticsEnabled = hapticsEnabled) { onPlayTrack(listOf(track), 0) }
+                            .padding(7.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
+                            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(9.dp)))
+                        Text(track.title, color = Color.White, style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(track.artist, color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+            }
+        }
     }
     if (playlists.isEmpty()) {
         Column(
