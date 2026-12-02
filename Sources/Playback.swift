@@ -169,6 +169,7 @@ private final class StreamSpectrumTapContext {
     private var format: AVAudioFormat?
     private var pcmBuffer: AVAudioPCMBuffer?
     private var bufferCapacities: [UInt32] = []
+    private let analysisChunkFrames: AVAudioFrameCount = 768
 
     init(spectrum: SpectrumModel) {
         self.spectrum = spectrum
@@ -176,14 +177,14 @@ private final class StreamSpectrumTapContext {
 
     func prepare(_ description: UnsafePointer<AudioStreamBasicDescription>) {
         guard let format = AVAudioFormat(streamDescription: description),
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else {
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: analysisChunkFrames) else {
             self.format = nil
             pcmBuffer = nil
             bufferCapacities = []
             return
         }
 
-        buffer.frameLength = 8192
+        buffer.frameLength = analysisChunkFrames
         self.format = format
         pcmBuffer = buffer
         bufferCapacities = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
@@ -198,25 +199,45 @@ private final class StreamSpectrumTapContext {
 
     func consume(_ sourceList: UnsafeMutablePointer<AudioBufferList>, frameCount: CMItemCount) {
         guard frameCount > 0, let pcm = pcmBuffer else { return }
-        pcm.frameLength = AVAudioFrameCount(min(frameCount, 8192))
-
         let source = UnsafeMutableAudioBufferListPointer(sourceList)
         let destination = UnsafeMutableAudioBufferListPointer(pcm.mutableAudioBufferList)
         guard source.count == destination.count,
               source.count == bufferCapacities.count else { return }
 
-        for index in 0..<source.count {
-            guard let sourceData = source[index].mData,
-                  let destinationData = destination[index].mData else { return }
-            let byteCount = min(Int(source[index].mDataByteSize), Int(bufferCapacities[index]))
-            guard byteCount > 0 else { continue }
-            memcpy(destinationData, sourceData, byteCount)
-            destination[index].mDataByteSize = UInt32(byteCount)
-        }
+        let totalFrames = Int(frameCount)
+        let chunkFrames = Int(analysisChunkFrames)
+        var offset = 0
 
-        guard let values = analyzer.analyze(pcm) else { return }
-        DispatchQueue.main.async { [weak spectrum = self.spectrum] in
-            spectrum?.push(values)
+        while offset < totalFrames {
+            let count = min(chunkFrames, totalFrames - offset)
+            pcm.frameLength = AVAudioFrameCount(count)
+
+            var validChunk = true
+            for index in 0..<source.count {
+                guard let sourceData = source[index].mData,
+                      let destinationData = destination[index].mData else {
+                    validChunk = false
+                    break
+                }
+                let bytesPerFrame = Int(source[index].mDataByteSize) / totalFrames
+                let byteOffset = offset * bytesPerFrame
+                let byteCount = count * bytesPerFrame
+                guard bytesPerFrame > 0,
+                      byteOffset + byteCount <= Int(source[index].mDataByteSize),
+                      byteCount <= Int(bufferCapacities[index]) else {
+                    validChunk = false
+                    break
+                }
+                memcpy(destinationData, sourceData.advanced(by: byteOffset), byteCount)
+                destination[index].mDataByteSize = UInt32(byteCount)
+            }
+
+            if validChunk, let values = analyzer.analyze(pcm) {
+                DispatchQueue.main.async { [weak spectrum = self.spectrum] in
+                    spectrum?.push(values)
+                }
+            }
+            offset += count
         }
     }
 }
