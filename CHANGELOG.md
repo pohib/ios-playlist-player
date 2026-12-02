@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.3
+
+### Изменено
+- render spectrum at 60 fps
+- increase spectrum analysis cadence
+
 ## 1.5.2
 
 ### Исправлено
