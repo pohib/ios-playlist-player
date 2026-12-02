@@ -418,14 +418,14 @@ final class LibraryStore: ObservableObject {
             _ = try await addTrackByLink(expanded, to: id)
             return id
         }
-        if VKURL.parseProfile(expanded) != nil { return try await importVKProfile(url: expanded) }
         if VKURL.parsePlaylist(expanded) != nil { return try await importVKPlaylist(url: expanded) }
         if VKURL.parseTrack(expanded) != nil {
             let id = singlesPlaylistID()
             _ = try await addTrackByLink(expanded, to: id)
             return id
         }
-        throw AppError(message: "Не похоже на ссылку на плейлист или трек VK, Яндекс Музыки или Apple Music.")
+        if VKURL.parseProfile(expanded) != nil { return try await importVKProfile(url: expanded) }
+        throw AppError(message: "Не похоже на ссылку на публичный профиль, плейлист или трек VK, Яндекс Музыки или Apple Music.")
     }
 
     private func singlesPlaylistID() -> UUID {
