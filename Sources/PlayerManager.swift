@@ -34,6 +34,9 @@ final class PlayerManager: ObservableObject {
     
     @Published private(set) var sleepAfterTrack = false
     @Published private(set) var sleepTimerMinutes: Int?
+    @Published private(set) var recentlyPlayed: [Track] = []
+    @Published private(set) var weeklyListeningSeconds: Double = 0
+    @Published private(set) var weeklyTrackCount = 0
     @Published var repeatMode: RepeatMode = .off
     @Published var shuffle = false {
         didSet { if oldValue != shuffle { applyShuffle() } }
@@ -63,6 +66,16 @@ final class PlayerManager: ObservableObject {
     private var failureStreak = 0
     private var loaded = false
     private var sleepDeadline: Date?
+    private struct ListeningRecord: Codable {
+        var track: Track
+        var playedAt: Date
+        var listenedSeconds: Double
+    }
+    private var listeningHistory: [ListeningRecord] = []
+    private var recordedTrackID: UUID?
+    private var lastHistoryTick = Date()
+    private var lastHistorySave = Date.distantPast
+    private let listeningHistoryKey = "player.listeningHistory.v1"
 
     init() {
         let engine = EngineBackend(eq: EqualizerModel.shared, spectrum: SpectrumModel.shared)
@@ -96,6 +109,7 @@ final class PlayerManager: ObservableObject {
                   AVAudioSession.RouteChangeReason(rawValue: raw) == .oldDeviceUnavailable else { return }
             Task { @MainActor in self?.pauseNow() }
         }
+        loadListeningHistory()
         setupRemoteCommands()
     }
 
@@ -345,6 +359,8 @@ final class PlayerManager: ObservableObject {
         playbackIntent = true
         SpectrumModel.shared.reset()
         let track = queue[position]
+        recordedTrackID = nil
+        lastHistoryTick = Date()
         loadTask?.cancel()
         currentTrack = track
         isLoading = true
@@ -452,6 +468,54 @@ final class PlayerManager: ObservableObject {
         }
     }
 
+    private func loadListeningHistory() {
+        if let data = UserDefaults.standard.data(forKey: listeningHistoryKey),
+           let records = try? JSONDecoder().decode([ListeningRecord].self, from: data) {
+            listeningHistory = records
+        }
+        refreshListeningSummary()
+    }
+
+    private func updateListeningHistory(for track: Track) {
+        let now = Date()
+        if isPlaying {
+            if recordedTrackID != track.id {
+                listeningHistory.append(ListeningRecord(track: track, playedAt: now, listenedSeconds: 0))
+                recordedTrackID = track.id
+                listeningHistory = Array(listeningHistory.suffix(200))
+            }
+            let elapsed = min(max(now.timeIntervalSince(lastHistoryTick), 0), 1)
+            if elapsed > 0, let index = listeningHistory.indices.last,
+               listeningHistory[index].track.id == track.id {
+                listeningHistory[index].listenedSeconds += elapsed
+            }
+            if now.timeIntervalSince(lastHistorySave) >= 5 {
+                persistListeningHistory()
+                refreshListeningSummary()
+                lastHistorySave = now
+            }
+        }
+        lastHistoryTick = now
+    }
+
+    private func persistListeningHistory() {
+        guard let data = try? JSONEncoder().encode(listeningHistory) else { return }
+        UserDefaults.standard.set(data, forKey: listeningHistoryKey)
+    }
+
+    private func refreshListeningSummary() {
+        let cutoff = Date().addingTimeInterval(-7 * 24 * 60 * 60)
+        let recent = listeningHistory.filter { $0.playedAt >= cutoff }
+        weeklyListeningSeconds = recent.reduce(0) { $0 + $1.listenedSeconds }
+        weeklyTrackCount = recent.count
+        var seen = Set<String>()
+        recentlyPlayed = listeningHistory.reversed().compactMap { record in
+            let key = record.track.favoriteKey
+            guard seen.insert(key).inserted else { return nil }
+            return record.track
+        }.prefix(8).map { $0 }
+    }
+
     private func tick() {
         if let deadline = sleepDeadline {
             let remaining = deadline.timeIntervalSinceNow
@@ -464,7 +528,8 @@ final class PlayerManager: ObservableObject {
                 clock.sleepRemaining = remaining
             }
         }
-        guard currentTrack != nil else { return }
+        guard let playingTrack = currentTrack else { return }
+        updateListeningHistory(for: playingTrack)
         if isAppleMusicActive {
             let status = appleMusicPlayer.state.playbackStatus
             let playing = status == .playing
