@@ -1698,7 +1698,10 @@ private fun PlaylistPlayerApp(
                         )
                         if (selected == 0 && selectedPlaylistId == null) {
                             IconButton(
-                                onClick = { editingPlaylists = !editingPlaylists },
+                                onClick = {
+                                    editingPlaylists = !editingPlaylists
+                                    if (!editingPlaylists) selectedPlaylistIds = emptySet()
+                                },
                                 modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp).size(36.dp)
                                     .clip(CircleShape)
                                     .background(if (editingPlaylists) AccentColor.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.045f))
@@ -1911,6 +1914,12 @@ private fun ColumnScope.LibraryScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
+    LaunchedEffect(playlists) {
+        selectedPlaylistIds = PlaylistSelection.retainAvailable(
+            selectedPlaylistIds,
+            playlists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }
+        )
+    }
     val filteredPlaylists = remember(playlists, searchQuery) {
         if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
     }
