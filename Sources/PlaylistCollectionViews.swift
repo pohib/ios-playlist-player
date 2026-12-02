@@ -153,7 +153,7 @@ struct PlaylistManagementSheet: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if isSelecting {
                         Button(allPlaylistsSelected ? "Снять" : "Все") {
-                            selectedPlaylistIDs = allPlaylistsSelected ? [] : Set(playlists.map(\\.id))
+                            selectedPlaylistIDs = allPlaylistsSelected ? [] : Set(playlists.map(\.id))
                         }
                         Button {
                             showBulkDeleteConfirmation = true
@@ -181,7 +181,7 @@ struct PlaylistManagementSheet: View {
                 Text("Плейлист и его локальные данные будут удалены.")
             }
             .confirmationDialog("Удалить выбранные плейлисты?", isPresented: $showBulkDeleteConfirmation, titleVisibility: .visible) {
-                Button("Удалить \\(selectedPlaylistIDs.count)", role: .destructive) {
+                Button("Удалить \(selectedPlaylistIDs.count)", role: .destructive) {
                     let ids = selectedPlaylistIDs
                     for id in ids { library.deletePlaylist(id: id) }
                     selectedPlaylistIDs.removeAll()
@@ -191,7 +191,7 @@ struct PlaylistManagementSheet: View {
             } message: {
                 Text("Будут удалены выбранные плейлисты и их локальные данные. Избранное не затрагивается.")
             }
-            .onChange(of: playlists.map(\\.id)) { _, currentIDs in
+            .onChange(of: playlists.map(\.id)) { _, currentIDs in
                 selectedPlaylistIDs.formIntersection(Set(currentIDs))
                 if currentIDs.isEmpty { isSelecting = false }
             }
