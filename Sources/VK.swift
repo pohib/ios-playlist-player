@@ -227,7 +227,7 @@ final class VKClient {
         if let err = obj["error"] as? [String: Any] {
             let code = Self.int(err["error_code"]) ?? -1
             if [5, 15, 18, 203].contains(code) {
-                throw AppError(message: "VK не разрешил доступ к аудио. Проверь, что плейлист публичный.")
+                throw AppError(message: "VK не разрешил доступ к аудио. Проверь, что профиль или плейлист публичный.")
             }
             throw AppError(message: "VK API вернул ошибку \(code).")
         }
