@@ -99,7 +99,7 @@ enum VKURL {
 
     
     static func canonicalPlaylist(_ r: Ref) -> String {
-        "https://vk.ru/audio_playlist\(r.owner)_\(r.id)" + (r.key.map { "/\($0)" } ?? "")
+        "https://m.vk.ru/audio_playlist\(r.owner)_\(r.id)" + (r.key.map { "/\($0)" } ?? "")
     }
 
     
@@ -169,7 +169,7 @@ final class VKClient {
         if let t = token, Date().timeIntervalSince1970 < tokenExpiresAt - 60 { return t }
         do {
             
-            var boot = URLRequest(url: URL(string: "https://vk.ru/")!)
+            var boot = URLRequest(url: URL(string: "https://m.vk.ru/")!)
             boot.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
             boot.setValue("text/html", forHTTPHeaderField: "Accept")
             _ = try? await session.data(for: boot)
@@ -337,14 +337,14 @@ final class VKClient {
 
     private func postWebAudio(_ values: [String: String]) async throws -> [String: Any] {
         if !webAudioSessionReady {
-            var boot = URLRequest(url: URL(string: "https://vk.ru/")!)
+            var boot = URLRequest(url: URL(string: "https://m.vk.ru/")!)
             boot.httpMethod = "GET"
             boot.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
             boot.setValue("text/html", forHTTPHeaderField: "Accept")
             _ = try? await session.data(for: boot)
             webAudioSessionReady = true
         }
-        let url = URL(string: "https://vk.ru/audio")!
+        let url = URL(string: "https://m.vk.ru/audio")!
         let headers = [
             "Referer": "https://vk.ru/",
             "X-Requested-With": "XMLHttpRequest",
