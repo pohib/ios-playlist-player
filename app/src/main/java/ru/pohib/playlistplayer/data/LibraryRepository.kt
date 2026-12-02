@@ -344,7 +344,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val client = VkClient()
         when {
             client.isPlaylistLink(url) -> importVkPlaylist(url)
-            client.isProfileLink(url) -> importVkProfile(url)
+            client.isProfileLink(url) -> throw IllegalArgumentException("Для импорта аудиозаписей из профиля VK открой отдельное окно «Импорт из профиля VK» и войди через VK ID.")
             client.isTrackLink(url) -> {
                 val track = client.importTrack(url)
                 if (dao.findTrackByVkAudioId(track.vkAudioId.orEmpty()) != null) {
@@ -399,8 +399,8 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         ImportResult(1, merged.count { it.vkAudioId !in previousById }, emptyList())
     }
 
-    suspend fun importVkProfile(url: String): ImportResult = withContext(Dispatchers.IO) {
-        val imported = VkClient().importProfile(url)
+    suspend fun importVkProfile(url: String, accessToken: String, grantedScopes: Set<String>): ImportResult = withContext(Dispatchers.IO) {
+        val imported = VkClient().importProfile(url, accessToken, grantedScopes)
         val existing = dao.findPlaylistBySourceUrl(imported.sourceUrl)
         val playlistId = existing?.id ?: UUID.randomUUID().toString()
         val playlist = PlaylistEntity(
