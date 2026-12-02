@@ -330,6 +330,63 @@ final class VKClient {
         return (name?.isEmpty == false ? String(name!.prefix(120)) : "Плейлист VK · \(p.id)", tracks)
     }
 
+    private func postWebAudio(_ values: [String: String]) async throws -> [String: Any] {
+        let url = URL(string: "https://vk.ru/audio")!
+        let headers = [
+            "Referer": "https://vk.ru/",
+            "X-Requested-With": "XMLHttpRequest",
+            "Accept": "application/json, text/javascript, */*; q=0.01",
+            "Cookie": "remixaudio_show_alert_today=0; remixmdevice=1920/1080/2/!!-!!!!"
+        ]
+        let data = try await send(url, form: values, extraHeaders: headers)
+        guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw AppError(message: "VK вернул неизвестный формат списка музыки профиля.")
+        }
+        return payload
+    }
+
+    private func loadProfileAudioPage(ownerID: Int, offset: Int) async throws -> (ids: [String], hasMore: Bool) {
+        let payload = try await postWebAudio([
+            "act": "load_section",
+            "owner_id": String(ownerID),
+            "playlist_id": "-1",
+            "offset": String(offset),
+            "type": "playlist",
+            "access_hash": "",
+            "is_loading_all": "1"
+        ])
+        guard let data = payload["data"] as? [[String: Any]], let first = data.first else {
+            throw AppError(message: "VK не вернул список аудиозаписей профиля.")
+        }
+        let rows = first["list"] as? [[Any]] ?? []
+        let ids = rows.compactMap { row -> String? in
+            guard row.count > 13 else { return nil }
+            let audioID = Self.string(row[0])
+            let trackOwner = Self.string(row[1])
+            let hashes = Self.string(row[13]).split(separator: "/")
+            guard Int(audioID) != nil, Int(trackOwner) != nil, hashes.count >= 6 else { return nil }
+            return "\\(trackOwner)_\\(audioID)_\\(hashes[2])_\\(hashes[5])"
+        }
+        return (ids, first["hasMore"] as? Bool ?? false)
+    }
+
+    private static func string(_ value: Any) -> String {
+        if let value = value as? String { return value }
+        if let value = value as? NSNumber { return value.stringValue }
+        return ""
+    }
+
+    private static func decodeVKHTML(_ value: String) -> String {
+        guard let data = value.data(using: .utf8) else { return value }
+        let decoded = (try? NSAttributedString(
+            data: data,
+            options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue],
+            documentAttributes: nil
+        ).string) ?? value
+        return decoded.replacingOccurrences(of: "\\u{00a0}", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func fetchProfile(url: String) async throws -> (title: String, tracks: [Track]) {
         guard let screenName = VKURL.parseProfile(url) else {
             throw AppError(message: "Вставь ссылку на публичный профиль VK.")
@@ -356,54 +413,66 @@ final class VKClient {
             displayName = (details?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        let pageSize = 100
+        var audioIDs: [String] = []
+        let pageSize = 2000
         var offset = 0
-        var reportedCount: Int?
-        var tracks: [Track] = []
-        while offset < maxTracks && (reportedCount == nil || offset < reportedCount!) {
-            let payload = try await call("execute.getMusicPage", [
-                "owner_id": String(ownerID),
-                "audio_count": String(pageSize),
-                "audio_offset": String(offset),
-                "need_owner": offset == 0 ? "1" : "0",
-                "need_playlists": "0"
-            ])
-            let response = payload["response"] as? [String: Any]
-            let audioData = response?["audios"] as? [String: Any]
-            let items = (audioData?["items"] as? [[String: Any]])
-                ?? (response?["audios"] as? [[String: Any]])
-                ?? (response?["items"] as? [[String: Any]])
-                ?? []
-            if reportedCount == nil {
-                reportedCount = Self.int(audioData?["count"]) ?? Self.int(response?["count"])
-                if let count = reportedCount, count > maxTracks {
-                    throw AppError(message: "В профиле больше \(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
+        while audioIDs.count < maxTracks {
+            let page = try await loadProfileAudioPage(ownerID: ownerID, offset: offset)
+            audioIDs.append(contentsOf: page.ids)
+            if !page.hasMore || page.ids.isEmpty { break }
+            offset += pageSize
+        }
+        guard audioIDs.count <= maxTracks else {
+            throw AppError(message: "В профиле больше \\(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
+        }
+
+        let uniqueIDs = Array(NSOrderedSet(array: audioIDs)) as? [String] ?? audioIDs
+        var tracksByKey: [String: Track] = [:]
+        for batchStart in stride(from: 0, to: uniqueIDs.count, by: 10) {
+            let batch = Array(uniqueIDs[batchStart..<min(batchStart + 10, uniqueIDs.count)])
+            let payload = try await postWebAudio(["act": "reload_audio", "ids": batch.joined(separator: ",")])
+            let data = payload["data"] as? [[Any]]
+            let rows = data?.first as? [[Any]] ?? []
+            for row in rows where row.count > 5 {
+                let audioID = Self.string(row[0])
+                let trackOwner = Self.string(row[1])
+                let key = "\\(trackOwner)_\\(audioID)"
+                guard let fullID = uniqueIDs.first(where: {
+                    let parts = $0.split(separator: "_")
+                    return parts.count >= 2 && "\\(parts[0])_\\(parts[1])" == key
+                }) else { continue }
+                let title = Self.decodeVKHTML(Self.string(row[3]))
+                let artist = Self.decodeVKHTML(Self.string(row[4]))
+                let duration = Self.int(row[5]) ?? 0
+                var item: [String: Any] = [
+                    "id": Self.int(row[0]) ?? 0,
+                    "owner_id": Self.int(row[1]) ?? 0,
+                    "title": title,
+                    "artist": artist,
+                    "duration": duration
+                ]
+                if row.count > 14 {
+                    let covers = Self.string(row[14]).split(separator: ",").map(String.init)
+                    if let cover = covers.last(where: { $0.hasPrefix("https://") }) {
+                        item["photo_600"] = cover
+                    }
+                }
+                if let track = Self.makeTrack(item, audioId: fullID) {
+                    tracksByKey[key] = track
                 }
             }
-            if items.isEmpty { break }
-            for item in items {
-                guard let trackOwner = Self.int(item["owner_id"]) else { continue }
-                let trackID = Self.int(item["id"]) ?? 0
-                let accessKey = (item["access_key"] as? String) ?? (item["track_access_key"] as? String)
-                let audioID = "\(trackOwner)_\(trackID)" + (accessKey.map { "_\($0)" } ?? "")
-                if let track = Self.makeTrack(item, audioId: audioID) { tracks.append(track) }
-            }
-            offset += items.count
-            if items.count < pageSize { break }
         }
-        if let reportedCount, reportedCount > maxTracks {
-            throw AppError(message: "В профиле больше \(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
-        }
-        var seenAudioKeys = Set<String>()
-        let ordered = tracks.filter { track in
-            guard let key = track.vkKey else { return true }
-            return seenAudioKeys.insert(key).inserted
+        let ordered = uniqueIDs.compactMap { fullID -> Track? in
+            let parts = fullID.split(separator: "_")
+            guard parts.count >= 2 else { return nil }
+            return tracksByKey["\\(parts[0])_\\(parts[1])"]
         }
         guard !ordered.isEmpty else {
             throw AppError(message: "VK не предоставил публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
         }
-        return ("\((displayName.isEmpty ? screenName : displayName).prefix(100)) — VK", ordered)
+        return ("\\((displayName.isEmpty ? screenName : displayName).prefix(100)) — VK", ordered)
     }
+
 
     func fetchTrack(url: String) async throws -> Track {
         guard let r = VKURL.parseTrack(url) else {
