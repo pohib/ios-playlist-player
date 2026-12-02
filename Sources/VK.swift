@@ -361,17 +361,22 @@ final class VKClient {
         var reportedCount: Int?
         var tracks: [Track] = []
         while offset < maxTracks && (reportedCount == nil || offset < reportedCount!) {
-            let payload = try await call("audio.get", [
+            let payload = try await call("execute.getMusicPage", [
                 "owner_id": String(ownerID),
-                "count": String(pageSize),
-                "offset": String(offset),
-                "extended": "1"
+                "audio_count": String(pageSize),
+                "audio_offset": String(offset),
+                "need_owner": offset == 0 ? "1" : "0",
+                "need_playlists": "0"
             ])
             let response = payload["response"] as? [String: Any]
-            let items = Self.items(payload)
-            if reportedCount == nil, let count = Self.int(response?["count"]) {
-                reportedCount = count
-                if count > maxTracks {
+            let audioData = response?["audios"] as? [String: Any]
+            let items = (audioData?["items"] as? [[String: Any]])
+                ?? (response?["audios"] as? [[String: Any]])
+                ?? (response?["items"] as? [[String: Any]])
+                ?? []
+            if reportedCount == nil {
+                reportedCount = Self.int(audioData?["count"]) ?? Self.int(response?["count"])
+                if let count = reportedCount, count > maxTracks {
                     throw AppError(message: "В профиле больше \(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
                 }
             }
