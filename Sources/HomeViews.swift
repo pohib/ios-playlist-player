@@ -651,7 +651,7 @@ struct PlaylistsView: View {
             HStack(spacing: 10) {
                 ListeningMetric(
                     title: "ВРЕМЯ ЗА 7 ДНЕЙ",
-                    value: formatDuration(Int(player.weeklyListeningSeconds)),
+                    value: player.weeklyListeningSeconds > 0 ? formatDuration(Int(player.weeklyListeningSeconds)) : "0 мин",
                     symbol: "headphones"
                 )
                 ListeningMetric(
