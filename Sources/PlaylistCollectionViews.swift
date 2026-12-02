@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 
 private struct PlaylistManagementRow: View {
     let playlist: Playlist
+    let isSelecting: Bool
+    let isSelected: Bool
+    let onSelect: () -> Void
     let onTogglePin: () -> Void
     let onDelete: () -> Void
 
@@ -11,6 +14,13 @@ private struct PlaylistManagementRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            if isSelecting {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(isSelected ? Theme.accentA : Color.secondary)
+                    .frame(width: 28, height: 40)
+                    .accessibilityHidden(true)
+            }
             PlaylistCover(playlist: playlist).frame(width: 48, height: 48)
             VStack(alignment: .leading, spacing: 3) {
                 Text(playlist.title)
@@ -30,15 +40,17 @@ private struct PlaylistManagementRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isPinned ? "Открепить" : "Закрепить")
         }
+        .contentShape(Rectangle())
+        .onTapGesture { if isSelecting { onSelect() } }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(LinearGradient(
                     colors: [
-                        Theme.accentA.opacity(isPinned ? 0.30 : 0.23),
+                        Theme.accentA.opacity(isSelected ? 0.38 : (isPinned ? 0.30 : 0.23)),
                         Color(red: 0.16, green: 0.14, blue: 0.27).opacity(0.98),
-                        Theme.accentB.opacity(isPinned ? 0.22 : 0.14)
+                        Theme.accentB.opacity(isSelected ? 0.28 : (isPinned ? 0.22 : 0.14))
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
@@ -47,7 +59,7 @@ private struct PlaylistManagementRow: View {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
                         .stroke(
                             LinearGradient(
-                                colors: [Theme.accentA.opacity(0.58), Color.white.opacity(0.12), Theme.accentB.opacity(0.42)],
+                                colors: [Theme.accentA.opacity(isSelected ? 0.85 : 0.58), Color.white.opacity(0.12), Theme.accentB.opacity(0.42)],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
                             ),
@@ -60,8 +72,10 @@ private struct PlaylistManagementRow: View {
         .listRowSeparator(.hidden)
         .listRowBackground(Color.clear)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive, action: onDelete) {
-                Label("Удалить", systemImage: "trash")
+            if !isSelecting {
+                Button(role: .destructive, action: onDelete) {
+                    Label("Удалить", systemImage: "trash")
+                }
             }
         }
     }
@@ -81,9 +95,24 @@ struct PlaylistManagementSheet: View {
     @EnvironmentObject private var library: LibraryStore
     @Environment(\.dismiss) private var dismiss
     @State private var playlistToDelete: UUID?
+    @State private var selectedPlaylistIDs: Set<UUID> = []
+    @State private var isSelecting = false
+    @State private var showBulkDeleteConfirmation = false
 
     private var playlists: [Playlist] {
         library.orderedPlaylists.filter { $0.id != LibraryStore.favoritesID }
+    }
+
+    private var allPlaylistsSelected: Bool {
+        !playlists.isEmpty && selectedPlaylistIDs.count == playlists.count
+    }
+
+    private func toggleSelection(_ id: UUID) {
+        if selectedPlaylistIDs.contains(id) {
+            selectedPlaylistIDs.remove(id)
+        } else {
+            selectedPlaylistIDs.insert(id)
+        }
     }
 
     var body: some View {
@@ -93,6 +122,9 @@ struct PlaylistManagementSheet: View {
                     ForEach(playlists) { playlist in
                         PlaylistManagementRow(
                             playlist: playlist,
+                            isSelecting: isSelecting,
+                            isSelected: selectedPlaylistIDs.contains(playlist.id),
+                            onSelect: { toggleSelection(playlist.id) },
                             onTogglePin: { library.setPlaylistPinned(id: playlist.id, isPinned: playlist.isPinned != true) },
                             onDelete: { playlistToDelete = playlist.id }
                         )
@@ -101,7 +133,9 @@ struct PlaylistManagementSheet: View {
                         library.reorderPlaylists(from: source, to: destination)
                     }
                 } footer: {
-                    Text("Перетаскивай плейлисты за значок справа, закрепляй кнопкой с булавкой или смахни строку влево для удаления.")
+                    Text(isSelecting
+                        ? "Выбери один или несколько плейлистов касанием, затем удали их кнопкой вверху."
+                        : "Перетаскивай плейлисты за значок справа, закрепляй кнопкой с булавкой. Для удаления можно смахнуть строку или выбрать несколько плейлистов.")
                 }
             }
             .scrollContentBackground(.hidden)
@@ -111,7 +145,27 @@ struct PlaylistManagementSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Готово") { dismiss() }
+                    Button("Готово") {
+                        selectedPlaylistIDs.removeAll()
+                        dismiss()
+                    }
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if isSelecting {
+                        Button(allPlaylistsSelected ? "Снять" : "Все") {
+                            selectedPlaylistIDs = allPlaylistsSelected ? [] : Set(playlists.map(\\.id))
+                        }
+                        Button {
+                            showBulkDeleteConfirmation = true
+                        } label: {
+                            Image(systemName: "trash")
+                        }
+                        .disabled(selectedPlaylistIDs.isEmpty)
+                        .tint(.red)
+                    } else {
+                        Button("Выбрать") { isSelecting = true }
+                            .disabled(playlists.isEmpty)
+                    }
                 }
             }
             .confirmationDialog("Удалить плейлист?", isPresented: Binding(
@@ -125,6 +179,21 @@ struct PlaylistManagementSheet: View {
                 Button("Отмена", role: .cancel) { playlistToDelete = nil }
             } message: {
                 Text("Плейлист и его локальные данные будут удалены.")
+            }
+            .confirmationDialog("Удалить выбранные плейлисты?", isPresented: $showBulkDeleteConfirmation, titleVisibility: .visible) {
+                Button("Удалить \\(selectedPlaylistIDs.count)", role: .destructive) {
+                    let ids = selectedPlaylistIDs
+                    for id in ids { library.deletePlaylist(id: id) }
+                    selectedPlaylistIDs.removeAll()
+                    isSelecting = false
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Будут удалены выбранные плейлисты и их локальные данные. Избранное не затрагивается.")
+            }
+            .onChange(of: playlists.map(\\.id)) { _, currentIDs in
+                selectedPlaylistIDs.formIntersection(Set(currentIDs))
+                if currentIDs.isEmpty { isSelecting = false }
             }
         }
         .preferredColorScheme(.dark)
