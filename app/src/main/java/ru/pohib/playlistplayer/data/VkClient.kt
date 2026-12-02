@@ -57,7 +57,9 @@ class VkClient {
         if (host !in setOf("vk.com", "www.vk.com", "vk.ru", "www.vk.ru")) return null
         val slug = candidate.groupValues[1 + 1].trim().trimEnd('.', ',', ';', ')', ']', '>')
         if (slug.isBlank() || slug.length > 64 || !slug.matches(Regex("[A-Za-z0-9_.-]+"))) return null
-        if (slug.lowercase() in setOf("audio", "audio_playlist", "track", "video", "photo", "wall", "feed", "im", "settings", "groups", "clips", "market", "music")) return null
+        val normalizedSlug = slug.lowercase()
+        if (normalizedSlug in setOf("audio", "audio_playlist", "track", "playlist", "video", "photo", "wall", "feed", "im", "settings", "groups", "clips", "market", "music") ||
+            normalizedSlug.startsWith("audio_playlist") || normalizedSlug.startsWith("audio-")) return null
         return VkProfileRef(slug, "https://vk.ru/$slug")
     }
     fun isTrackLink(raw: String) = parseReference(raw, playlist = false) != null
