@@ -369,7 +369,12 @@ final class VKClient {
             ])
             let response = payload["response"] as? [String: Any]
             let items = Self.items(payload)
-            if reportedCount == nil { reportedCount = Self.int(response?["count"]) ?? items.count }
+            if reportedCount == nil, let count = Self.int(response?["count"]) {
+                reportedCount = count
+                if count > maxTracks {
+                    throw AppError(message: "В профиле больше \(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
+                }
+            }
             if items.isEmpty { break }
             for item in items {
                 guard let trackOwner = Self.int(item["owner_id"]) else { continue }
