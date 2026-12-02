@@ -34,6 +34,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -280,6 +281,8 @@ class MainActivity : ComponentActivity() {
     private var recentPlayedTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var weeklyListeningSeconds by mutableLongStateOf(0L)
     private var weeklyTrackStarts by mutableIntStateOf(0)
+    private var showRecentTracks by mutableStateOf(true)
+    private var showWeeklyStats by mutableStateOf(true)
     private var activeListeningSessionId: String? = null
     private var activeListeningTrackId: String? = null
     private var lastListeningTickMillis = 0L
@@ -372,6 +375,8 @@ class MainActivity : ComponentActivity() {
         loadEqualizerSettings()
         getSharedPreferences("app-preferences", MODE_PRIVATE).also { prefs ->
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true)
+            showRecentTracks = prefs.getBoolean("listening_show_recent_tracks", true)
+            showWeeklyStats = prefs.getBoolean("listening_show_weekly_stats", true)
             val legacySpectrumEnabled = prefs.getBoolean("spectrum_enabled", false)
             spectrumLibraryEnabled = prefs.getBoolean("spectrum_library_enabled", legacySpectrumEnabled)
             spectrumMiniPlayerEnabled = prefs.getBoolean("spectrum_mini_enabled", legacySpectrumEnabled)
@@ -401,6 +406,8 @@ class MainActivity : ComponentActivity() {
                 spectrumHistory = spectrumHistory,
                 hapticsEnabled = hapticsEnabled,
                 keepScreenAwake = keepScreenAwake,
+                showRecentTracks = showRecentTracks,
+                showWeeklyStats = showWeeklyStats,
                 coverAnimationEnabled = coverAnimationEnabled,
                 accentColorName = accentColorName,
                 onAccentColorChange = { name ->
@@ -425,6 +432,14 @@ class MainActivity : ComponentActivity() {
                     getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("keep_screen_awake", enabled).apply()
                     updateKeepScreenAwake()
                 },
+                onShowRecentTracksChange = { enabled ->
+                    showRecentTracks = enabled
+                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("listening_show_recent_tracks", enabled).apply()
+                },
+                onShowWeeklyStatsChange = { enabled ->
+                    showWeeklyStats = enabled
+                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("listening_show_weekly_stats", enabled).apply()
+                },
                 offlineBatchRunning = offlineBatchRunning,
                 offlineBatchPlaylistId = offlineBatchPlaylistId,
                 offlineBatchProcessed = offlineBatchProcessed,
@@ -446,6 +461,8 @@ class MainActivity : ComponentActivity() {
                 recentPlayedTracks = recentPlayedTracks,
                 weeklyListeningSeconds = weeklyListeningSeconds,
                 weeklyTrackStarts = weeklyTrackStarts,
+                showRecentTracks = showRecentTracks,
+                showWeeklyStats = showWeeklyStats,
                 yandexConnected = yandexConnected,
                 spotifyClientId = spotifyClientId,
                 spotifyConnected = spotifyConnected,
@@ -1570,12 +1587,16 @@ private fun PlaylistPlayerApp(
     spectrumHistory: List<List<Float>>,
     hapticsEnabled: Boolean,
     keepScreenAwake: Boolean,
+    showRecentTracks: Boolean,
+    showWeeklyStats: Boolean,
     coverAnimationEnabled: Boolean,
     accentColorName: String,
     onAccentColorChange: (String) -> Unit,
     onCoverAnimationChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
+    onShowRecentTracksChange: (Boolean) -> Unit,
+    onShowWeeklyStatsChange: (Boolean) -> Unit,
     offlineBatchRunning: Boolean,
     offlineBatchPlaylistId: String?,
     offlineBatchProcessed: Int,
@@ -1814,7 +1835,7 @@ private fun PlaylistPlayerApp(
                     }
                     if (selected == 0) {
                         if (selectedPlaylistId == null) {
-                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится", recentPlayedTracks, weeklyListeningSeconds, weeklyTrackStarts)
+                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится", recentPlayedTracks, weeklyListeningSeconds, weeklyTrackStarts, showRecentTracks, showWeeklyStats)
                         } else {
                             PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumLibraryEnabled, spectrumHistory, hapticsEnabled, nowPlaying != "Ничего не воспроизводится")
                         }
@@ -1836,6 +1857,8 @@ private fun PlaylistPlayerApp(
                             spectrumLibraryEnabled = spectrumLibraryEnabled, spectrumMiniPlayerEnabled = spectrumMiniPlayerEnabled,
                              spectrumFullPlayerEnabled = spectrumFullPlayerEnabled, hapticsEnabled = hapticsEnabled, keepScreenAwake = keepScreenAwake,
                             coverAnimationEnabled = coverAnimationEnabled, accentColorName = accentColorName, onAccentColorChange = onAccentColorChange,
+                            showRecentTracks = showRecentTracks, showWeeklyStats = showWeeklyStats,
+                            onShowRecentTracksChange = onShowRecentTracksChange, onShowWeeklyStatsChange = onShowWeeklyStatsChange,
                             onCoverAnimationChange = onCoverAnimationChange, onHapticsChange = onHapticsChange,
                             onKeepScreenAwakeChange = onKeepScreenAwakeChange, onEqEnabledChange = onEqEnabledChange,
                             onEqGainChange = onEqGainChange, onApplyEqPreset = onApplyEqPreset, onSaveEqPreset = onSaveEqPreset,
@@ -1949,6 +1972,40 @@ private fun PlaylistPlayerApp(
 }
 
 @Composable
+private fun ListeningMetricCard(
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.heightIn(min = 68.dp),
+        color = Color(0xB81A182D),
+        shape = RoundedCornerShape(16.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AccentColor.copy(alpha = 0.24f)),
+        shadowElevation = 4.dp
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                    .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.20f)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = AccentColor, modifier = Modifier.size(19.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, color = Color.White.copy(alpha = 0.60f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                Text(value, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+    }
+}
+
+@Composable
 private fun ColumnScope.LibraryScreen(
     playlists: List<PlaylistEntity>,
     tracks: List<TrackEntity>,
@@ -1968,7 +2025,9 @@ private fun ColumnScope.LibraryScreen(
     miniPlayerVisible: Boolean,
     recentPlayedTracks: List<TrackEntity>,
     weeklyListeningSeconds: Long,
-    weeklyTrackStarts: Int
+    weeklyTrackStarts: Int,
+    showRecentTracks: Boolean,
+    showWeeklyStats: Boolean
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var smartFilter by remember { mutableStateOf("Все") }
@@ -2143,45 +2202,43 @@ private fun ColumnScope.LibraryScreen(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Surface(
-                modifier = Modifier.weight(1f),
-                color = Color(0xA8242541),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Время за 7 дней", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall)
-                    Text(formatLibraryDuration(weeklyListeningSeconds * 1_000L), color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Surface(
-                modifier = Modifier.weight(1f),
-                color = Color(0xA8242541),
-                shape = RoundedCornerShape(14.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.07f))
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Запуски треков", color = Color.White.copy(alpha = 0.62f), style = MaterialTheme.typography.labelSmall)
-                    Text(weeklyTrackStarts.toString(), color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
+        if (showWeeklyStats) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                ListeningMetricCard(
+                    title = "ВРЕМЯ ЗА 7 ДНЕЙ",
+                    value = formatLibraryDuration(weeklyListeningSeconds * 1_000L),
+                    icon = Icons.Default.LibraryMusic,
+                    modifier = Modifier.weight(1f)
+                )
+                ListeningMetricCard(
+                    title = "ЗАПУСКИ ТРЕКОВ",
+                    value = weeklyTrackStarts.toString(),
+                    icon = Icons.Default.QueueMusic,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
-        if (recentPlayedTracks.isNotEmpty()) {
+        if (showRecentTracks && recentPlayedTracks.isNotEmpty()) {
             Text("Недавно прослушанное", color = Color.White, fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                recentPlayedTracks.take(4).forEach { track ->
+                style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                recentPlayedTracks.take(8).forEach { track ->
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
-                            .background(Color.White.copy(alpha = 0.045f))
+                        Modifier.width(76.dp).clip(RoundedCornerShape(13.dp))
+                            .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.085f), Color.White.copy(alpha = 0.025f))))
+                            .border(1.dp, Color.White.copy(alpha = 0.075f), RoundedCornerShape(13.dp))
                             .hapticClickable(hapticsEnabled = hapticsEnabled) { onPlayTrack(listOf(track), 0) }
-                            .padding(7.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        TrackArtwork(track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
-                            Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(9.dp)))
-                        Text(track.title, color = Color.White, style = MaterialTheme.typography.labelMedium,
+                        TrackArtwork(
+                            track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
+                            Modifier.size(64.dp).clip(RoundedCornerShape(9.dp))
+                        )
+                        Text(track.title, color = Color.White, style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(track.artist, color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
@@ -3147,12 +3204,16 @@ private fun SettingsScreen(
     spectrumFullPlayerEnabled: Boolean,
     hapticsEnabled: Boolean,
     keepScreenAwake: Boolean,
+    showRecentTracks: Boolean,
+    showWeeklyStats: Boolean,
     coverAnimationEnabled: Boolean,
     accentColorName: String,
     onAccentColorChange: (String) -> Unit,
     onCoverAnimationChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
+    onShowRecentTracksChange: (Boolean) -> Unit,
+    onShowWeeklyStatsChange: (Boolean) -> Unit,
     onEqEnabledChange: (Boolean) -> Unit,
     onEqGainChange: (Int, Float) -> Unit,
     spectrumHistory: List<List<Float>>,
@@ -3476,6 +3537,25 @@ private fun SettingsScreen(
                         Text("Плавное 3D-вращение и лёгкая пульсация обложки во время воспроизведения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = coverAnimationEnabled, onCheckedChange = onCoverAnimationChange)
+                }
+            }
+        }
+        Text("Статистика прослушивания", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.20f), RoundedCornerShape(18.dp))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Недавно прослушанное", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Компактная лента последних треков в библиотеке", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = showRecentTracks, onCheckedChange = onShowRecentTracksChange)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Время и запуски треков", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Сводка прослушивания за последние 7 дней", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = showWeeklyStats, onCheckedChange = onShowWeeklyStatsChange)
                 }
             }
         }
