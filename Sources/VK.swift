@@ -339,10 +339,10 @@ final class VKClient {
         guard let resolved = resolvedPayload["response"] as? [String: Any],
               let type = resolved["type"] as? String,
               let objectID = Self.int(resolved["object_id"]),
-              objectID > 0, type == "user" || type == "group" else {
+              objectID > 0, type == "user" || type == "group" || type == "page" else {
             throw AppError(message: "VK не смог определить профиль по этой ссылке.")
         }
-        let ownerID = type == "group" ? -objectID : objectID
+        let ownerID = (type == "group" || type == "page") ? -objectID : objectID
         let detailsPayload = try? await call(
             type == "user" ? "users.get" : "groups.getById",
             type == "user" ? ["user_ids": String(objectID)] : ["group_id": String(objectID)]
