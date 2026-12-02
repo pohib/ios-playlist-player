@@ -126,7 +126,7 @@ final class EngineBackend: PlaybackBackend {
     private func installTap() {
         let analyzer = self.analyzer
         let sink = self.spectrum
-        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: nil) { buffer, _ in
+        engine.mainMixerNode.installTap(onBus: 0, bufferSize: 512, format: nil) { buffer, _ in
             guard let bars = analyzer.analyze(buffer) else { return }
             DispatchQueue.main.async { sink.push(bars) }
         }
