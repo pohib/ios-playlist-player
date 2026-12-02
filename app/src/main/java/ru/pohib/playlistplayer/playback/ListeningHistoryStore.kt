@@ -143,8 +143,8 @@ class ListeningHistoryStore(
 
 
 data class ListeningHistoryDisplaySettings(
-    val showRecentTracks: Boolean = true,
-    val showWeeklyStats: Boolean = true
+    val showRecentTracks: Boolean = false,
+    val showWeeklyStats: Boolean = false
 )
 
 object ListeningHistoryDisplayPreferences {
@@ -153,8 +153,8 @@ object ListeningHistoryDisplayPreferences {
 
     fun read(preferences: SharedPreferences): ListeningHistoryDisplaySettings =
         ListeningHistoryDisplaySettings(
-            showRecentTracks = preferences.getBoolean(RECENT_TRACKS_KEY, true),
-            showWeeklyStats = preferences.getBoolean(WEEKLY_STATS_KEY, true)
+            showRecentTracks = preferences.getBoolean(RECENT_TRACKS_KEY, false),
+            showWeeklyStats = preferences.getBoolean(WEEKLY_STATS_KEY, false)
         )
 
     fun write(
