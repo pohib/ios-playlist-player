@@ -1012,6 +1012,7 @@ class MainActivity : ComponentActivity() {
                                 else lastListeningTickMillis = 0L
                             }
                             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                                if (!player.isPlaying) return
                                 val trackId = mediaItem?.mediaId ?: return
                                 queueTracks.firstOrNull { it.id == trackId }?.let(::ensureListeningSession)
                             }
@@ -1057,6 +1058,9 @@ class MainActivity : ComponentActivity() {
                                         lastPlaybackPersistMillis = persistNow
                                     }
                                     if (activePlayer.isPlaying) {
+                                        activePlayer.currentMediaItem?.mediaId?.let { currentId ->
+                                            queueTracks.firstOrNull { it.id == currentId }?.let(::ensureListeningSession)
+                                        }
                                         val now = System.currentTimeMillis()
                                         if (lastListeningTickMillis == 0L) lastListeningTickMillis = now
                                         val elapsedSeconds = ((now - lastListeningTickMillis) / 1_000L).coerceAtLeast(0L)
