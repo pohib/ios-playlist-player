@@ -2,6 +2,8 @@ package ru.pohib.playlistplayer.data
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
+import org.json.JSONArray
 import org.junit.Test
 
 class VkProfileLinkTest {
@@ -23,4 +25,17 @@ class VkProfileLinkTest {
         assertFalse(client.isProfileLink("https://example.com/durov"))
         assertFalse(client.isProfileLink("https://vk.com/"))
     }
+    @Test
+    fun parsesAudioIdsAndActionHashesFromPublicProfileRows() {
+        val row = JSONArray().apply {
+            put(456) // audio id
+            put(123) // owner id
+            repeat(11) { put("") }
+            put("x/y/action-hash/a/b/url-hash")
+        }
+        val list = JSONArray().put(row)
+            .put(JSONArray().put("invalid").put("row"))
+        assertEquals(listOf("123_456_action-hash_url-hash"), parseProfileAudioIds(list))
+    }
+
 }
