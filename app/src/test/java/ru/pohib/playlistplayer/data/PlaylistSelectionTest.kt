@@ -22,6 +22,13 @@ class PlaylistSelectionTest {
     }
 
     @Test
+    fun bulkPinPinsMixedSelectionAndUnpinsWhenAllArePinned() {
+        assertEquals(true, PlaylistSelection.targetPinnedState(listOf(true, false, true)))
+        assertEquals(false, PlaylistSelection.targetPinnedState(listOf(true, true)))
+        assertEquals(null, PlaylistSelection.targetPinnedState(emptyList()))
+    }
+
+    @Test
     fun toggleAllWithNoPlaylistsRemainsEmpty() {
         assertEquals(emptySet<String>(), PlaylistSelection.toggleAll(setOf("stale"), emptyList()))
     }
