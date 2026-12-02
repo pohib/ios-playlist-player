@@ -1875,7 +1875,7 @@ private fun ColumnScope.LibraryScreen(
                     OutlinedTextField(
                         value = playlistLink,
                         onValueChange = { playlistLink = it },
-                        label = { Text("Ссылка на плейлист или трек") },
+                        label = { Text("Ссылка на профиль, плейлист или трек") },
                         placeholder = { Text("vk.ru/id… / audio-… или music.yandex.ru/…") },
                         singleLine = true
                     )
