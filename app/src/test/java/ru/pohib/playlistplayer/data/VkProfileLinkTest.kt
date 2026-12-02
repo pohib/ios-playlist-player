@@ -18,6 +18,7 @@ class VkProfileLinkTest {
     @Test
     fun rejectsNonProfileVkRoutesAndExternalHosts() {
         assertFalse(client.isProfileLink("https://vk.com/audio_playlist-1_5"))
+        assertFalse(client.isProfileLink("https://vk.ru/audio-123_456"))
         assertFalse(client.isProfileLink("https://vk.ru/track/1_2"))
         assertFalse(client.isProfileLink("https://example.com/durov"))
         assertFalse(client.isProfileLink("https://vk.com/"))
