@@ -213,11 +213,12 @@ final class SpectrumModel: ObservableObject {
         }
     }
 
-    func interpolatedBars(at time: TimeInterval) -> [Float] {
+    func interpolatedBar(at time: TimeInterval, index: Int) -> Float {
+        guard bars.indices.contains(index), previousBars.indices.contains(index) else { return 0 }
         let progress = Float(min(max((time - lastUpdateTime) / transitionDuration, 0), 1))
-        return zip(previousBars, bars).map { previous, current in
-            previous + (current - previous) * progress
-        }
+        let previous = previousBars[index]
+        let current = bars[index]
+        return previous + (current - previous) * progress
     }
 
     func reset() {
