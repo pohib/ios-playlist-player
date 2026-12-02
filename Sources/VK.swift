@@ -521,7 +521,7 @@ final class VKClient {
         let apiAudioIDs = [parts.prefix(3).joined(separator: "_"), parts.prefix(2).joined(separator: "_")]
         var item: [String: Any]?
         for candidate in apiAudioIDs where item == nil {
-            item = try? Self.items(call("audio.getById", ["audios": candidate])).first
+            item = try? Self.items(await call("audio.getById", ["audios": candidate])).first
         }
         guard let item else {
             throw AppError(message: "VK не вернул аудиозапись. Возможно, она недоступна.")
