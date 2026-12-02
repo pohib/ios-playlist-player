@@ -304,7 +304,7 @@ private struct ListeningMetric: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                .font(.system(size: 18, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -348,7 +348,7 @@ private struct RecentTrackTile: View {
                         Image(systemName: "music.note").font(.title2).foregroundStyle(.white.opacity(0.65))
                     }
                 }
-                .frame(width: 92, height: 92)
+                .frame(width: 68, height: 68)
                 .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .stroke(Color.white.opacity(0.13), lineWidth: 1))
@@ -356,12 +356,12 @@ private struct RecentTrackTile: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .frame(width: 92, alignment: .leading)
+                    .frame(width: 68, alignment: .leading)
                 Text(track.artist)
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.58))
                     .lineLimit(1)
-                    .frame(width: 92, alignment: .leading)
+                    .frame(width: 68, alignment: .leading)
             }
             .contentShape(Rectangle())
         }
@@ -373,6 +373,8 @@ private struct RecentTrackTile: View {
 struct PlaylistsView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: PlayerManager
+    @AppStorage("app.listening.recent.enabled") private var showRecentListening = true
+    @AppStorage("app.listening.stats.enabled") private var showListeningStats = true
     @State private var showImport = false
     @State private var showNewLocal = false
     @State private var showLocalImporter = false
@@ -625,7 +627,7 @@ struct PlaylistsView: View {
 
     private var listeningOverview: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if !player.recentlyPlayed.isEmpty {
+            if showRecentListening && !player.recentlyPlayed.isEmpty {
                 HStack {
                     Label("Недавно прослушанное", systemImage: "clock.arrow.circlepath")
                         .font(.system(.subheadline, design: .rounded, weight: .bold))
@@ -648,8 +650,9 @@ struct PlaylistsView: View {
                 }
             }
 
-            HStack(spacing: 10) {
-                ListeningMetric(
+            if showListeningStats {
+                HStack(spacing: 10) {
+                    ListeningMetric(
                     title: "ВРЕМЯ ЗА 7 ДНЕЙ",
                     value: player.weeklyListeningSeconds > 0 ? formatDuration(Int(player.weeklyListeningSeconds)) : "0 мин",
                     symbol: "headphones"
@@ -658,7 +661,8 @@ struct PlaylistsView: View {
                     title: "ЗАПУСКИ ТРЕКОВ",
                     value: "\(player.weeklyTrackCount)",
                     symbol: "music.note"
-                )
+                    )
+                }
             }
         }
         .padding(.horizontal, 16)
@@ -693,7 +697,9 @@ struct PlaylistsView: View {
 
     private var grid: some View {
         VStack(alignment: .leading, spacing: 14) {
-            listeningOverview
+            if showRecentListening || showListeningStats {
+                listeningOverview
+            }
             smartFilterBar
             HStack(spacing: 8) {
             Image(systemName: "square.stack.3d.up.fill")
