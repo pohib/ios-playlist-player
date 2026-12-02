@@ -286,7 +286,7 @@ class VkClient {
             throw IllegalStateException("VK не вернул публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
         }
         val title = (displayName.ifBlank { profile.screenName }).take(100) + " — VK"
-        return VkPlaylistImport(title, profile.canonicalUrl, unique)
+        return VkPlaylistImport(title, profile.canonicalUrl, tracks)
     }
 
     fun importTrack(raw: String): TrackEntity {
