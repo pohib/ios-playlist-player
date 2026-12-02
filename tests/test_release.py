@@ -52,20 +52,22 @@ class ReleaseVersionTests(unittest.TestCase):
         )
 
     def test_russian_changelog_heading_accepts_release_notes(self):
-        original = "# Журнал изменений\\n\\n## 1.5.4\\n\\nСтарые заметки\\n"
-        result = prepend_changelog(original, "## 1.5.5\\n\\n### Добавлено\\n- Новая функция.\\n")
-        self.assertTrue(result.startswith("# Журнал изменений\\n\\n## 1.5.5"))
-        self.assertIn("## 1.5.4\\n\\nСтарые заметки", result)
+        original = "\n".join(["# Журнал изменений", "", "## 1.5.4", "", "Старые заметки", ""])
+        notes = "\n".join(["## 1.5.5", "", "### Добавлено", "- Новая функция.", ""])
+        result = prepend_changelog(original, notes)
+        self.assertTrue(result.startswith("\n".join(["# Журнал изменений", "", "## 1.5.5"])))
+        self.assertIn("\n".join(["## 1.5.4", "", "Старые заметки"]), result)
 
     def test_english_changelog_heading_remains_supported(self):
-        original = "# Changelog\\n\\n## 1.5.4\\n\\nOld notes\\n"
-        result = prepend_changelog(original, "## 1.5.5\\n\\n### Added\\n- New feature.\\n")
-        self.assertTrue(result.startswith("# Changelog\\n\\n## 1.5.5"))
-        self.assertIn("## 1.5.4\\n\\nOld notes", result)
+        original = "\n".join(["# Changelog", "", "## 1.5.4", "", "Old notes", ""])
+        notes = "\n".join(["## 1.5.5", "", "### Added", "- New feature.", ""])
+        result = prepend_changelog(original, notes)
+        self.assertTrue(result.startswith("\n".join(["# Changelog", "", "## 1.5.5"])))
+        self.assertIn("\n".join(["## 1.5.4", "", "Old notes"]), result)
 
     def test_changelog_without_supported_heading_fails_clearly(self):
         with self.assertRaises(SystemExit):
-            prepend_changelog("## 1.5.4\\n", "## 1.5.5\\n")
+            prepend_changelog("## 1.5.4\n", "## 1.5.5\n")
 
     def test_version_arithmetic(self):
         self.assertEqual(version_string(bump_version((1, 2, 4), "patch")), "1.2.5")
