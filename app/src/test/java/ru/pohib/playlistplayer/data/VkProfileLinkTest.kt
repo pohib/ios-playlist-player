@@ -4,6 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
 import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Test
 
 class VkProfileLinkTest {
@@ -42,8 +43,8 @@ class VkProfileLinkTest {
         val malformed = runCatching {
             profileAudioSection(JSONObject().put("data", JSONArray().put(JSONObject())))
         }.exceptionOrNull()
-        assertTrue(malformed?.message.orEmpty().contains("неизвестную структуру") ||
-            malformed?.message.orEmpty().contains("структуру ответа"))
+        assertTrue(malformed?.message.orEmpty().contains("раздел аудиозаписей без списка") ||
+            malformed?.message.orEmpty().contains("структура ответа"))
     }
 
     @Test
