@@ -16,6 +16,8 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal fun hasVkAudioScope(scopes: Set<String>): Boolean = scopes.any { it.equals("audio", ignoreCase = true) }
+
 internal fun parseProfileAudioIds(list: JSONArray): List<String> = buildList {
     for (index in 0 until list.length()) {
         val item = list.optJSONArray(index) ?: continue
@@ -231,23 +233,27 @@ class VkClient {
         android.text.Html.fromHtml(value, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
             .replace(Regex("\\s+"), " ").trim()
 
-    fun importProfile(raw: String): VkPlaylistImport {
+    fun importProfile(raw: String, accessToken: String, grantedScopes: Set<String>): VkPlaylistImport {
+        require(accessToken.isNotBlank()) { "Сначала войди через VK ID." }
+        require(hasVkAudioScope(grantedScopes)) {
+            "VK ID не выдал право «audio». Без него VK не разрешает получить список аудиозаписей профиля."
+        }
         val profile = parseProfileReference(raw)
             ?: throw IllegalArgumentException("Вставь ссылку на публичный профиль VK.")
-        val resolved = call("utils.resolveScreenName", mapOf("screen_name" to profile.screenName))
+        val resolved = callWithAccessToken("utils.resolveScreenName", mapOf("screen_name" to profile.screenName), accessToken)
             .optJSONObject("response")
             ?: throw IllegalStateException("VK не смог определить профиль. Проверь ссылку.")
         val type = resolved.optString("type")
         val objectId = resolved.optLong("object_id", 0L)
         if (objectId <= 0L || type !in setOf("user", "group", "page")) {
-            throw IllegalStateException("Ссылка VK ведёт не на публичный профиль пользователя или сообщества.")
+            throw IllegalStateException("Ссылка VK ведёт не на профиль пользователя или сообщества.")
         }
         val ownerId = if (type == "group" || type == "page") -objectId else objectId
         val profilePayload = runCatching {
             if (type == "user") {
-                call("users.get", mapOf("user_ids" to objectId.toString()))
+                callWithAccessToken("users.get", mapOf("user_ids" to objectId.toString()), accessToken)
             } else {
-                call("groups.getById", mapOf("group_id" to objectId.toString()))
+                callWithAccessToken("groups.getById", mapOf("group_id" to objectId.toString()), accessToken)
             }
         }.getOrNull()
         val profileItem = profilePayload?.let(::responseItems)?.firstOrNull()
@@ -255,54 +261,47 @@ class VkClient {
             listOf(profileItem?.optString("first_name").orEmpty(), profileItem?.optString("last_name").orEmpty())
                 .joinToString(" ").trim()
         } else profileItem?.optString("name").orEmpty().trim()
+
         val tracks = mutableListOf<TrackEntity>()
-        val audioIds = mutableListOf<String>()
-        val pageSize = 2000
+        val pageSize = 200
         var offset = 0
-        while (audioIds.size < 5000) {
-            val page = loadProfileAudioPage(ownerId, offset)
-            audioIds += page.audioIds
-            if (!page.hasMore || page.audioIds.isEmpty()) break
-            offset += pageSize
+        var reportedCount = Int.MAX_VALUE
+        while (offset < reportedCount && tracks.size < 5000) {
+            val payload = callWithAccessToken(
+                "audio.get",
+                mapOf(
+                    "owner_id" to ownerId.toString(),
+                    "count" to pageSize.toString(),
+                    "offset" to offset.toString(),
+                    "extended" to "1"
+                ),
+                accessToken
+            )
+            val response = payload.optJSONObject("response")
+                ?: throw IllegalStateException("VK вернул ответ без списка аудиозаписей.")
+            reportedCount = response.optInt("count", offset + responseItems(payload).size)
+            val items = responseItems(payload)
+            if (items.isEmpty()) break
+            items.forEach { item ->
+                val owner = item.optLong("owner_id", ownerId)
+                val id = item.optLong("id", 0L)
+                if (id > 0L) {
+                    val audioId = "${owner}_${id}" +
+                        item.optString("access_key").takeIf { it.isNotBlank() && it != "null" }?.let { "_$it" }.orEmpty()
+                    makeTrack(item, audioId)?.let(tracks::add)
+                }
+            }
+            offset += items.size
+            if (items.size < pageSize) break
         }
-        if (audioIds.size > 5000) {
+        if (reportedCount > 5000 || tracks.size >= 5000 && reportedCount > tracks.size) {
             throw IllegalStateException("В профиле больше 5000 аудиозаписей. Импортируй публичный плейлист VK.")
         }
-        val uniqueIds = audioIds.distinct()
-        if (uniqueIds.isEmpty()) {
-            throw IllegalStateException("VK предоставил доступ к разделу, но не вернул в нём аудиозаписей.")
-        }
-        val byKey = linkedMapOf<String, TrackEntity>()
-        uniqueIds.chunked(10).forEach { batch ->
-            val payload = postWebAudio(mapOf("act" to "reload_audio", "ids" to batch.joinToString(",")))
-            val rows = payload.optJSONArray("data")?.optJSONArray(0) ?: JSONArray()
-            for (index in 0 until rows.length()) {
-                val row = rows.optJSONArray(index) ?: continue
-                val id = row.optString(0)
-                val owner = row.optString(1)
-                val key = "${owner}_${id}"
-                val fullId = uniqueIds.firstOrNull { it.substringBeforeLast("_").substringBeforeLast("_") == key }
-                    ?: key
-                val item = JSONObject()
-                    .put("id", id.toLongOrNull() ?: 0L)
-                    .put("owner_id", owner.toLongOrNull() ?: 0L)
-                    .put("title", decodeVkHtml(row.optString(3)))
-                    .put("artist", decodeVkHtml(row.optString(4)))
-                    .put("duration", row.optLong(5, 0L))
-                val covers = row.optString(14).split(",").map(String::trim).filter { it.startsWith("https://") }
-                covers.lastOrNull()?.let { item.put("photo_600", it) }
-                makeTrack(item, fullId)?.let { byKey[key] = it }
-            }
-        }
-        uniqueIds.forEach { fullId ->
-            val parts = fullId.split("_")
-            if (parts.size >= 2) byKey["${parts[0]}_${parts[1]}"]?.let(tracks::add)
-        }
         if (tracks.isEmpty()) {
-            throw IllegalStateException("VK не вернул публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
+            throw IllegalStateException("VK не вернул аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
         }
         val title = (displayName.ifBlank { profile.screenName }).take(100) + " — VK"
-        return VkPlaylistImport(title, profile.canonicalUrl, tracks)
+        return VkPlaylistImport(title, profile.canonicalUrl, tracks.distinctBy { it.vkAudioId })
     }
 
     fun importTrack(raw: String): TrackEntity {
@@ -411,6 +410,34 @@ class VkClient {
                 5, 15, 18, 203 -> "VK не разрешил доступ к аудио. Проверь, что профиль или плейлист публичный."
                 28 -> "VK отклонил авторизацию приложения для метода " + method + ": " + (detail ?: "ключ приложения недоступен") + "."
                 else -> "VK API вернул ошибку " + code + " для метода " + method + (detail?.let { ": " + it.take(180) } ?: "") + "."
+            }
+            throw IllegalStateException(message)
+        }
+        return result
+    }
+
+    private fun callWithAccessToken(method: String, values: Map<String, String>, accessToken: String): JSONObject {
+        val body = FormBody.Builder().apply {
+            values.forEach { (key, value) -> add(key, value) }
+            add("access_token", accessToken)
+        }.build()
+        val request = Request.Builder()
+            .url("https://web.api.vk.ru/method/$method?v=5.289")
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .header("Referer", "https://vk.ru/")
+            .post(body)
+            .build()
+        val result = execute(request)
+        val error = result.optJSONObject("error")
+        if (error != null) {
+            val code = error.optInt("error_code", -1)
+            val detail = error.optString("error_msg").takeIf { it.isNotBlank() && it != "null" }
+            val message = when (code) {
+                5 -> "VK отклонил токен авторизации. Войди через VK ID ещё раз."
+                15, 201 -> "VK не разрешил доступ к аудиозаписям этого профиля. Проверь открытость музыки и выданные права."
+                28 -> "Токен VK ID не принят VK API для метода $method. VK ID может не предоставлять доступ к Audio API."
+                else -> "VK API вернул ошибку $code для метода $method" + (detail?.let { ": ${it.take(180)}" } ?: "") + "."
             }
             throw IllegalStateException(message)
         }
