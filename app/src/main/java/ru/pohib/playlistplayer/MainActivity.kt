@@ -15,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -111,6 +112,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -3745,6 +3747,18 @@ private fun SpectrumAnalyzerBackground(
     // Every visible bar is driven only by the latest real Visualizer FFT frame.
     // No infinite-transition waveform is drawn when capture is silent/unavailable.
     val frame = history.lastOrNull()
+    val previousFrame = history.getOrNull(history.lastIndex - 1)
+    // Android Visualizer is hardware-capped (commonly around 20 capture frames/s).
+    // Interpolate each captured FFT frame on Compose's vsync clock for smooth 60 Hz rendering.
+    val frameProgress = remember(frame) { Animatable(0f) }
+    LaunchedEffect(frame) {
+        frameProgress.snapTo(0f)
+        frameProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 50, easing = LinearEasing)
+        )
+    }
+    val interpolation = frameProgress.value
     Canvas(modifier.then(if (height > 0.dp) Modifier.height(height) else Modifier)) {
         if (size.width <= 0f || size.height <= 0f || frame == null) return@Canvas
         val count = AudioSpectrumCapture.BAR_COUNT
@@ -3759,7 +3773,9 @@ private fun SpectrumAnalyzerBackground(
             Color(0xFFFF63C7)
         )
         for (index in 0 until count) {
-            val measured = frame.getOrNull(index)?.coerceIn(0f, 1f) ?: 0f
+            val current = frame.getOrNull(index)?.coerceIn(0f, 1f) ?: 0f
+            val previous = previousFrame?.getOrNull(index)?.coerceIn(0f, 1f) ?: current
+            val measured = previous + (current - previous) * interpolation
             if (measured <= 0.001f) continue
             val x = index * (barWidth + gap)
             val barHeight = (maxHeight * measured).coerceAtLeast(1.dp.toPx())
