@@ -253,6 +253,9 @@ class VkClient {
             throw IllegalStateException("В профиле больше 5000 аудиозаписей. Импортируй публичный плейлист VK.")
         }
         val uniqueIds = audioIds.distinct()
+        if (uniqueIds.isEmpty()) {
+            throw IllegalStateException("VK предоставил доступ к разделу, но не вернул в нём аудиозаписей.")
+        }
         val byKey = linkedMapOf<String, TrackEntity>()
         uniqueIds.chunked(10).forEach { batch ->
             val payload = postWebAudio(mapOf("act" to "reload_audio", "ids" to batch.joinToString(",")))
