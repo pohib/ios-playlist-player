@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
 enum AccentTheme: String, CaseIterable, Identifiable {
     case systemDefault = "default"
@@ -148,21 +149,41 @@ enum LocalImageCache {
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.totalCostLimit = 64 * 1024 * 1024
+        cache.countLimit = 180
         return cache
     }()
 
-    static func cachedImage(at url: URL) -> UIImage? {
-        cache.object(forKey: url.path as NSString)
+    private static func cacheKey(for url: URL, maxPixelSize: Int) -> NSString {
+        "\(url.path)#\(maxPixelSize)" as NSString
     }
 
-    static func loadImage(at url: URL) async -> UIImage? {
-        if let cached = cachedImage(at: url) { return cached }
-        let loaded = await Task.detached(priority: .userInitiated) {
-            UIImage(contentsOfFile: url.path)
+    static func cachedImage(at url: URL, targetSize: CGFloat) -> UIImage? {
+        let maxPixelSize = max(1, Int((targetSize * 3).rounded(.up)))
+        return cache.object(forKey: cacheKey(for: url, maxPixelSize: maxPixelSize))
+    }
+
+    static func loadImage(at url: URL, targetSize: CGFloat) async -> UIImage? {
+        let maxPixelSize = max(1, Int((targetSize * 3).rounded(.up)))
+        let key = cacheKey(for: url, maxPixelSize: maxPixelSize)
+        if let cached = cache.object(forKey: key) { return cached }
+
+        let loaded = await Task.detached(priority: .utility) {
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil as UIImage? }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize
+            ]
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+                return nil as UIImage?
+            }
+            return UIImage(cgImage: image)
         }.value
+
         if let loaded {
             let cost = loaded.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
-            cache.setObject(loaded, forKey: url.path as NSString, cost: cost)
+            cache.setObject(loaded, forKey: key, cost: cost)
         }
         return loaded
     }
@@ -170,6 +191,7 @@ enum LocalImageCache {
 
 private struct CachedLocalImage<Placeholder: View>: View {
     let url: URL
+    let targetSize: CGFloat
     @ViewBuilder let placeholder: () -> Placeholder
     @State private var image: UIImage?
 
@@ -183,11 +205,11 @@ private struct CachedLocalImage<Placeholder: View>: View {
         }
         .task(id: url) {
             image = nil
-            if let cached = LocalImageCache.cachedImage(at: url) {
+            if let cached = LocalImageCache.cachedImage(at: url, targetSize: targetSize) {
                 image = cached
                 return
             }
-            let loaded = await LocalImageCache.loadImage(at: url)
+            let loaded = await LocalImageCache.loadImage(at: url, targetSize: targetSize)
             guard !Task.isCancelled else { return }
             image = loaded
         }
@@ -208,7 +230,7 @@ struct TrackCover: View {
     @ViewBuilder private var content: some View {
         if let t = track {
             if let url = AudioPaths.coverURL(for: t), FileManager.default.fileExists(atPath: url.path) {
-                CachedLocalImage(url: url) { placeholder(t.artist + t.title) }
+                CachedLocalImage(url: url, targetSize: size) { placeholder(t.artist + t.title) }
             } else if let s = t.coverURL, let url = URL(string: s) {
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
@@ -303,7 +325,7 @@ struct PlaylistCover: View {
             Group {
                 if let url = AudioPaths.customCoverURL(for: playlist),
                    FileManager.default.fileExists(atPath: url.path) {
-                    CachedLocalImage(url: url) {
+                    CachedLocalImage(url: url, targetSize: side) {
                         ZStack {
                             Theme.gradient(for: playlist.title)
                             Image(systemName: "music.note.list")
