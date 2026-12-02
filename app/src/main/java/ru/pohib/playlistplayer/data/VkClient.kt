@@ -126,10 +126,10 @@ class VkClient {
             ?: throw IllegalStateException("VK не смог определить профиль. Проверь ссылку.")
         val type = resolved.optString("type")
         val objectId = resolved.optLong("object_id", 0L)
-        if (objectId <= 0L || type !in setOf("user", "group")) {
+        if (objectId <= 0L || type !in setOf("user", "group", "page")) {
             throw IllegalStateException("Ссылка VK ведёт не на публичный профиль пользователя или сообщества.")
         }
-        val ownerId = if (type == "group") -objectId else objectId
+        val ownerId = if (type == "group" || type == "page") -objectId else objectId
         val profilePayload = runCatching {
             if (type == "user") {
                 call("users.get", mapOf("user_ids" to objectId.toString()))
