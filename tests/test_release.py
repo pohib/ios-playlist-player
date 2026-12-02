@@ -41,10 +41,11 @@ class ReleaseVersionTests(unittest.TestCase):
             localize_subject("fix(player): repair queue handling", "fix", "Fixed"),
             "repair queue handling"
         )
-        self.assertEqual(
-            classify(Commit("fix(release): keep changelog and timer UI localized", ""))[2],
-            "Возвращена русификация журнала изменений; исправлено отображение таймера."
-        )
+        with patch("scripts.release.app_code_changed", return_value=True):
+            self.assertEqual(
+                classify(Commit("fix(release): keep changelog and timer UI localized", ""))[2],
+                "Возвращена русификация журнала изменений; исправлено отображение таймера."
+            )
         self.assertEqual(
             localize_subject("Исправлена работа очереди", "fix", "Fixed"),
             "Исправлена работа очереди"
