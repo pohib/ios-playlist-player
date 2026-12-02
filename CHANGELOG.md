@@ -2,10 +2,10 @@
 
 ## 1.5.1
 
-### Fixed
-- Fixed importing music from public VK profiles and communities. The app now loads audio lists through VK's web audio endpoints instead of calling `execute.getMusicPage`, which could fail with VK API error 28.
-- Added batched track metadata resolution while preserving playlist order and support for both user profiles and communities.
-- Preserved VK web audio hashes during import and added fallback resolution for imported track streams.
+### Исправлено
+- Исправлен импорт музыки из публичных профилей пользователей и сообществ VK. Теперь списки аудиозаписей загружаются через веб-методы VK вместо вызова `execute.getMusicPage`, который мог возвращать ошибку API VK № 28.
+- Добавлено пакетное получение метаданных композиций с сохранением порядка треков. Поддерживается импорт как из профилей пользователей, так и из сообществ.
+- При импорте сохраняются служебные хеши VK, необходимые для получения актуальных ссылок на аудиопотоки. Добавлен резервный способ разрешения ссылок для импортированных треков.
 
 ## 1.5.0
 
