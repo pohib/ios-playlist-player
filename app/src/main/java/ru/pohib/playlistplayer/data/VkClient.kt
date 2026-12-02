@@ -118,6 +118,54 @@ class VkClient {
         return VkPlaylistImport(title, ref.canonicalPlaylistUrl, ordered)
     }
 
+    private data class VkAudioPage(val audioIds: List<String>, val hasMore: Boolean)
+
+    private fun postWebAudio(values: Map<String, String>): JSONObject {
+        val form = FormBody.Builder().apply {
+            values.forEach { (key, value) -> add(key, value) }
+        }.build()
+        val request = Request.Builder()
+            .url("https://vk.ru/audio")
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json, text/javascript, */*; q=0.01")
+            .header("Referer", "https://vk.ru/")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .post(form)
+            .build()
+        return execute(request)
+    }
+
+    private fun loadProfileAudioPage(ownerId: Long, offset: Int): VkAudioPage {
+        val payload = postWebAudio(mapOf(
+            "act" to "load_section",
+            "owner_id" to ownerId.toString(),
+            "playlist_id" to "-1",
+            "offset" to offset.toString(),
+            "type" to "playlist",
+            "access_hash" to "",
+            "is_loading_all" to "1"
+        ))
+        val first = payload.optJSONArray("data")?.optJSONObject(0)
+            ?: throw IllegalStateException("VK вернул неизвестный формат списка музыки профиля.")
+        val list = first.optJSONArray("list") ?: JSONArray()
+        val ids = buildList {
+            for (index in 0 until list.length()) {
+                val item = list.optJSONArray(index) ?: continue
+                if (item.length() < 14) continue
+                val audioId = item.optString(0)
+                val trackOwner = item.optString(1)
+                val hashes = item.optString(13).split("/")
+                if (audioId.toLongOrNull() == null || trackOwner.toLongOrNull() == null || hashes.size < 6) continue
+                add("${trackOwner}_${audioId}_${hashes[2]}_${hashes[5]}")
+            }
+        }
+        return VkAudioPage(ids, first.optBoolean("hasMore", false))
+    }
+
+    private fun decodeVkHtml(value: String): String =
+        android.text.Html.fromHtml(value, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+            .replace(Regex("\\s+"), " ").trim()
+
     fun importProfile(raw: String): VkPlaylistImport {
         val profile = parseProfileReference(raw)
             ?: throw IllegalArgumentException("Вставь ссылку на публичный профиль VK.")
@@ -143,50 +191,47 @@ class VkClient {
                 .joinToString(" ").trim()
         } else profileItem?.optString("name").orEmpty().trim()
         val tracks = mutableListOf<TrackEntity>()
-        val pageSize = 100
+        val audioIds = mutableListOf<String>()
+        val pageSize = 2000
         var offset = 0
-        var reportedCount: Int? = null
-        while (offset < 5000 && (reportedCount == null || offset < reportedCount!!)) {
-            val payload = call("execute.getMusicPage", mapOf(
-                "owner_id" to ownerId.toString(),
-                "audio_count" to pageSize.toString(),
-                "audio_offset" to offset.toString(),
-                "need_owner" to if (offset == 0) "1" else "0",
-                "need_playlists" to "0"
-            ))
-            val response = payload.optJSONObject("response")
-            val audioData = response?.optJSONObject("audios")
-            val audioArray = audioData?.optJSONArray("items")
-                ?: response?.optJSONArray("audios")
-                ?: response?.optJSONArray("items")
-                ?: JSONArray()
-            val items = buildList {
-                for (index in 0 until audioArray.length()) audioArray.optJSONObject(index)?.let(::add)
-            }
-            if (reportedCount == null) {
-                reportedCount = audioData?.takeIf { it.has("count") }?.optInt("count")?.coerceAtLeast(0)
-                    ?: response?.takeIf { it.has("count") }?.optInt("count")?.coerceAtLeast(0)
-                if (reportedCount != null && reportedCount!! > 5000) {
-                    throw IllegalStateException("В профиле больше 5000 аудиозаписей. Импортируй публичный плейлист VK.")
-                }
-            }
-            if (items.isEmpty()) break
-            items.forEach { item ->
-                val owner = item.optLong("owner_id", ownerId)
-                val id = item.optLong("id", 0L)
-                val key = item.optString("access_key").takeIf { it.isNotBlank() && it != "null" }
-                    ?: item.optString("track_access_key").takeIf { it.isNotBlank() && it != "null" }
-                makeTrack(item, "${owner}_${id}" + (key?.let { "_$it" } ?: ""))?.let(tracks::add)
-            }
-            offset += items.size
-            if (items.size < pageSize) break
+        while (audioIds.size < 5000) {
+            val page = loadProfileAudioPage(ownerId, offset)
+            audioIds += page.audioIds
+            if (!page.hasMore || page.audioIds.isEmpty()) break
+            offset += pageSize
         }
-        if (reportedCount != null && reportedCount > 5000) {
+        if (audioIds.size > 5000) {
             throw IllegalStateException("В профиле больше 5000 аудиозаписей. Импортируй публичный плейлист VK.")
         }
-        val unique = tracks.distinctBy { it.vkAudioId }
-        if (unique.isEmpty()) {
-            throw IllegalStateException("VK не предоставил публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
+        val uniqueIds = audioIds.distinct()
+        val byKey = linkedMapOf<String, TrackEntity>()
+        uniqueIds.chunked(10).forEach { batch ->
+            val payload = postWebAudio(mapOf("act" to "reload_audio", "ids" to batch.joinToString(",")))
+            val rows = payload.optJSONArray("data")?.optJSONArray(0) ?: JSONArray()
+            for (index in 0 until rows.length()) {
+                val row = rows.optJSONArray(index) ?: continue
+                val id = row.optString(0)
+                val owner = row.optString(1)
+                val key = "${owner}_${id}"
+                val fullId = uniqueIds.firstOrNull { it.substringBeforeLast("_").substringBeforeLast("_") == key }
+                    ?: key
+                val item = JSONObject()
+                    .put("id", id.toLongOrNull() ?: 0L)
+                    .put("owner_id", owner.toLongOrNull() ?: 0L)
+                    .put("title", decodeVkHtml(row.optString(3)))
+                    .put("artist", decodeVkHtml(row.optString(4)))
+                    .put("duration", row.optLong(5, 0L))
+                val covers = row.optString(14).split(",").map(String::trim).filter { it.startsWith("https://") }
+                covers.lastOrNull()?.let { item.put("photo_600", it) }
+                makeTrack(item, fullId)?.let { byKey[key] = it }
+            }
+        }
+        uniqueIds.forEach { fullId ->
+            val parts = fullId.split("_")
+            if (parts.size >= 2) byKey["${parts[0]}_${parts[1]}"]?.let(tracks::add)
+        }
+        if (tracks.isEmpty()) {
+            throw IllegalStateException("VK не вернул публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
         }
         val title = (displayName.ifBlank { profile.screenName }).take(100) + " — VK"
         return VkPlaylistImport(title, profile.canonicalUrl, unique)
