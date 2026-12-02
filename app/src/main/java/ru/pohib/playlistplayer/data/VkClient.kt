@@ -24,6 +24,8 @@ data class VkReference(val ownerId: String, val itemId: String, val accessKey: S
 
 data class VkPlaylistImport(val title: String, val sourceUrl: String, val tracks: List<TrackEntity>)
 
+data class VkProfileRef(val screenName: String, val canonicalUrl: String)
+
 /** Public VK audio metadata importer. It deliberately does not persist or request a VK user password. */
 class VkClient {
     private val cookies = object : CookieJar {
@@ -43,6 +45,21 @@ class VkClient {
         .build()
 
     fun isPlaylistLink(raw: String) = parseReference(raw, playlist = true) != null
+
+    fun isProfileLink(raw: String) = parseProfileReference(raw) != null
+
+    private fun parseProfileReference(raw: String): VkProfileRef? {
+        val candidate = Regex("(?i)(https?://)?(?:www\\.)?(?:vk\\.com|vk\\.ru)/([^/?#\\s]+)")
+            .find(raw.trim()) ?: return null
+        val normalized = if (candidate.value.startsWith("http", true)) candidate.value else "https://${candidate.value}"
+        val uri = runCatching { URI(normalized) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase() ?: return null
+        if (host !in setOf("vk.com", "www.vk.com", "vk.ru", "www.vk.ru")) return null
+        val slug = candidate.groupValues[1 + 1].trim().trimEnd('.', ',', ';', ')', ']', '>')
+        if (slug.isBlank() || slug.length > 64 || !slug.matches(Regex("[A-Za-z0-9_.-]+"))) return null
+        if (slug.lowercase() in setOf("audio", "audio_playlist", "track", "video", "photo", "wall", "feed", "im", "settings", "groups", "clips", "market", "music")) return null
+        return VkProfileRef(slug, "https://vk.ru/$slug")
+    }
     fun isTrackLink(raw: String) = parseReference(raw, playlist = false) != null
 
     /** Detects VK's ordinary playlist-copy URL, which omits the public access key. */
@@ -97,6 +114,64 @@ class VkClient {
             ?.trim()?.takeIf { !it.isNullOrBlank() && it != "null" }
             ?.take(120) ?: "Плейлист VK · ${ref.itemId}"
         return VkPlaylistImport(title, ref.canonicalPlaylistUrl, ordered)
+    }
+
+    fun importProfile(raw: String): VkPlaylistImport {
+        val profile = parseProfileReference(raw)
+            ?: throw IllegalArgumentException("Вставь ссылку на публичный профиль VK.")
+        val resolved = call("utils.resolveScreenName", mapOf("screen_name" to profile.screenName))
+            .optJSONObject("response")
+            ?: throw IllegalStateException("VK не смог определить профиль. Проверь ссылку.")
+        val type = resolved.optString("type")
+        val objectId = resolved.optLong("object_id", 0L)
+        if (objectId <= 0L || type !in setOf("user", "group")) {
+            throw IllegalStateException("Ссылка VK ведёт не на публичный профиль пользователя или сообщества.")
+        }
+        val ownerId = if (type == "group") -objectId else objectId
+        val profilePayload = if (type == "user") {
+            call("users.get", mapOf("user_ids" to objectId.toString(), "fields" to ""))
+        } else {
+            call("groups.getById", mapOf("group_id" to objectId.toString()))
+        }
+        val profileItem = responseItems(profilePayload).firstOrNull()
+        val displayName = if (type == "user") {
+            listOf(profileItem?.optString("first_name").orEmpty(), profileItem?.optString("last_name").orEmpty())
+                .joinToString(" ").trim()
+        } else profileItem?.optString("name").orEmpty().trim()
+        val tracks = mutableListOf<TrackEntity>()
+        val pageSize = 600
+        var offset = 0
+        var reportedCount: Int? = null
+        while (offset < 5000 && (reportedCount == null || offset < reportedCount!!)) {
+            val payload = call("audio.get", mapOf(
+                "owner_id" to ownerId.toString(),
+                "count" to pageSize.toString(),
+                "offset" to offset.toString(),
+                "extended" to "1"
+            ))
+            val response = payload.optJSONObject("response")
+            val items = responseItems(payload)
+            if (reportedCount == null) reportedCount = response?.optInt("count", items.size) ?: items.size
+            if (items.isEmpty()) break
+            items.forEach { item ->
+                val owner = item.optLong("owner_id", ownerId)
+                val id = item.optLong("id", 0L)
+                val key = item.optString("access_key").takeIf { it.isNotBlank() && it != "null" }
+                    ?: item.optString("track_access_key").takeIf { it.isNotBlank() && it != "null" }
+                makeTrack(item, "${owner}_${id}" + (key?.let { "_$it" } ?: ""))?.let(tracks::add)
+            }
+            offset += items.size
+            if (items.size < pageSize) break
+        }
+        if (reportedCount != null && reportedCount > 5000) {
+            throw IllegalStateException("В профиле больше 5000 аудиозаписей. Импортируй публичный плейлист VK.")
+        }
+        val unique = tracks.distinctBy { it.vkAudioId }
+        if (unique.isEmpty()) {
+            throw IllegalStateException("VK не предоставил публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
+        }
+        val title = (displayName.ifBlank { profile.screenName }).take(100) + " — VK"
+        return VkPlaylistImport(title, profile.canonicalUrl, unique)
     }
 
     fun importTrack(raw: String): TrackEntity {
