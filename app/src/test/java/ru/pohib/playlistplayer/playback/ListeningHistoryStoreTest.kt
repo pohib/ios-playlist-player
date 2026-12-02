@@ -66,13 +66,12 @@ class ListeningHistoryStoreTest {
 
     @Test
     fun malformedStoredJsonDoesNotCrashAndCanBeReplaced() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = RuntimeEnvironment.getApplication() as Context
         val prefs = context.getSharedPreferences("history-corrupt-test", Context.MODE_PRIVATE)
         prefs.edit().putString("listening-history-v1", "{broken").commit()
         val history = ListeningHistoryStore(prefs)
 
         assertTrue(history.recentTracks().isEmpty())
-        assertNull(history.recentTracks().firstOrNull())
         history.startSession(track(), now = 100L)
         assertEquals("track-1", history.recentTracks().single().id)
     }
