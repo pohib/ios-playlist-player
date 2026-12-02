@@ -1012,6 +1012,20 @@ struct AppSettingsView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background { AppBackground() }
+            .listStyle(.insetGrouped)
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [Color.white.opacity(0.075), Color.white.opacity(0.028)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ))
+                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .stroke(Color.white.opacity(0.075), lineWidth: 0.8))
+            )
+            .listSectionSeparator(.hidden)
+            .tint(Theme.accentA)
             .textFieldStyle(GlassTextFieldStyle())
             .navigationTitle("Настройки")
             .navigationBarTitleDisplayMode(.inline)
