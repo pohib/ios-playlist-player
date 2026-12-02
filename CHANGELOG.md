@@ -3,6 +3,31 @@
 ## 1.5.1
 
 ### Исправлено
+- stop generating generic changelog entries
+- skip app releases for tooling-only changes
+- recognize explicit bump markers
+- correct bump and breaking-change parsing
+- correct breaking-change pattern
+- simplify breaking-change detection
+- restore conventional commit parsing
+- require explicit version bump syntax
+- load public VK profile audio through web endpoint
+- correct VK profile parser interpolation and ordering
+- initialize VK web audio session before profile requests
+- preserve VK API authorization error details
+- use VK mobile audio endpoint for public profile pages
+- resolve imported VK profile tracks with web audio hashes
+- retry VK stream lookup without web hash
+- await VK API fallback while resolving imported tracks
+
+### Изменено
+- Replace generic iOS 1.5.0 changelog with VK profile import details
+- Replace remaining generic iOS changelog entries with concrete fixes
+- Clean up duplicate iOS release notes and align fixes with versions
+
+## 1.5.1
+
+### Исправлено
 - Исправлен импорт музыки из публичных профилей VK: вместо API-метода execute.getMusicPage, который отклонял авторизацию приложения (ошибка 28), используется веб-загрузка списка аудиозаписей с последующей загрузкой метаданных треков.
 - Сохранены порядок композиций, постраничная загрузка и поддержка профилей пользователей и сообществ.
 
