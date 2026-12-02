@@ -653,7 +653,7 @@ final class PlayerManager: ObservableObject {
         Task { [weak self] in
             var image: UIImage?
             if let localURL = AudioPaths.coverURL(for: track) {
-                image = await LocalImageCache.loadImage(at: localURL)
+                image = await LocalImageCache.loadImage(at: localURL, targetSize: 600)
             }
             if image == nil, let value = track.coverURL, let url = URL(string: value),
                let result = try? await URLSession.shared.data(from: url) {
