@@ -153,7 +153,12 @@ class VkClient {
             ))
             val response = payload.optJSONObject("response")
             val items = responseItems(payload)
-            if (reportedCount == null) reportedCount = response?.optInt("count", items.size) ?: items.size
+            if (reportedCount == null && response?.has("count") == true) {
+                reportedCount = response.optInt("count").coerceAtLeast(0)
+                if (reportedCount!! > 5000) {
+                    throw IllegalStateException("В профиле больше 5000 аудиозаписей. Импортируй публичный плейлист VK.")
+                }
+            }
             if (items.isEmpty()) break
             items.forEach { item ->
                 val owner = item.optLong("owner_id", ownerId)
