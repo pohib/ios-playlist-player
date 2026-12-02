@@ -175,6 +175,8 @@ import ru.pohib.playlistplayer.data.AppleMusicClient
 import ru.pohib.playlistplayer.data.LibraryRepository
 import ru.pohib.playlistplayer.data.YandexOAuthClient
 import ru.pohib.playlistplayer.data.YandexTokenStore
+import ru.pohib.playlistplayer.data.SpotifyOAuthClient
+import ru.pohib.playlistplayer.data.SpotifyTokenStore
 import ru.pohib.playlistplayer.data.YandexMusicClient
 import ru.pohib.playlistplayer.data.VkClient
 import ru.pohib.playlistplayer.data.LibraryIds
@@ -259,6 +261,10 @@ class MainActivity : ComponentActivity() {
     private var spectrumCapture: AudioSpectrumCapture? = null
     private var lastAudioSessionId = 0
     private var yandexConnected by mutableStateOf(false)
+    private var spotifyClientId by mutableStateOf("")
+    private var spotifyConnected by mutableStateOf(false)
+    private var spotifyAuthMessage by mutableStateOf<String?>(null)
+    private var spotifyLoginPending by mutableStateOf(false)
     private var appleMusicDeveloperToken by mutableStateOf("")
     private var yandexLoginCode by mutableStateOf<String?>(null)
     private var yandexAuthMessage by mutableStateOf<String?>(null)
@@ -347,6 +353,8 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) { cleanupInstalledUpdateApk(this@MainActivity) }
         repository = LibraryRepository(this, dao)
         yandexConnected = YandexTokenStore.read(this) != null
+        spotifyConnected = SpotifyTokenStore.read(this) != null
+        spotifyClientId = getSharedPreferences("app-preferences", MODE_PRIVATE).getString("spotify_client_id", "").orEmpty()
         appleMusicDeveloperToken = getSharedPreferences("app-preferences", MODE_PRIVATE).getString("apple_music_developer_token", "").orEmpty()
         loadEqualizerSettings()
         getSharedPreferences("app-preferences", MODE_PRIVATE).also { prefs ->
@@ -364,6 +372,7 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         connectPlayback()
+        handleSpotifyCallback(intent?.data)
         setContent {
             PlaylistPlayerApp(
                 playlists = dao.observePlaylists(),
@@ -421,6 +430,32 @@ class MainActivity : ComponentActivity() {
                 queueTracks = queueTracks,
                 queueIndex = queueIndex,
                 yandexConnected = yandexConnected,
+                spotifyClientId = spotifyClientId,
+                spotifyConnected = spotifyConnected,
+                spotifyAuthMessage = spotifyAuthMessage,
+                spotifyLoginPending = spotifyLoginPending,
+                onSpotifyClientIdChange = { value ->
+                    spotifyClientId = value.trim()
+                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putString("spotify_client_id", spotifyClientId).apply()
+                },
+                onSpotifySignIn = {
+                    if (!spotifyLoginPending) {
+                        runCatching {
+                            val authUrl = SpotifyOAuthClient().begin(this@MainActivity, spotifyClientId)
+                            spotifyLoginPending = true
+                            spotifyAuthMessage = "Ожидаю подтверждение входа в Spotify…"
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
+                        }.onFailure { error ->
+                            spotifyLoginPending = false
+                            spotifyAuthMessage = error.message ?: "Не удалось начать вход Spotify."
+                        }
+                    }
+                },
+                onSpotifyDisconnect = {
+                    SpotifyTokenStore.clear(this@MainActivity)
+                    spotifyConnected = false
+                    spotifyAuthMessage = "Аккаунт Spotify отключён."
+                },
                 yandexLoginCode = yandexLoginCode,
                 yandexAuthMessage = yandexAuthMessage,
                 yandexLoginPending = yandexLoginPending,
@@ -919,6 +954,31 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
+    }
+
+    private fun handleSpotifyCallback(callback: Uri?) {
+        if (callback?.scheme != "ru.pohib.playlistplayer" || callback.host != "spotify-callback") return
+        val clientId = getSharedPreferences("app-preferences", MODE_PRIVATE).getString("spotify_client_id", "").orEmpty()
+        spotifyLoginPending = true
+        lifecycleScope.launch(Dispatchers.IO) {
+            val result = runCatching { SpotifyOAuthClient().complete(this@MainActivity, clientId, callback) }
+            withContext(Dispatchers.Main) {
+                result.onSuccess {
+                    spotifyConnected = true
+                    spotifyAuthMessage = "Аккаунт Spotify подключён."
+                }.onFailure { error ->
+                    spotifyConnected = false
+                    spotifyAuthMessage = error.message ?: "Не удалось завершить вход Spotify."
+                }
+                spotifyLoginPending = false
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleSpotifyCallback(intent.data)
     }
 
     private fun connectPlayback() {
@@ -1476,6 +1536,13 @@ private fun PlaylistPlayerApp(
     queueTracks: List<TrackEntity>,
     queueIndex: Int,
     yandexConnected: Boolean,
+    spotifyClientId: String,
+    spotifyConnected: Boolean,
+    spotifyAuthMessage: String?,
+    spotifyLoginPending: Boolean,
+    onSpotifyClientIdChange: (String) -> Unit,
+    onSpotifySignIn: () -> Unit,
+    onSpotifyDisconnect: () -> Unit,
     yandexLoginCode: String?,
     yandexAuthMessage: String?,
     yandexLoginPending: Boolean,
@@ -1690,7 +1757,12 @@ private fun PlaylistPlayerApp(
                     } else {
                         SettingsScreen(
                             modifier = Modifier.weight(1f),
-                            yandexConnected = yandexConnected, yandexLoginCode = yandexLoginCode, yandexAuthMessage = yandexAuthMessage,
+                            yandexConnected = yandexConnected,
+                            spotifyClientId = spotifyClientId, spotifyConnected = spotifyConnected,
+                            spotifyAuthMessage = spotifyAuthMessage, spotifyLoginPending = spotifyLoginPending,
+                            onSpotifyClientIdChange = onSpotifyClientIdChange,
+                            onSpotifySignIn = onSpotifySignIn, onSpotifyDisconnect = onSpotifyDisconnect,
+                            yandexLoginCode = yandexLoginCode, yandexAuthMessage = yandexAuthMessage,
                             yandexLoginPending = yandexLoginPending, onYandexSignIn = onYandexSignIn, onYandexDisconnect = onYandexDisconnect,
                             onImportYandexAccount = onImportYandexAccount, appleMusicDeveloperToken = appleMusicDeveloperToken,
                             onAppleMusicDeveloperTokenChange = onAppleMusicDeveloperTokenChange, offlineStorageBytes = offlineStorageBytes,
@@ -2822,6 +2894,13 @@ private fun ColumnScope.PlaylistDetailScreen(
 private fun SettingsScreen(
     modifier: Modifier = Modifier,
     yandexConnected: Boolean,
+    spotifyClientId: String,
+    spotifyConnected: Boolean,
+    spotifyAuthMessage: String?,
+    spotifyLoginPending: Boolean,
+    onSpotifyClientIdChange: (String) -> Unit,
+    onSpotifySignIn: () -> Unit,
+    onSpotifyDisconnect: () -> Unit,
     yandexLoginCode: String?,
     yandexAuthMessage: String?,
     yandexLoginPending: Boolean,
@@ -2866,6 +2945,7 @@ private fun SettingsScreen(
     var showClearOfflineDialog by remember { mutableStateOf(false) }
     var showEqualizer by remember { mutableStateOf(false) }
     var appleTokenDraft by remember(appleMusicDeveloperToken) { mutableStateOf(appleMusicDeveloperToken) }
+    var spotifyClientIdDraft by remember(spotifyClientId) { mutableStateOf(spotifyClientId) }
     val context = LocalContext.current
     val updateScope = rememberCoroutineScope()
     var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
@@ -2899,6 +2979,35 @@ private fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Spotify", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Подключение аккаунта и чтение личной медиатеки через Spotify Web API. Для OAuth зарегистрируй redirect URI ниже в Spotify Developer Dashboard. Приложение использует PKCE и не запрашивает пароль.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = spotifyClientIdDraft,
+                    onValueChange = { spotifyClientIdDraft = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Spotify Client ID") },
+                    singleLine = true
+                )
+                Button(
+                    onClick = { onSpotifyClientIdChange(spotifyClientIdDraft.trim()) },
+                    enabled = spotifyClientIdDraft.trim().isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Сохранить Client ID") }
+                Text("Redirect URI: ru.pohib.playlistplayer://spotify-callback", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
+                if (spotifyConnected) {
+                    Text("Аккаунт подключён", color = Color(0xFF82DDAA), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = onSpotifyDisconnect, modifier = Modifier.fillMaxWidth()) { Text("Отключить Spotify") }
+                } else {
+                    Button(onClick = onSpotifySignIn, enabled = spotifyClientId.isNotBlank() && !spotifyLoginPending, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (spotifyLoginPending) "Ожидаю подтверждение…" else "Подключить Spotify")
+                    }
+                }
+                spotifyAuthMessage?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
+                Text("Токены и временный PKCE verifier хранятся в зашифрованном виде через Android Keystore.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
         Surface(
