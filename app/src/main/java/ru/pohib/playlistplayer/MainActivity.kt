@@ -1932,7 +1932,7 @@ private fun PlaylistPlayerApp(
                     }
                     if (selected == 0) {
                         if (selectedPlaylistId == null) {
-                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится", recentPlayedTracks, weeklyListeningSeconds, weeklyTrackStarts, showRecentTracks, showWeeklyStats)
+                            LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, { vkProfileLink = ""; showVkProfileImportDialog = true }, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится", recentPlayedTracks, weeklyListeningSeconds, weeklyTrackStarts, showRecentTracks, showWeeklyStats)
                         } else {
                             PlaylistDetailScreen(library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист", selectedPlaylistId, library, trackList, favoriteKeys, importMessage, onSharePlaylist, onPlayTrack, onDeleteTrack, onDownloadTrack, onRemoveOffline, onDownloadPlaylist, onClearPlaylistOffline, offlineBatchRunning, offlineBatchPlaylistId, offlineBatchProcessed, offlineBatchTotal, offlineBatchCurrent, offlineBatchMessage, onCancelOfflineDownload, onToggleFavorite, onEditTrack, onLinkVkAudio, onPickTrackAudio, onUnlinkLocalAudio, onTransferTracks, onReorderTrack, onPlayNext, onRefreshPlaylist, library.firstOrNull { it.id == selectedPlaylistId }?.sourceUrl, library.firstOrNull { it.id == selectedPlaylistId }?.removeMissingOnSync ?: false, onToggleRemoveMissing, queueTracks.getOrNull(queueIndex)?.id, isPlaying, spectrumLibraryEnabled, spectrumHistory, hapticsEnabled, nowPlaying != "Ничего не воспроизводится")
                         }
@@ -2166,6 +2166,7 @@ private fun ColumnScope.LibraryScreen(
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLink: (String) -> Unit,
+    onOpenVkProfileImport: () -> Unit,
     onOpenPlaylist: (String) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
@@ -2230,14 +2231,12 @@ private fun ColumnScope.LibraryScreen(
             onDismissRequest = { importLinkDialog = false },
                 containerColor = Color(0xF21A182D),
                 tonalElevation = 0.dp,
-            title = { Text("Импорт музыки по ссылке") },
+            title = { Text("Импорт плейлиста или трека") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Вставь ссылку на публичный профиль VK, плейлист или трек VK, Яндекс Музыки или Apple Music.", color = Color.LightGray)
+                    Text("Вставь ссылку на публичный плейлист или отдельный трек VK, Яндекс Музыки или Apple Music.", color = Color.LightGray)
                     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Импорт публичного профиля VK", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text("Для профиля просто вставь ссылку на страницу пользователя или сообщества, например vk.com/durov. Импортируются аудиозаписи, которые VK показывает без авторизации.", color = Color.LightGray)
                             Text("Импорт плейлиста VK", color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Копировать».", color = Color.LightGray)
                             Text("Нужная ссылка выглядит так:", color = Color.LightGray)
@@ -2247,7 +2246,7 @@ private fun ColumnScope.LibraryScreen(
                     OutlinedTextField(
                         value = playlistLink,
                         onValueChange = { playlistLink = it },
-                        label = { Text("Ссылка на профиль, плейлист или трек") },
+                        label = { Text("Ссылка на плейлист или отдельный трек") },
                         placeholder = { Text("vk.ru/id… / audio-… или music.yandex.ru/…") },
                         singleLine = true
                     )
@@ -2459,6 +2458,10 @@ private fun ColumnScope.LibraryScreen(
                         ) {
                             Text("Импортировать по ссылке", fontWeight = FontWeight.SemiBold)
                         }
+                        OutlinedButton(
+                            onClick = onOpenVkProfileImport,
+                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                        ) { Text("Импорт треков из профиля VK") }
                         OutlinedButton(
                             onClick = onPickAudio,
                             modifier = Modifier.fillMaxWidth().height(48.dp)
