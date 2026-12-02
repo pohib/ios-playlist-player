@@ -69,8 +69,8 @@ internal object SpectrumFftProcessor {
     // hard-gating bands below an arbitrary amplitude threshold.
     private const val FLOOR_DB = -72f
     private const val CEILING_DB = 0f
-    private const val ATTACK = 0.78f
-    private const val RELEASE = 0.22f
+    private const val ATTACK = 0.92f
+    private const val RELEASE = 0.38f
 
     fun decode(
         fft: ByteArray,
