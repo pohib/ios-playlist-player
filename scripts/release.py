@@ -71,22 +71,9 @@ def localize_subject(subject: str, prefix: str, category_hint: str | None = None
         key = normalized.lower().rstrip(".")
         if key in known:
             return known[key]
-    scopes = {
-        "player": "плеера", "playback": "воспроизведения", "settings": "настроек",
-        "library": "медиатеки", "playlist": "плейлистов", "ui": "интерфейса",
-        "release": "системы обновлений", "ci": "сборки", "build": "сборки",
-        "import": "импорта", "download": "загрузки", "audio": "аудио",
-    }
-    area = scopes.get(scope)
-    category = category_hint or "Changed"
-    templates = {
-        "Added": f"Добавлены новые возможности раздела {area}." if area else "Добавлена новая возможность приложения.",
-        "Fixed": f"Исправлена работа раздела {area}." if area else "Исправлена работа приложения.",
-        "Security": f"Улучшена безопасность раздела {area}." if area else "Улучшена безопасность приложения.",
-        "Removed": f"Удалены устаревшие элементы раздела {area}." if area else "Удалены устаревшие элементы приложения.",
-        "Changed": f"Обновлена работа раздела {area}." if area else "Обновлена работа приложения.",
-    }
-    return templates.get(category, "Обновлена работа приложения.")
+    # If there is no explicit translation, keep the real commit subject.
+    # A specific English change is more useful than a fabricated generic sentence.
+    return normalized
 
 
 def classify(commit: Commit) -> tuple[str | None, str, str]:
