@@ -1906,6 +1906,8 @@ private fun ColumnScope.LibraryScreen(
     miniPlayerVisible: Boolean
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showBulkDeleteConfirmation by remember { mutableStateOf(false) }
     val filteredPlaylists = remember(playlists, searchQuery) {
         if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
     }
@@ -2170,11 +2172,35 @@ private fun ColumnScope.LibraryScreen(
             val uniqueTracks = tracks.distinctBy { it.id }
             val totalDuration = uniqueTracks.sumOf { it.durationMs.coerceAtLeast(0L) }
             Column(Modifier.weight(1f)) {
-                Text(
-                    "Плейлистов: ${playlists.size} · ${uniqueTracks.size} треков" + if (totalDuration > 0) " · ${formatLibraryDuration(totalDuration)}" else "",
-                    color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
-                )
+                if (editingPlaylists) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Выбрано: ${selectedPlaylistIds.size}", color = Color.White.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            selectedPlaylistIds = if (selectedPlaylistIds.size == filteredPlaylists.count { it.id != LibraryIds.FAVORITES }) {
+                                emptySet()
+                            } else filteredPlaylists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }.toSet()
+                        }) {
+                            Text(if (selectedPlaylistIds.size == filteredPlaylists.count { it.id != LibraryIds.FAVORITES }) "Снять" else "Выбрать все")
+                        }
+                        IconButton(
+                            onClick = { showBulkDeleteConfirmation = true },
+                            enabled = selectedPlaylistIds.isNotEmpty()
+                        ) {
+                            Icon(Icons.Default.Delete, "Удалить выбранные плейлисты",
+                                tint = if (selectedPlaylistIds.isNotEmpty()) Color(0xFFFF8297) else Color.Gray)
+                        }
+                    }
+                } else {
+                    Text(
+                        "Плейлистов: ${playlists.size} · ${uniqueTracks.size} треков" + if (totalDuration > 0) " · ${formatLibraryDuration(totalDuration)}" else "",
+                        color = Color.White.copy(alpha = 0.58f), style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 10.dp)
+                    )
+                }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     modifier = Modifier.fillMaxWidth().weight(1f),
@@ -2216,6 +2242,26 @@ private fun ColumnScope.LibraryScreen(
                                         )
                                     )
                                 )
+                                if (editingPlaylists && playlist.id != LibraryIds.FAVORITES) {
+                                    IconButton(
+                                        onClick = {
+                                            selectedPlaylistIds = if (playlist.id in selectedPlaylistIds) {
+                                                selectedPlaylistIds - playlist.id
+                                            } else selectedPlaylistIds + playlist.id
+                                        },
+                                        modifier = Modifier.align(Alignment.TopStart).padding(7.dp).size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0xD90C0B18))
+                                            .border(1.dp, AccentColor.copy(alpha = 0.48f), CircleShape)
+                                    ) {
+                                        Icon(
+                                            if (playlist.id in selectedPlaylistIds) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                            contentDescription = if (playlist.id in selectedPlaylistIds) "Снять выбор" else "Выбрать плейлист",
+                                            tint = if (playlist.id in selectedPlaylistIds) AccentColor else Color.White,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
                                 if (playlist.isPinned) {
                                     Box(
                                         Modifier.align(Alignment.TopEnd).padding(8.dp).size(28.dp)
@@ -2322,6 +2368,25 @@ private fun ColumnScope.LibraryScreen(
                     }
                 }
             }
+        }
+        if (showBulkDeleteConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showBulkDeleteConfirmation = false },
+                containerColor = Color(0xF21A182D),
+                tonalElevation = 0.dp,
+                title = { Text("Удалить выбранные плейлисты?") },
+                text = { Text("Будут удалены плейлисты и принадлежащие им локальные файлы. Избранное не затрагивается.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        selectedPlaylistIds.toList().forEach(onDeletePlaylist)
+                        selectedPlaylistIds = emptySet()
+                        showBulkDeleteConfirmation = false
+                    }) { Text("Удалить ${selectedPlaylistIds.size}", color = Color(0xFFFF8297)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBulkDeleteConfirmation = false }) { Text("Отмена") }
+                }
+            )
         }
         OperationStatus(importMessage, Modifier.padding(vertical = 8.dp))
         actionPlaylist?.let { playlist ->
