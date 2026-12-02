@@ -390,12 +390,11 @@ struct SpectrumAnalyzerBackground: View {
                 let phase = timeline.date.timeIntervalSinceReferenceDate
                 
                 let spectrum = SpectrumModel.shared
-                let bars = spectrum.interpolatedBars(at: phase)
                 let hasRealFrames = !spectrum.history.isEmpty
                 var barsPath = Path()
 
                 for index in 0..<count {
-                    let measured = CGFloat(bars[index])
+                    let measured = CGFloat(spectrum.interpolatedBar(at: phase, index: index))
                     let level = hasRealFrames ? max(0.035, measured) : fallbackLevel(index: index, phase: phase)
                     let barHeight = max(3, size.height * min(0.96, level * 1.08))
                     let x = CGFloat(index) * (barWidth + gap)
