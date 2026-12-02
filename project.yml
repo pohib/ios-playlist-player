@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-MARKETING_VERSION: "1.5.3"
+MARKETING_VERSION: "1.5.4"
 targets:
   PlaylistPlayer:
     type: application

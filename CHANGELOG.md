@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.4
+
+### Добавлено
+- add multi-select playlist deletion to manager
+
+### Исправлено
+- correct playlist selection Swift syntax
+
 ## 1.5.3
 
 ### Изменено
