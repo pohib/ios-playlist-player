@@ -946,27 +946,7 @@ struct AppSettingsView: View {
                 }
                 Section("Цвет акцента") {
                     ForEach(AccentTheme.allCases) { option in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.22)) {
-                                accentTheme = option.rawValue
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Circle()
-                                    .fill(LinearGradient(colors: [option.colors.0, option.colors.1],
-                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    .frame(width: 26, height: 26)
-                                Text(option.title)
-                                    .foregroundStyle(.primary)
-                                Spacer()
-                                if accentTheme == option.rawValue {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(Theme.accentA)
-                                }
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
+                        accentThemeButton(for: option)
                     }
                     Text("«По умолчанию» возвращает текущую розово-фиолетовую палитру приложения.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -1115,6 +1095,37 @@ struct AppSettingsView: View {
             }
             isCheckingUpdates = false
         }
+    }
+
+    private func accentThemeButton(for option: AccentTheme) -> some View {
+        let colors = option.colors
+        let isSelected = accentTheme == option.rawValue
+        let swatch = LinearGradient(
+            colors: [colors.0, colors.1],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.22)) {
+                accentTheme = option.rawValue
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Circle()
+                    .fill(swatch)
+                    .frame(width: 26, height: 26)
+                Text(option.title)
+                    .foregroundStyle(Color.primary)
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(Theme.accentA)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func downloadAppUpdate() {
