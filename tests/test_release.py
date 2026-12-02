@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from scripts.release import Commit, bump_version, classify, localize_subject, version_string
+from scripts.release import Commit, bump_version, classify, localize_subject, prepend_changelog, version_string
 
 class ReleaseVersionTests(unittest.TestCase):
     def test_patch_for_fix(self):
@@ -50,6 +50,22 @@ class ReleaseVersionTests(unittest.TestCase):
             localize_subject("Исправлена работа очереди", "fix", "Fixed"),
             "Исправлена работа очереди"
         )
+
+    def test_russian_changelog_heading_accepts_release_notes(self):
+        original = "# Журнал изменений\\n\\n## 1.5.4\\n\\nСтарые заметки\\n"
+        result = prepend_changelog(original, "## 1.5.5\\n\\n### Добавлено\\n- Новая функция.\\n")
+        self.assertTrue(result.startswith("# Журнал изменений\\n\\n## 1.5.5"))
+        self.assertIn("## 1.5.4\\n\\nСтарые заметки", result)
+
+    def test_english_changelog_heading_remains_supported(self):
+        original = "# Changelog\\n\\n## 1.5.4\\n\\nOld notes\\n"
+        result = prepend_changelog(original, "## 1.5.5\\n\\n### Added\\n- New feature.\\n")
+        self.assertTrue(result.startswith("# Changelog\\n\\n## 1.5.5"))
+        self.assertIn("## 1.5.4\\n\\nOld notes", result)
+
+    def test_changelog_without_supported_heading_fails_clearly(self):
+        with self.assertRaises(SystemExit):
+            prepend_changelog("## 1.5.4\\n", "## 1.5.5\\n")
 
     def test_version_arithmetic(self):
         self.assertEqual(version_string(bump_version((1, 2, 4), "patch")), "1.2.5")
