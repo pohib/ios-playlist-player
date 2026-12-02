@@ -27,10 +27,10 @@ class ReleaseVersionTests(unittest.TestCase):
             "Сообщение об ошибке установщика скрывается при смене способа установки."
         )
 
-    def test_generic_english_subject_never_leaks_into_changelog(self):
+    def test_unknown_english_subject_is_preserved_instead_of_generic_text(self):
         self.assertEqual(
             localize_subject("fix(player): repair queue handling", "fix", "Fixed"),
-            "Исправлена работа раздела плеера."
+            "repair queue handling"
         )
         self.assertEqual(
             classify(Commit("fix(release): keep changelog and timer UI localized", ""))[2],
