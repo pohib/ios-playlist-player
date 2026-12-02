@@ -373,8 +373,8 @@ private struct RecentTrackTile: View {
 struct PlaylistsView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: PlayerManager
-    @AppStorage("app.listening.recent.enabled") private var showRecentListening = true
-    @AppStorage("app.listening.stats.enabled") private var showListeningStats = true
+    @AppStorage("app.listening.recent.enabled") private var showRecentListening = false
+    @AppStorage("app.listening.stats.enabled") private var showListeningStats = false
     @State private var showImport = false
     @State private var showNewLocal = false
     @State private var showLocalImporter = false
