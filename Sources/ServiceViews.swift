@@ -673,6 +673,18 @@ struct AppSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Статистика прослушивания") {
+                    Toggle(isOn: $showRecentListening) {
+                        Label("Недавно прослушанное", systemImage: "clock.arrow.circlepath")
+                    }
+                    Text("Показывать компактную горизонтальную ленту последних треков в библиотеке.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Toggle(isOn: $showListeningStats) {
+                        Label("Время и запуски треков", systemImage: "chart.bar.xaxis")
+                    }
+                    Text("Показывать сводку времени прослушивания и количества запусков за 7 дней.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Вход в Яндекс Музыку") {
                     if YandexCredentials.token == nil {
                         Button {
@@ -917,18 +929,6 @@ struct AppSettingsView: View {
                     Text("iOS не устанавливает IPA самостоятельно. После скачивания открой файл через выбранный выше способ установки и следуй инструкции для него. Требования и порядок действий зависят от выбранного установщика.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                }
-                Section("Статистика прослушивания") {
-                    Toggle(isOn: $showRecentListening) {
-                        Label("Недавно прослушанное", systemImage: "clock.arrow.circlepath")
-                    }
-                    Text("Показывать компактную горизонтальную ленту последних треков в библиотеке.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                    Toggle(isOn: $showListeningStats) {
-                        Label("Время и запуски треков", systemImage: "chart.bar.xaxis")
-                    }
-                    Text("Показывать сводку времени прослушивания и количества запусков за 7 дней.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Воспроизведение") {
                     Picker("Скорость", selection: $player.playbackRate) {
