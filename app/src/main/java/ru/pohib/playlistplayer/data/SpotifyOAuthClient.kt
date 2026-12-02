@@ -44,16 +44,23 @@ object SpotifyPkce {
     fun authorizationUrl(clientId: String, redirectUri: String, state: String, verifier: String): String {
         require(clientId.isNotBlank())
         val challenge = challenge(verifier)
-        return Uri.parse("https://accounts.spotify.com/authorize").buildUpon()
-            .appendQueryParameter("client_id", clientId.trim())
-            .appendQueryParameter("response_type", "code")
-            .appendQueryParameter("redirect_uri", redirectUri)
-            .appendQueryParameter("scope", "playlist-read-private playlist-read-collaborative user-library-read user-read-private")
-            .appendQueryParameter("state", state)
-            .appendQueryParameter("code_challenge_method", "S256")
-            .appendQueryParameter("code_challenge", challenge)
-            .build().toString()
+        val parameters = linkedMapOf(
+            "client_id" to clientId.trim(),
+            "response_type" to "code",
+            "redirect_uri" to redirectUri,
+            "scope" to "playlist-read-private playlist-read-collaborative user-library-read user-read-private",
+            "state" to state,
+            "code_challenge_method" to "S256",
+            "code_challenge" to challenge
+        )
+        val query = parameters.entries.joinToString("&") { (key, value) ->
+            "${encodeQuery(key)}=${encodeQuery(value)}"
+        }
+        return "https://accounts.spotify.com/authorize?$query"
     }
+
+    private fun encodeQuery(value: String): String =
+        java.net.URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 }
 
 /** Spotify OAuth credentials and the short-lived PKCE verifier are encrypted with Android Keystore. */
