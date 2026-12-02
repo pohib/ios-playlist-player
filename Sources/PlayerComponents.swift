@@ -390,7 +390,7 @@ struct SpectrumAnalyzerBackground: View {
                 let phase = timeline.date.timeIntervalSinceReferenceDate
                 
                 let spectrum = SpectrumModel.shared
-                let bars = spectrum.bars
+                let bars = spectrum.interpolatedBars(at: phase)
                 let hasRealFrames = !spectrum.history.isEmpty
                 var barsPath = Path()
 
