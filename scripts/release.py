@@ -81,6 +81,15 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
     lowered = text.lower()
     if "[skip release]" in lowered or "no-release" in lowered:
         return None, "Changed", ""
+    explicit_bump = re.search(r"\\bbump\\s*:\\s*(major|minor|patch)\\b", lowered)
+    breaking = re.search(r"(?im)^BREAKING CHANGE:", commit.body) or re.match(
+        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\\([^)]*\\))?!:", commit.subject
+    )
+    # Release tooling, tests and documentation must not create an app release
+    # unless the same commit range contains an actual app-code change or an
+    # explicit version bump / breaking-change declaration.
+    if not app_code_changed() and not explicit_bump and not breaking:
+        return None, "Changed", ""
     match = CONVENTIONAL_RE.match(commit.subject)
     prefix = match.group("type").lower() if match else ""
     if re.search(r"(?im)^BREAKING CHANGE:", commit.body) or (match and match.group("breaking")):
