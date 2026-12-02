@@ -3181,7 +3181,11 @@ private fun SettingsScreen(
         mutableStateOf(File(context.filesDir, "updates/playlist-player-update.apk").takeIf { it.isFile && it.length() > 0L })
     }
     Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        modifier = modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.025f), Color.Transparent)))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 1.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
