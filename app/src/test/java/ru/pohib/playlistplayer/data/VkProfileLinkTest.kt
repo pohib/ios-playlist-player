@@ -26,6 +26,33 @@ class VkProfileLinkTest {
         assertFalse(client.isProfileLink("https://vk.com/"))
     }
     @Test
+    fun acceptsValidAnonymousAudioSection() {
+        val section = JSONObject().put("list", JSONArray()).put("hasMore", false)
+        val parsed = profileAudioSection(JSONObject().put("data", JSONArray().put(section)))
+        assertEquals(false, parsed.optBoolean("hasMore", true))
+    }
+
+    @Test
+    fun distinguishesAnonymousAccessDeniedFromMalformedResponse() {
+        val denied = runCatching {
+            profileAudioSection(JSONObject().put("data", JSONArray().put(JSONObject.NULL)))
+        }.exceptionOrNull()
+        assertTrue(denied?.message.orEmpty().contains("анонимный доступ"))
+
+        val malformed = runCatching {
+            profileAudioSection(JSONObject().put("data", JSONArray().put(JSONObject())))
+        }.exceptionOrNull()
+        assertTrue(malformed?.message.orEmpty().contains("неизвестную структуру") ||
+            malformed?.message.orEmpty().contains("структуру ответа"))
+    }
+
+    @Test
+    fun reportsMissingDataSeparately() {
+        val error = runCatching { profileAudioSection(JSONObject()) }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("без данных"))
+    }
+
+    @Test
     fun parsesAudioIdsAndActionHashesFromPublicProfileRows() {
         val row = JSONArray().apply {
             put(456) // audio id
