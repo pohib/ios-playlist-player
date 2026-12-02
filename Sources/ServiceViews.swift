@@ -33,7 +33,7 @@ struct ImportLinkSheet: View {
                             .font(.system(size: 34))
                             .foregroundStyle(Theme.accentGradient)
                         Text("Добавить музыку").font(.title2.bold())
-                        Text("Вставь ссылку на плейлист или отдельный трек из VK, Яндекс Музыки или Apple Music — мы добавим его в медиатеку.")
+                        Text("Вставь ссылку на публичный профиль VK, плейлист или отдельный трек из VK, Яндекс Музыки или Apple Music — мы создадим плейлист в медиатеке.")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
 
@@ -101,13 +101,13 @@ struct ImportLinkSheet: View {
                                 .background(Color.blue.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("ВКонтакте").font(.headline)
-                                Text("Для плейлистов используй ссылку с ключом доступа")
+                                Text("Можно импортировать публичный профиль или плейлист")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         }
-                        Text("Как скопировать правильную ссылку:")
+                        Text("Для профиля достаточно обычной ссылки на страницу VK. Импортируются только аудиозаписи, которые VK показывает без авторизации. Для плейлистов используй ссылку с ключом доступа:")
                             .font(.subheadline.weight(.semibold))
                         Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Скопировать».")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -124,7 +124,7 @@ struct ImportLinkSheet: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Ссылка").font(.subheadline.weight(.semibold))
-                        TextField("Вставь ссылку на плейлист или трек", text: $link)
+                        TextField("Ссылка на профиль, плейлист или трек", text: $link)
                             .textFieldStyle(GlassTextFieldStyle())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
