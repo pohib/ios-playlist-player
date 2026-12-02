@@ -675,6 +675,47 @@ struct AppSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                statsSection
+                yandexLoginSection
+                spotifyLoginSection
+                updateSection
+                playbackSection
+                accentSection
+                appearanceSection
+                spectrumSection
+                resetSection
+                yandexAboutSection
+            }
+            .scrollContentBackground(.hidden)
+            .background { AppBackground() }
+            .listStyle(.insetGrouped)
+            .listSectionBackground(.hidden)
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [Color.white.opacity(0.075), Color.white.opacity(0.028)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing
+                    ))
+                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .stroke(Color.white.opacity(0.075), lineWidth: 0.8))
+            )
+            .listSectionSeparator(.hidden)
+            .tint(Theme.accentA)
+            .textFieldStyle(GlassTextFieldStyle())
+            .navigationTitle("Настройки")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
+        .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var statsSection: some View {
                 Section("Статистика прослушивания") {
                     Toggle(isOn: $showRecentListening) {
                         Label("Недавно прослушанное", systemImage: "clock.arrow.circlepath")
@@ -687,6 +728,10 @@ struct AppSettingsView: View {
                     Text("Показывать сводку времени прослушивания и количества запусков за 7 дней.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+    }
+
+    @ViewBuilder
+    private var yandexLoginSection: some View {
                 Section("Вход в Яндекс Музыку") {
                     if YandexCredentials.token == nil {
                         Button {
@@ -750,6 +795,10 @@ struct AppSettingsView: View {
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+    }
+
+    @ViewBuilder
+    private var spotifyLoginSection: some View {
                 Section("Вход в Spotify") {
                     TextField("Spotify Client ID", text: $spotifyClientID)
                         .textInputAutocapitalization(.never)
@@ -797,22 +846,10 @@ struct AppSettingsView: View {
                     }
                     spotifyStatusMessage
                 }
-                Section("Обновление приложения") {
-                    Button {
-                        checkForAppUpdates()
-                    } label: {
-                        HStack {
-                            if isCheckingUpdates {
-                                ProgressView()
-                            } else {
-                                Label("Проверить обновления", systemImage: "arrow.clockwise")
-                            }
-                        }
-                    }
-                    .disabled(isCheckingUpdates || isDownloadingUpdate)
+    }
 
-                    updateInfoDetails
-
+    @ViewBuilder
+    private var updateInstallerPicker: some View {
                     Picker("Способ установки", selection: $updateInstaller) {
                         ForEach(UpdateInstaller.allCases) { installer in
                             Text(installer.title).tag(installer.rawValue)
@@ -822,7 +859,10 @@ struct AppSettingsView: View {
                         updateSourceError = nil
                         updateSourceErrorInstaller = nil
                     }
+    }
 
+    @ViewBuilder
+    private var updateInstallerInstructions: some View {
                     switch UpdateInstaller(rawValue: updateInstaller) ?? .sideloadly {
                     case .altStore:
                         Button {
@@ -859,6 +899,29 @@ struct AppSettingsView: View {
                         Text("Сохрани IPA в «Файлы» и импортируй его в GBox, если используемая версия поддерживает установку IPA.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+    }
+
+    @ViewBuilder
+    private var updateSection: some View {
+                Section("Обновление приложения") {
+                    Button {
+                        checkForAppUpdates()
+                    } label: {
+                        HStack {
+                            if isCheckingUpdates {
+                                ProgressView()
+                            } else {
+                                Label("Проверить обновления", systemImage: "arrow.clockwise")
+                            }
+                        }
+                    }
+                    .disabled(isCheckingUpdates || isDownloadingUpdate)
+
+                    updateInfoDetails
+
+                    updateInstallerPicker
+
+                    updateInstallerInstructions
 
                     if let downloadedIPA {
                         ShareLink(item: downloadedIPA) {
@@ -882,6 +945,10 @@ struct AppSettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+    }
+
+    @ViewBuilder
+    private var playbackSection: some View {
                 Section("Воспроизведение") {
                     Picker("Скорость", selection: $player.playbackRate) {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
@@ -894,6 +961,10 @@ struct AppSettingsView: View {
                         Label("Таймер сна", systemImage: "moon.zzz")
                     }
                 }
+    }
+
+    @ViewBuilder
+    private var accentSection: some View {
                 Section("Цвет акцента") {
                     ForEach(AccentTheme.allCases) { option in
                         accentThemeButton(for: option)
@@ -901,6 +972,10 @@ struct AppSettingsView: View {
                     Text("«По умолчанию» возвращает текущую розово-фиолетовую палитру приложения.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+    }
+
+    @ViewBuilder
+    private var appearanceSection: some View {
                 Section("Внешний вид и управление") {
                     Toggle(isOn: $hapticsEnabled) {
                         Label("Тактильный отклик", systemImage: "hand.tap")
@@ -926,6 +1001,10 @@ struct AppSettingsView: View {
                     Text("Экран останется включённым, пока играет музыка. Настройка не влияет на блокировку вручную.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+    }
+
+    @ViewBuilder
+    private var spectrumSection: some View {
                 Section {
                     Toggle(isOn: $miniSpectrumEnabled) {
                         Label("Спектр в мини-плеере", systemImage: "waveform")
@@ -941,6 +1020,10 @@ struct AppSettingsView: View {
                 } header: {
                     Text("Спектр-анализатор")
                 }
+    }
+
+    @ViewBuilder
+    private var resetSection: some View {
                 Section {
                     Button("Сбросить настройки приложения", role: .destructive) {
                         hapticsEnabled = true
@@ -955,37 +1038,14 @@ struct AppSettingsView: View {
                         player.playbackRate = 1
                     }
                 }
+    }
+
+    @ViewBuilder
+    private var yandexAboutSection: some View {
                 Section("О Яндекс Музыке") {
                     Text("Полное воспроизведение и офлайн-загрузка зависят от возможностей аккаунта и доступности треков в Яндекс Музыке.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-            }
-            .scrollContentBackground(.hidden)
-            .background { AppBackground() }
-            .listStyle(.insetGrouped)
-            .listSectionBackground(.hidden)
-            .listRowBackground(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [Color.white.opacity(0.075), Color.white.opacity(0.028)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    ))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .stroke(Color.white.opacity(0.075), lineWidth: 0.8))
-            )
-            .listSectionSeparator(.hidden)
-            .tint(Theme.accentA)
-            .textFieldStyle(GlassTextFieldStyle())
-            .navigationTitle("Настройки")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Готово") { dismiss() }
-                }
-            }
-        }
-        .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
-        .preferredColorScheme(.dark)
     }
 
     private func openUpdateSource(_ installer: UpdateInstaller) {
