@@ -193,11 +193,16 @@ final class SpectrumModel: ObservableObject {
     @Published var peaks: [Float] = Array(repeating: 0, count: SpectrumModel.barCount)
     @Published var history: [[Float]] = []
     private let historyLimit = 72
+    private var previousBars = Array(repeating: Float.zero, count: SpectrumModel.barCount)
+    private var lastUpdateTime = Date.timeIntervalSinceReferenceDate
+    private var transitionDuration: TimeInterval = 1.0 / 60.0
 
-    
-    
     func push(_ new: [Float]) {
         guard new.count == Self.barCount else { return }
+        let now = Date.timeIntervalSinceReferenceDate
+        previousBars = bars
+        transitionDuration = min(max(now - lastUpdateTime, 1.0 / 120.0), 1.0 / 6.0)
+        lastUpdateTime = now
         bars = new
         for i in 0..<new.count {
             peaks[i] = max(new[i], peaks[i] - 0.012)
@@ -208,10 +213,20 @@ final class SpectrumModel: ObservableObject {
         }
     }
 
+    func interpolatedBars(at time: TimeInterval) -> [Float] {
+        let progress = Float(min(max((time - lastUpdateTime) / transitionDuration, 0), 1))
+        return zip(previousBars, bars).map { previous, current in
+            previous + (current - previous) * progress
+        }
+    }
+
     func reset() {
         bars = Array(repeating: 0, count: Self.barCount)
+        previousBars = bars
         peaks = Array(repeating: 0, count: Self.barCount)
         history.removeAll(keepingCapacity: true)
+        lastUpdateTime = Date.timeIntervalSinceReferenceDate
+        transitionDuration = 1.0 / 60.0
     }
 
     func decay() {
@@ -221,7 +236,6 @@ final class SpectrumModel: ObservableObject {
         }
     }
 }
-
 
 
 final class SpectrumAnalyzer {
