@@ -283,8 +283,8 @@ class MainActivity : ComponentActivity() {
     private var recentPlayedTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var weeklyListeningSeconds by mutableLongStateOf(0L)
     private var weeklyTrackStarts by mutableIntStateOf(0)
-    private var showRecentTracks by mutableStateOf(true)
-    private var showWeeklyStats by mutableStateOf(true)
+    private var showRecentTracks by mutableStateOf(false)
+    private var showWeeklyStats by mutableStateOf(false)
     private var activeListeningSessionId: String? = null
     private var activeListeningTrackId: String? = null
     private var lastListeningTickMillis = 0L
