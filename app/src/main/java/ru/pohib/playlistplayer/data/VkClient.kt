@@ -143,7 +143,7 @@ class VkClient {
                 .joinToString(" ").trim()
         } else profileItem?.optString("name").orEmpty().trim()
         val tracks = mutableListOf<TrackEntity>()
-        val pageSize = 600
+        val pageSize = 100
         var offset = 0
         var reportedCount: Int? = null
         while (offset < 5000 && (reportedCount == null || offset < reportedCount!!)) {
