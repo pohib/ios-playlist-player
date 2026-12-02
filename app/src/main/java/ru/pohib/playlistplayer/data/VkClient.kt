@@ -28,6 +28,20 @@ internal fun parseProfileAudioIds(list: JSONArray): List<String> = buildList {
     }
 }
 
+internal fun profileAudioSection(payload: JSONObject): JSONObject {
+    val data = payload.optJSONArray("data")
+        ?: throw IllegalStateException("VK вернул ответ без данных аудиозаписей. Возможно, сервер запросил авторизацию.")
+    if (data.length() == 0 || data.isNull(0)) {
+        throw IllegalStateException("VK не предоставил анонимный доступ к списку аудиозаписей. Проверь доступность раздела без входа в аккаунт.")
+    }
+    val section = data.optJSONObject(0)
+        ?: throw IllegalStateException("VK вернул неизвестный формат раздела аудиозаписей.")
+    if (!section.has("list") || section.optJSONArray("list") == null) {
+        throw IllegalStateException("VK вернул раздел аудиозаписей без списка. Возможно, изменилась структура ответа.")
+    }
+    return section
+}
+
 data class VkReference(val ownerId: String, val itemId: String, val accessKey: String? = null) {
     val canonicalPlaylistUrl: String
         get() = "https://m.vk.ru/audio_playlist${ownerId}_${itemId}" + (accessKey?.let { "/$it" } ?: "")
@@ -59,6 +73,10 @@ class VkClient {
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .followRedirects(true)
+        .build()
+    private val webAudioHttp = http.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
 
     fun isPlaylistLink(raw: String) = parseReference(raw, playlist = true) != null
@@ -141,8 +159,15 @@ class VkClient {
         if (!webAudioSessionReady) {
             synchronized(this) {
                 if (!webAudioSessionReady) {
-                    val boot = Request.Builder().url("https://m.vk.ru/").header("User-Agent", USER_AGENT).get().build()
-                    runCatching { http.newCall(boot).execute().close() }
+                    val boot = Request.Builder().url("https://m.vk.ru/")
+                        .header("User-Agent", USER_AGENT)
+                        .header("Accept", "text/html")
+                        .get().build()
+                    webAudioHttp.newCall(boot).execute().use { response ->
+                        if (!response.isSuccessful || response.request.url.host != "m.vk.ru") {
+                            throw IllegalStateException("VK перенаправил запрос инициализации аудио. Возможно, требуется вход в аккаунт.")
+                        }
+                    }
                     webAudioSessionReady = true
                 }
             }
@@ -158,7 +183,17 @@ class VkClient {
             .header("X-Requested-With", "XMLHttpRequest")
             .post(form)
             .build()
-        return execute(request)
+        webAudioHttp.newCall(request).execute().use { response ->
+            if (response.code in 300..399 || response.request.url.host != "m.vk.ru") {
+                throw IllegalStateException("VK перенаправил запрос списка музыки на страницу авторизации. Анонимный доступ к этому разделу не подтверждён.")
+            }
+            if (!response.isSuccessful) {
+                throw IllegalStateException("VK вернул HTTP ${response.code} при загрузке списка музыки.")
+            }
+            val body = response.body?.string().orEmpty()
+            return runCatching { JSONObject(body) }
+                .getOrElse { throw IllegalStateException("VK вернул не JSON при загрузке списка музыки. Возможно, сервер требует авторизацию.") }
+        }
     }
 
     private fun loadProfileAudioPage(ownerId: Long, offset: Int): VkAudioPage {
@@ -171,8 +206,7 @@ class VkClient {
             "access_hash" to "",
             "is_loading_all" to "1"
         ))
-        val first = payload.optJSONArray("data")?.optJSONObject(0)
-            ?: throw IllegalStateException("VK вернул неизвестный формат списка музыки профиля.")
+        val first = profileAudioSection(payload)
         val list = first.optJSONArray("list") ?: JSONArray()
         return VkAudioPage(parseProfileAudioIds(list), first.optBoolean("hasMore", false))
     }
