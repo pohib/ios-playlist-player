@@ -267,9 +267,17 @@ class VkClient {
      */
     suspend fun resolveAudioUrl(track: TrackEntity): String = withContext(Dispatchers.IO) {
         val audioId = track.vkAudioId
-            ?.takeIf { it.matches(Regex("^-?\\d+_\\d+(?:_[A-Za-z0-9]+)?$")) }
+            ?.takeIf { it.matches(Regex("^-?\\d+_\\d+(?:_[A-Za-z0-9]+){0,2}$")) }
             ?: throw IllegalArgumentException("У трека отсутствует корректный VK ID.")
-        val payload = call("audio.getById", mapOf("audios" to audioId))
+        val parts = audioId.split("_")
+        if (parts.size == 4) {
+            val webPayload = postWebAudio(mapOf("act" to "reload_audio", "ids" to audioId))
+            val webRow = webPayload.optJSONArray("data")?.optJSONArray(0)?.optJSONArray(0)
+            val webUrl = webRow?.optString(2)?.takeIf { isSecureStreamUrl(it) && !it.contains("audio_api_unavailable") }
+            if (webUrl != null) return@withContext webUrl
+        }
+        val apiAudioId = parts.take(2).joinToString("_") + parts.getOrNull(2)?.let { "_$it" }.orEmpty()
+        val payload = call("audio.getById", mapOf("audios" to apiAudioId))
         val item = responseItems(payload).firstOrNull()
             ?: throw IllegalStateException("VK не вернул аудиозапись. Возможно, она удалена или недоступна.")
         val streams = item.optJSONArray("audio_streams")
