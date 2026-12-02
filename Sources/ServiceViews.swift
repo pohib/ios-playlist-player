@@ -815,7 +815,9 @@ struct AppSettingsView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(updateInfo.releaseName)
                                 .font(.subheadline.weight(.semibold))
-                            Text("Установлена версия \(updateInfo.installedVersion) (сборка \(updateInfo.installedBuild.map(String.init) ?? "—"))")
+                            let installedBuildLabel = updateInfo.installedBuild.map { String($0) } ?? "—"
+                            let installedVersionLabel = "Установлена версия \(updateInfo.installedVersion) (сборка \(installedBuildLabel))"
+                            Text(installedVersionLabel)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             Text("Последняя версия: \(updateInfo.latestVersion ?? "не указана") (сборка \(updateInfo.latestBuild.map(String.init) ?? "—"))")
