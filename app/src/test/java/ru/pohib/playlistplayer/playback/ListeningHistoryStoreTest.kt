@@ -1,13 +1,12 @@
 package ru.pohib.playlistplayer.playback
 
 import android.content.Context
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import ru.pohib.playlistplayer.data.TrackEntity
 import ru.pohib.playlistplayer.data.TrackSource
@@ -26,7 +25,7 @@ class ListeningHistoryStoreTest {
     )
 
     private fun store(name: String = "history-test"): ListeningHistoryStore {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        val context = RuntimeEnvironment.getApplication() as Context
         return ListeningHistoryStore(context.getSharedPreferences(name, Context.MODE_PRIVATE))
     }
 
