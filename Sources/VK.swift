@@ -341,21 +341,52 @@ final class VKClient {
             boot.httpMethod = "GET"
             boot.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
             boot.setValue("text/html", forHTTPHeaderField: "Accept")
-            _ = try? await session.data(for: boot)
-            webAudioSessionReady = true
+            do {
+                let (_, response) = try await session.data(for: boot)
+                guard let http = response as? HTTPURLResponse,
+                      (200..<300).contains(http.statusCode),
+                      http.url?.host?.lowercased() == "m.vk.ru" else {
+                    throw AppError(message: "VK перенаправил инициализацию аудио. Возможно, для доступа требуется вход в аккаунт.")
+                }
+                webAudioSessionReady = true
+            } catch let error as AppError {
+                throw error
+            } catch {
+                throw AppError(message: "Не удалось инициализировать анонимную сессию VK: проверь соединение.")
+            }
         }
         let url = URL(string: "https://m.vk.ru/audio")!
-        let headers = [
-            "Referer": "https://vk.ru/",
-            "X-Requested-With": "XMLHttpRequest",
-            "Accept": "application/json, text/javascript, */*; q=0.01",
-            "Cookie": "remixaudio_show_alert_today=0; remixmdevice=1920/1080/2/!!-!!!!"
-        ]
-        let data = try await send(url, form: values, extraHeaders: headers)
-        guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AppError(message: "VK вернул неизвестный формат списка музыки профиля.")
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = Self.encode(values).data(using: .utf8)
+        request.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue("ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7", forHTTPHeaderField: "Accept-Language")
+        request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        request.setValue("https://vk.ru", forHTTPHeaderField: "Origin")
+        request.setValue("https://m.vk.ru/", forHTTPHeaderField: "Referer")
+        request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
+        request.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
+        request.setValue("remixaudio_show_alert_today=0; remixmdevice=1920/1080/2/!!-!!!!", forHTTPHeaderField: "Cookie")
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw AppError(message: "VK вернул ответ без HTTP-статуса при загрузке музыки.")
+            }
+            guard http.url?.host?.lowercased() == "m.vk.ru" else {
+                throw AppError(message: "VK перенаправил запрос музыки на другой раздел. Возможно, требуется вход в аккаунт.")
+            }
+            guard (200..<300).contains(http.statusCode) else {
+                throw AppError(message: "VK вернул HTTP \(http.statusCode) при загрузке списка музыки.")
+            }
+            guard let payload = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw AppError(message: "VK вернул не JSON при загрузке музыки. Возможно, сервер требует авторизацию.")
+            }
+            return payload
+        } catch let error as AppError {
+            throw error
+        } catch {
+            throw AppError(message: "Не удалось загрузить список музыки VK: проверь соединение.")
         }
-        return payload
     }
 
     private func loadProfileAudioPage(ownerID: Int, offset: Int) async throws -> (ids: [String], hasMore: Bool) {
@@ -368,10 +399,17 @@ final class VKClient {
             "access_hash": "",
             "is_loading_all": "1"
         ])
-        guard let data = payload["data"] as? [[String: Any]], let first = data.first else {
-            throw AppError(message: "VK не вернул список аудиозаписей профиля.")
+        guard let data = payload["data"] as? [Any] else {
+            throw AppError(message: "VK вернул ответ без поля data. Это может означать, что анонимный запрос не прошёл.")
         }
-        let rows = first["list"] as? [[Any]] ?? []
+        guard let firstValue = data.first, !(firstValue is NSNull) else {
+            throw AppError(message: "VK не предоставил анонимный доступ к списку аудиозаписей. Сам профиль может быть публичным, но этот раздел требует авторизации.")
+        }
+        guard let first = firstValue as? [String: Any],
+              let rawRows = first["list"] as? [[Any]] else {
+            throw AppError(message: "VK вернул раздел аудиозаписей в неожиданном формате.")
+        }
+        let rows = rawRows
         let ids = rows.compactMap { row -> String? in
             guard row.count > 13 else { return nil }
             let audioID = Self.string(row[0])
