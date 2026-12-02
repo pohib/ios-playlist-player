@@ -499,51 +499,61 @@ struct SleepTimerSheet: View {
 
 struct QueueView: View {
     @EnvironmentObject var player: PlayerManager
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\\.dismiss) private var dismiss
     @State private var isEditing = false
 
     var body: some View {
         NavigationStack {
-            List {
-                ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
-                    let isCurrent = index == player.position
-                    TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying)
-                        .contentShape(Rectangle())
-                        .onTapGesture { player.jump(to: index) }
-                        .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            if !isEditing {
-                                Button(role: .destructive) {
-                                    player.removeFromQueue(at: IndexSet(integer: index))
-                                } label: {
-                                    Label("Удалить", systemImage: "trash")
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Array(player.queue.enumerated()), id: \\.element.id) { index, track in
+                        let isCurrent = index == player.position
+                        TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying)
+                            .id(track.id)
+                            .contentShape(Rectangle())
+                            .onTapGesture { player.jump(to: index) }
+                            .listRowInsets(EdgeInsets(top: 2, leading: 12, bottom: 2, trailing: 12))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                if !isEditing {
+                                    Button(role: .destructive) {
+                                        player.removeFromQueue(at: IndexSet(integer: index))
+                                    } label: {
+                                        Label("Удалить", systemImage: "trash")
+                                    }
                                 }
                             }
-                        }
-                }
-                .onMove { player.moveInQueue(from: $0, to: $1) }
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .environment(\.editMode, .constant(isEditing ? .active : .inactive))
-            .background { AppBackground() }
-            .navigationTitle("Очередь")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(isEditing ? "Готово" : "Изменить") { isEditing.toggle() }
-                }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu {
-                        Button("Очистить очередь", systemImage: "trash", role: .destructive) {
-                            player.clearUpcoming()
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
                     }
-                    Button("Готово") { dismiss() }
+                    .onMove { player.moveInQueue(from: $0, to: $1) }
+                }
+                .onAppear {
+                    guard player.position >= 0, player.position < player.queue.count else { return }
+                    let currentTrackID = player.queue[player.position].id
+                    DispatchQueue.main.async {
+                        proxy.scrollTo(currentTrackID, anchor: .center)
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .environment(\\.editMode, .constant(isEditing ? .active : .inactive))
+                .background { AppBackground() }
+                .navigationTitle("Очередь")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(isEditing ? "Готово" : "Изменить") { isEditing.toggle() }
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Menu {
+                            Button("Очистить очередь", systemImage: "trash", role: .destructive) {
+                                player.clearUpcoming()
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        Button("Готово") { dismiss() }
+                    }
                 }
             }
         }
