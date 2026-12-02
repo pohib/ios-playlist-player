@@ -276,10 +276,10 @@ class VkClient {
             val webUrl = webRow?.optString(2)?.takeIf { isSecureStreamUrl(it) && !it.contains("audio_api_unavailable") }
             if (webUrl != null) return@withContext webUrl
         }
-        val apiAudioId = parts.take(2).joinToString("_") + parts.getOrNull(2)?.let { "_$it" }.orEmpty()
-        val payload = call("audio.getById", mapOf("audios" to apiAudioId))
-        val item = responseItems(payload).firstOrNull()
-            ?: throw IllegalStateException("VK не вернул аудиозапись. Возможно, она удалена или недоступна.")
+        val apiAudioIds = listOf(parts.take(3).joinToString("_"), parts.take(2).joinToString("_")).distinct()
+        val item = apiAudioIds.firstNotNullOfOrNull { candidate ->
+            runCatching { responseItems(call("audio.getById", mapOf("audios" to candidate))).firstOrNull() }.getOrNull()
+        } ?: throw IllegalStateException("VK не вернул аудиозапись. Возможно, она удалена или недоступна.")
         val streams = item.optJSONArray("audio_streams")
         val candidates = listOf("mp3", "hls_ts")
         for (format in candidates) {
