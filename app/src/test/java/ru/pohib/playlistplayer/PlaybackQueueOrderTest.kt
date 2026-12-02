@@ -73,4 +73,14 @@ class PlaybackQueueOrderTest {
         assertEquals(emptyList<String>(), result.originalTracks)
         assertEquals(0, result.currentIndex)
     }
+
+    @Test
+    fun queueCenterScrollOffsetCentersCurrentTrack() {
+        assertEquals(-216, queueCenterScrollOffset(viewportHeight = 500, itemHeight = 68))
+    }
+
+    @Test
+    fun queueCenterScrollOffsetDoesNotUseNegativeSpaceForOversizedItem() {
+        assertEquals(0, queueCenterScrollOffset(viewportHeight = 300, itemHeight = 420))
+    }
 }
