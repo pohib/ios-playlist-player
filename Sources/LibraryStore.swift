@@ -472,10 +472,9 @@ final class LibraryStore: ObservableObject {
                 return (key, track)
             }, uniquingKeysWith: { first, _ in first })
             mutate(existing.id) { playlist in
-                playlist.title = title
                 playlist.sourceURL = canonical
                 playlist.lastSyncedAt = Date()
-                playlist.tracks = tracks.map { incoming in
+                let refreshed = tracks.map { incoming -> Track in
                     guard let old = previous[incoming.identityKey ?? ""] else { return incoming }
                     var merged = incoming
                     merged.localFilename = old.localFilename
@@ -484,6 +483,8 @@ final class LibraryStore: ObservableObject {
                     merged.isOfflineDownload = old.isOfflineDownload
                     return merged
                 }
+                let retained = playlist.tracks.filter { $0.addedManually == true || $0.vkAudioId == nil }
+                playlist.tracks = refreshed + retained
             }
             return existing.id
         }
