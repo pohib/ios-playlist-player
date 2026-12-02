@@ -1700,7 +1700,6 @@ private fun PlaylistPlayerApp(
                             IconButton(
                                 onClick = {
                                     editingPlaylists = !editingPlaylists
-                                    if (!editingPlaylists) selectedPlaylistIds = emptySet()
                                 },
                                 modifier = Modifier.padding(start = 5.dp, end = 5.dp, top = 5.dp, bottom = 5.dp).size(36.dp)
                                     .clip(CircleShape)
@@ -1919,6 +1918,12 @@ private fun ColumnScope.LibraryScreen(
             selectedPlaylistIds,
             playlists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }
         )
+    }
+    LaunchedEffect(editingPlaylists) {
+        if (!editingPlaylists) {
+            selectedPlaylistIds = emptySet()
+            showBulkDeleteConfirmation = false
+        }
     }
     val filteredPlaylists = remember(playlists, searchQuery) {
         if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
@@ -2191,13 +2196,21 @@ private fun ColumnScope.LibraryScreen(
                     ) {
                         Text("Выбрано: ${selectedPlaylistIds.size}", color = Color.White.copy(alpha = 0.72f),
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        val selectableIds = filteredPlaylists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }
+                        val selectedPlaylists = playlists.filter { it.id in selectedPlaylistIds && it.id != LibraryIds.FAVORITES }
+                        val shouldPinSelected = selectedPlaylists.any { !it.isPinned }
                         TextButton(onClick = {
-                            selectedPlaylistIds = PlaylistSelection.toggleAll(
-                                selectedPlaylistIds,
-                                filteredPlaylists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }
-                            )
+                            selectedPlaylistIds = PlaylistSelection.toggleAll(selectedPlaylistIds, selectableIds)
                         }) {
-                            Text(if (selectedPlaylistIds.size == filteredPlaylists.count { it.id != LibraryIds.FAVORITES }) "Снять" else "Выбрать все")
+                            Text(if (selectableIds.isNotEmpty() && selectedPlaylistIds.containsAll(selectableIds)) "Снять" else "Выбрать все")
+                        }
+                        TextButton(
+                            onClick = {
+                                selectedPlaylists.forEach { onPinPlaylist(it.id, shouldPinSelected) }
+                            },
+                            enabled = selectedPlaylists.isNotEmpty()
+                        ) {
+                            Text(if (shouldPinSelected) "Закрепить" else "Открепить")
                         }
                         IconButton(
                             onClick = { showBulkDeleteConfirmation = true },
