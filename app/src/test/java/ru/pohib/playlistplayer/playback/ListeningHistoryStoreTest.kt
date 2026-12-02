@@ -76,3 +76,33 @@ class ListeningHistoryStoreTest {
         assertEquals("track-1", history.recentTracks().single().id)
     }
 }
+
+
+    @Test
+    fun displaySettingsDefaultToVisibleAndPersistIndependently() {
+        val context = RuntimeEnvironment.getApplication() as Context
+        val prefs = context.getSharedPreferences("history-display-settings-test", Context.MODE_PRIVATE)
+
+        assertEquals(
+            ListeningHistoryDisplaySettings(showRecentTracks = true, showWeeklyStats = true),
+            ListeningHistoryDisplayPreferences.read(prefs)
+        )
+
+        ListeningHistoryDisplayPreferences.write(
+            prefs,
+            ListeningHistoryDisplaySettings(showRecentTracks = false, showWeeklyStats = true)
+        )
+        assertEquals(
+            ListeningHistoryDisplaySettings(showRecentTracks = false, showWeeklyStats = true),
+            ListeningHistoryDisplayPreferences.read(prefs)
+        )
+
+        ListeningHistoryDisplayPreferences.write(
+            prefs,
+            ListeningHistoryDisplaySettings(showRecentTracks = false, showWeeklyStats = false)
+        )
+        assertEquals(
+            ListeningHistoryDisplaySettings(showRecentTracks = false, showWeeklyStats = false),
+            ListeningHistoryDisplayPreferences.read(prefs)
+        )
+    }
