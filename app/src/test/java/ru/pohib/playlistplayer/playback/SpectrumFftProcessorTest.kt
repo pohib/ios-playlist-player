@@ -56,6 +56,25 @@ class SpectrumFftProcessorTest {
             loud.maxOrNull()!! > medium.maxOrNull()!!)
     }
 
+
+    @Test
+    fun risingSignalUsesFastAttackSmoothing() {
+        val result = SpectrumFftProcessor.decode(tone(1_000f, 120), 44_100_000)
+
+        assertTrue("A rising signal should react strongly on the first captured frame",
+            result.maxOrNull()!! > 0.90f)
+    }
+
+    @Test
+    fun fallingSignalReleasesQuicklyWithoutDroppingToZero() {
+        val previous = List(SpectrumFftProcessor.BAR_COUNT) { 0.9f }
+        val result = SpectrumFftProcessor.decode(ByteArray(1024), 44_100_000, previous)
+
+        assertTrue(result.all { it in 0.0f..0.9f })
+        assertTrue("Release should visibly lower the bars on the next frame", result.maxOrNull()!! < 0.65f)
+        assertTrue("Release should retain a short visual tail", result.maxOrNull()!! > 0.4f)
+    }
+
     @Test
     fun fallingSignalUsesReleaseSmoothingInsteadOfInstantDrop() {
         val previous = List(SpectrumFftProcessor.BAR_COUNT) { 0.9f }
