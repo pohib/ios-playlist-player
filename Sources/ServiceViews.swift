@@ -795,7 +795,7 @@ struct AppSettingsView: View {
                             spotifyStatus = "Аккаунт Spotify отключён."
                         }
                     }
-                    if let spotifyStatus { Text(spotifyStatus).font(.footnote).foregroundStyle(.secondary) }
+                    spotifyStatusMessage
                 }
                 Section("Обновление приложения") {
                     Button {
@@ -1096,6 +1096,15 @@ struct AppSettingsView: View {
                 updateStatus = error.localizedDescription
             }
             isCheckingUpdates = false
+        }
+    }
+
+    @ViewBuilder
+    private var spotifyStatusMessage: some View {
+        if let message = spotifyStatus {
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(Color.secondary)
         }
     }
 
