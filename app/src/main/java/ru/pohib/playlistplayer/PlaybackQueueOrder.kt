@@ -57,3 +57,8 @@ internal fun queueAutoScrollDirection(
     draggedCenter > viewportEnd - edgeSize -> 1
     else -> 0
 }
+
+
+/** Scroll offset that places a queue row in the vertical center of its viewport. */
+internal fun queueCenterScrollOffset(viewportHeight: Int, itemHeight: Int): Int =
+    -((viewportHeight - itemHeight).coerceAtLeast(0) / 2)
