@@ -59,18 +59,25 @@ jobs:
           gradle :app:assembleRelease -PVERSION_CODE="$VERSION_CODE" -PVERSION_NAME="$VERSION_NAME"
           echo "apk_path=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
           echo "apk_type=release" >> "$GITHUB_OUTPUT"
+      - name: Prepare Android release description
+        if: github.event_name != 'pull_request'
+        env:
+          APK_TYPE: ${{ steps.build-apk.outputs.apk_type }}
+        run: |
+          {
+            echo "Version: 1.0.${GITHUB_RUN_NUMBER}"
+            echo "Version code: ${GITHUB_RUN_NUMBER}"
+            echo "APK type: ${APK_TYPE}"
+            echo
+            cat ANDROID_RELEASE_NOTES.md
+          } > android-release-body.md
       - name: Publish APK to GitHub Releases
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: android-latest
           name: Android — build ${{ github.run_number }}
-          body: |
-            Automated Android build.
-
-            Version: 1.0.${{ github.run_number }}
-            Version code: ${{ github.run_number }}
-            APK type: ${{ steps.build-apk.outputs.apk_type }}
+          body_path: android-release-body.md
           prerelease: true
           make_latest: false
           draft: false
