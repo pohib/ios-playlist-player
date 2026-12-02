@@ -191,6 +191,7 @@ import ru.pohib.playlistplayer.data.TrackSource
 import ru.pohib.playlistplayer.playback.PlaybackService
 import ru.pohib.playlistplayer.playback.PlaybackQueueState
 import ru.pohib.playlistplayer.playback.PlaybackQueueStateStore
+import ru.pohib.playlistplayer.playback.ListeningHistoryStore
 import ru.pohib.playlistplayer.playback.AudioEffectsController
 import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
 import ru.pohib.playlistplayer.playback.ParametricEqParameters
@@ -275,6 +276,13 @@ class MainActivity : ComponentActivity() {
     private var yandexAuthMessage by mutableStateOf<String?>(null)
     private var yandexLoginPending by mutableStateOf(false)
     private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
+    private val listeningHistoryStore by lazy { ListeningHistoryStore(getSharedPreferences("listening-history", MODE_PRIVATE)) }
+    private var recentPlayedTracks by mutableStateOf<List<TrackEntity>>(emptyList())
+    private var weeklyListeningSeconds by mutableLongStateOf(0L)
+    private var weeklyTrackStarts by mutableIntStateOf(0)
+    private var activeListeningSessionId: String? = null
+    private var activeListeningTrackId: String? = null
+    private var lastListeningTickMillis = 0L
     private var queueOriginalTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private var queueIndex by mutableIntStateOf(0)
     private var queueLoadGeneration = 0L
@@ -376,6 +384,7 @@ class MainActivity : ComponentActivity() {
             Violet = AccentGradientPalette[accentColorName] ?: Violet
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
+        refreshListeningHistory()
         connectPlayback()
         handleSpotifyCallback(intent?.data)
         setContent {
@@ -434,6 +443,9 @@ class MainActivity : ComponentActivity() {
                 playbackSpeed = playbackSpeed,
                 queueTracks = queueTracks,
                 queueIndex = queueIndex,
+                recentPlayedTracks = recentPlayedTracks,
+                weeklyListeningSeconds = weeklyListeningSeconds,
+                weeklyTrackStarts = weeklyTrackStarts,
                 yandexConnected = yandexConnected,
                 spotifyClientId = spotifyClientId,
                 spotifyConnected = spotifyConnected,
@@ -993,7 +1005,16 @@ class MainActivity : ComponentActivity() {
                 runCatching {
                     controller = future.get().also { player ->
                         player.addListener(object : Player.Listener {
-                            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing; updateKeepScreenAwake() }
+                            override fun onIsPlayingChanged(playing: Boolean) {
+                                isPlaying = playing
+                                updateKeepScreenAwake()
+                                if (playing) queueTracks.getOrNull(queueIndex)?.let(::ensureListeningSession)
+                                else lastListeningTickMillis = 0L
+                            }
+                            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                                val trackId = mediaItem?.mediaId ?: return
+                                queueTracks.firstOrNull { it.id == trackId }?.let(::ensureListeningSession)
+                            }
                             override fun onShuffleModeEnabledChanged(enabled: Boolean) { shuffleEnabled = enabled }
                             override fun onPlaybackStateChanged(playbackState: Int) {
                                 if (playbackState == Player.STATE_ENDED) {
@@ -1035,6 +1056,20 @@ class MainActivity : ComponentActivity() {
                                         persistPlaybackState(activePlayer)
                                         lastPlaybackPersistMillis = persistNow
                                     }
+                                    if (activePlayer.isPlaying) {
+                                        val now = System.currentTimeMillis()
+                                        if (lastListeningTickMillis == 0L) lastListeningTickMillis = now
+                                        val elapsedSeconds = ((now - lastListeningTickMillis) / 1_000L).coerceAtLeast(0L)
+                                        if (elapsedSeconds > 0L) {
+                                            activeListeningSessionId?.let { sessionId ->
+                                                listeningHistoryStore.addListeningSeconds(sessionId, elapsedSeconds)
+                                                refreshListeningHistory(now)
+                                            }
+                                            lastListeningTickMillis += elapsedSeconds * 1_000L
+                                        }
+                                    } else {
+                                        lastListeningTickMillis = 0L
+                                    }
                                     if (sleepDeadlineMillis > 0L) {
                                         val remaining = ((sleepDeadlineMillis - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
                                         sleepRemainingSeconds = remaining
@@ -1057,6 +1092,21 @@ class MainActivity : ComponentActivity() {
                 }.onFailure { importMessage = "Не удалось запустить плеер: ${it.localizedMessage}" }
             }, mainExecutor)
         }
+    }
+
+    private fun ensureListeningSession(track: TrackEntity) {
+        if (activeListeningTrackId == track.id && activeListeningSessionId != null) return
+        activeListeningTrackId = track.id
+        activeListeningSessionId = listeningHistoryStore.startSession(track)
+        lastListeningTickMillis = if (isPlaying) System.currentTimeMillis() else 0L
+        refreshListeningHistory()
+    }
+
+    private fun refreshListeningHistory(now: Long = System.currentTimeMillis()) {
+        recentPlayedTracks = listeningHistoryStore.recentTracks(8)
+        val summary = listeningHistoryStore.summary(now)
+        weeklyListeningSeconds = summary.listenedSeconds
+        weeklyTrackStarts = summary.trackStarts
     }
 
     private fun persistPlaybackState(player: MediaController) {
