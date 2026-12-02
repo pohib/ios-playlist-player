@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import UIKit
 
 struct Notice: Identifiable {
     let id = UUID()
@@ -264,6 +265,111 @@ private struct PlaylistGridReorderDelegate: DropDelegate {
     }
 }
 
+private enum LibrarySmartFilter: String, CaseIterable, Identifiable {
+    case all
+    case playable
+    case offline
+    case needsAudio
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: "Все"
+        case .playable: "С аудио"
+        case .offline: "Офлайн"
+        case .needsAudio: "Без аудио"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .all: "square.grid.2x2"
+        case .playable: "waveform"
+        case .offline: "arrow.down.circle"
+        case .needsAudio: "link"
+        }
+    }
+}
+
+private struct ListeningMetric: View {
+    let title: String
+    let value: String
+    let symbol: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol)
+                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .tracking(0.55)
+                .foregroundStyle(Color.white.opacity(0.58))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Text(value)
+                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
+                .foregroundStyle(.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 12)
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.025)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Theme.accentA.opacity(0.18), lineWidth: 1))
+        }
+    }
+}
+
+private struct RecentTrackTile: View {
+    let track: Track
+    let action: () -> Void
+
+    private var localImage: UIImage? {
+        guard let url = AudioPaths.coverURL(for: track) else { return nil }
+        return UIImage(contentsOfFile: url.path)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .fill(Theme.gradient(for: track.favoriteKey))
+                    if let localImage {
+                        Image(uiImage: localImage).resizable().scaledToFill()
+                    } else if let raw = track.coverURL, let url = URL(string: raw) {
+                        AsyncImage(url: url) { phase in
+                            if let image = phase.image { image.resizable().scaledToFill() }
+                            else { Image(systemName: "music.note").font(.title2).foregroundStyle(.white.opacity(0.65)) }
+                        }
+                    } else {
+                        Image(systemName: "music.note").font(.title2).foregroundStyle(.white.opacity(0.65))
+                    }
+                }
+                .frame(width: 92, height: 92)
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
+                    .stroke(Color.white.opacity(0.13), lineWidth: 1))
+                Text(track.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .frame(width: 92, alignment: .leading)
+                Text(track.artist)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.58))
+                    .lineLimit(1)
+                    .frame(width: 92, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Воспроизвести \(track.artist) — \(track.title)")
+    }
+}
+
 struct PlaylistsView: View {
     @EnvironmentObject var library: LibraryStore
     @EnvironmentObject var player: PlayerManager
@@ -282,6 +388,7 @@ struct PlaylistsView: View {
     @State private var notice: Notice?
     @State private var query = ""
     @State private var showPlayableOnly = false
+    @State private var smartFilter: LibrarySmartFilter = .all
     @State private var editing: IDBox?
     @State private var showPlaylistManager = false
     @State private var draggingPlaylistID: UUID?
@@ -505,8 +612,89 @@ struct PlaylistsView: View {
         return "Плейлистов: \(p) · \(t) \(trackWord(t))" + (s > 0 ? " · \(formatDuration(s))" : "")
     }
 
+    private var filteredPlaylists: [Playlist] {
+        library.orderedPlaylists.filter { playlist in
+            switch smartFilter {
+            case .all: true
+            case .playable: !playlist.playable.isEmpty
+            case .offline: playlist.tracks.contains { $0.localFilename != nil }
+            case .needsAudio: playlist.tracks.contains { !$0.isPlayable }
+            }
+        }
+    }
+
+    private var listeningOverview: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !player.recentlyPlayed.isEmpty {
+                HStack {
+                    Label("Недавно прослушанное", systemImage: "clock.arrow.circlepath")
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                        .foregroundStyle(.white)
+                    Spacer()
+                    Text("ПОСЛЕДНИЕ 8")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .tracking(1.0)
+                        .foregroundStyle(Theme.accentA.opacity(0.9))
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(player.recentlyPlayed) { track in
+                            RecentTrackTile(track: track) {
+                                player.play([track], startAt: 0)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+            }
+
+            HStack(spacing: 10) {
+                ListeningMetric(
+                    title: "ВРЕМЯ ЗА 7 ДНЕЙ",
+                    value: formatDuration(Int(player.weeklyListeningSeconds)),
+                    symbol: "headphones"
+                )
+                ListeningMetric(
+                    title: "ЗАПУСКИ ТРЕКОВ",
+                    value: "\(player.weeklyTrackCount)",
+                    symbol: "music.note"
+                )
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private var smartFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(LibrarySmartFilter.allCases) { filter in
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) { smartFilter = filter }
+                    } label: {
+                        Label(filter.title, systemImage: filter.symbol)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(smartFilter == filter ? Color.white : Color.white.opacity(0.78))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background {
+                                Capsule().fill(smartFilter == filter
+                                    ? Theme.accentGradient
+                                    : LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.035)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                            }
+                            .overlay(Capsule().stroke(Color.white.opacity(smartFilter == filter ? 0.25 : 0.09), lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+    }
+
     private var grid: some View {
         VStack(alignment: .leading, spacing: 14) {
+            listeningOverview
+            smartFilterBar
             HStack(spacing: 8) {
             Image(systemName: "square.stack.3d.up.fill")
                 .font(.caption.weight(.semibold))
@@ -531,7 +719,7 @@ struct PlaylistsView: View {
         }
         .padding(.horizontal, 2)
         LazyVGrid(columns: columns, spacing: 22) {
-            ForEach(library.orderedPlaylists) { playlist in
+            ForEach(filteredPlaylists) { playlist in
                 NavigationLink(value: playlist.id) {
                     PlaylistCard(playlist: playlist)
                 }
@@ -578,6 +766,13 @@ struct PlaylistsView: View {
                 }
             }
         }
+            if filteredPlaylists.isEmpty {
+                Text(smartFilter == .all ? "В библиотеке пока нет плейлистов" : "По этому фильтру ничего не найдено")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 30)
+            }
         }
         .padding(16)
     }
