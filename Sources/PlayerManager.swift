@@ -483,6 +483,9 @@ final class PlayerManager: ObservableObject {
                 listeningHistory.append(ListeningRecord(track: track, playedAt: now, listenedSeconds: 0))
                 recordedTrackID = track.id
                 listeningHistory = Array(listeningHistory.suffix(200))
+                refreshListeningSummary()
+                persistListeningHistory()
+                lastHistorySave = now
             }
             let elapsed = min(max(now.timeIntervalSince(lastHistoryTick), 0), 1)
             if elapsed > 0, let index = listeningHistory.indices.last,
