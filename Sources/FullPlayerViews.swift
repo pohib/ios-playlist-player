@@ -499,14 +499,14 @@ struct SleepTimerSheet: View {
 
 struct QueueView: View {
     @EnvironmentObject var player: PlayerManager
-    @Environment(\\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var dismiss
     @State private var isEditing = false
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    ForEach(Array(player.queue.enumerated()), id: \\.element.id) { index, track in
+                    ForEach(Array(player.queue.enumerated()), id: \.element.id) { index, track in
                         let isCurrent = index == player.position
                         TrackRow(track: track, isCurrent: isCurrent, isPlaying: isCurrent && player.isPlaying)
                             .id(track.id)
@@ -536,7 +536,7 @@ struct QueueView: View {
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .environment(\\.editMode, .constant(isEditing ? .active : .inactive))
+                .environment(\.editMode, .constant(isEditing ? .active : .inactive))
                 .background { AppBackground() }
                 .navigationTitle("Очередь")
                 .navigationBarTitleDisplayMode(.inline)
