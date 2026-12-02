@@ -281,6 +281,7 @@ struct PlaylistsView: View {
     @State private var isImporting = false
     @State private var notice: Notice?
     @State private var query = ""
+    @State private var showPlayableOnly = false
     @State private var editing: IDBox?
     @State private var showPlaylistManager = false
     @State private var draggingPlaylistID: UUID?
@@ -294,6 +295,31 @@ struct PlaylistsView: View {
                 CustomSearchField(text: $query, prompt: "Треки и плейлисты")
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
+                if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    HStack {
+                        Button {
+                            withAnimation(.snappy(duration: 0.22)) { showPlayableOnly.toggle() }
+                        } label: {
+                            Label(showPlayableOnly ? "Все треки" : "Только с аудио",
+                                  systemImage: showPlayableOnly ? "line.3.horizontal.decrease.circle.fill" : "waveform")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(showPlayableOnly ? Color.white : Theme.accentA)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background {
+                                    Capsule().fill(showPlayableOnly
+                                        ? Theme.accentGradient
+                                        : LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.045)],
+                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                                }
+                                .overlay(Capsule().stroke(Color.white.opacity(showPlayableOnly ? 0.22 : 0.10), lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                }
                 if !query.trimmingCharacters(in: .whitespaces).isEmpty {
                     searchContent
                 } else if library.playlists.isEmpty && !isImporting {
@@ -481,7 +507,29 @@ struct PlaylistsView: View {
 
     private var grid: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(libraryStats).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+            HStack(spacing: 8) {
+            Image(systemName: "square.stack.3d.up.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.accentA)
+            Text(libraryStats)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.025)],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.white.opacity(0.09), lineWidth: 1)
+                }
+        }
+        .padding(.horizontal, 2)
         LazyVGrid(columns: columns, spacing: 22) {
             ForEach(library.orderedPlaylists) { playlist in
                 NavigationLink(value: playlist.id) {
@@ -535,7 +583,8 @@ struct PlaylistsView: View {
     }
 
     private var searchContent: some View {
-        let hits = library.search(query)
+        let allHits = library.search(query)
+        let hits = showPlayableOnly ? allHits.filter { $0.track.isPlayable } : allHits
         let matching = library.orderedPlaylists.filter { $0.title.localizedCaseInsensitiveContains(query) }
         return VStack(alignment: .leading, spacing: 10) {
             if !matching.isEmpty {
