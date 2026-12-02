@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.2
+
+### Исправлено
+- distinguish VK anonymous audio access failures
+- seed anonymous VK audio cookies
+- report empty public VK audio lists accurately
+
 ## 1.5.1
 
 ### Исправлено
