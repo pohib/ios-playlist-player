@@ -365,7 +365,7 @@ final class VKClient {
             let trackOwner = Self.string(row[1])
             let hashes = Self.string(row[13]).split(separator: "/")
             guard Int(audioID) != nil, Int(trackOwner) != nil, hashes.count >= 6 else { return nil }
-            return "\\(trackOwner)_\\(audioID)_\\(hashes[2])_\\(hashes[5])"
+            return "\(trackOwner)_\(audioID)_\(hashes[2])_\(hashes[5])"
         }
         return (ids, first["hasMore"] as? Bool ?? false)
     }
@@ -383,7 +383,7 @@ final class VKClient {
             options: [.documentType: NSAttributedString.DocumentType.html, .characterEncoding: String.Encoding.utf8.rawValue],
             documentAttributes: nil
         ).string) ?? value
-        return decoded.replacingOccurrences(of: "\\u{00a0}", with: " ")
+        return decoded.replacingOccurrences(of: "\u{00a0}", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -423,10 +423,11 @@ final class VKClient {
             offset += pageSize
         }
         guard audioIDs.count <= maxTracks else {
-            throw AppError(message: "В профиле больше \\(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
+            throw AppError(message: "В профиле больше \(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
         }
 
-        let uniqueIDs = Array(NSOrderedSet(array: audioIDs)) as? [String] ?? audioIDs
+        var seenIDs = Set<String>()
+        let uniqueIDs = audioIDs.filter { seenIDs.insert($0).inserted }
         var tracksByKey: [String: Track] = [:]
         for batchStart in stride(from: 0, to: uniqueIDs.count, by: 10) {
             let batch = Array(uniqueIDs[batchStart..<min(batchStart + 10, uniqueIDs.count)])
@@ -436,10 +437,10 @@ final class VKClient {
             for row in rows where row.count > 5 {
                 let audioID = Self.string(row[0])
                 let trackOwner = Self.string(row[1])
-                let key = "\\(trackOwner)_\\(audioID)"
+                let key = "\(trackOwner)_\(audioID)"
                 guard let fullID = uniqueIDs.first(where: {
                     let parts = $0.split(separator: "_")
-                    return parts.count >= 2 && "\\(parts[0])_\\(parts[1])" == key
+                    return parts.count >= 2 && "\(parts[0])_\(parts[1])" == key
                 }) else { continue }
                 let title = Self.decodeVKHTML(Self.string(row[3]))
                 let artist = Self.decodeVKHTML(Self.string(row[4]))
@@ -465,12 +466,12 @@ final class VKClient {
         let ordered = uniqueIDs.compactMap { fullID -> Track? in
             let parts = fullID.split(separator: "_")
             guard parts.count >= 2 else { return nil }
-            return tracksByKey["\\(parts[0])_\\(parts[1])"]
+            return tracksByKey["\(parts[0])_\(parts[1])"]
         }
         guard !ordered.isEmpty else {
             throw AppError(message: "VK не предоставил публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
         }
-        return ("\\((displayName.isEmpty ? screenName : displayName).prefix(100)) — VK", ordered)
+        return ("\((displayName.isEmpty ? screenName : displayName).prefix(100)) — VK", ordered)
     }
 
 
