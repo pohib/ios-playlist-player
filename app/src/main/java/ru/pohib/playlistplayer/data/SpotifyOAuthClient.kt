@@ -26,6 +26,23 @@ data class SpotifyTokens(
 
 data class SpotifyPendingAuth(val state: String, val verifier: String)
 
+internal fun parseSpotifyRefreshResponse(
+    current: SpotifyTokens,
+    responseBody: String,
+    nowMillis: Long
+): SpotifyTokens {
+    val json = JSONObject(responseBody)
+    val access = json.optString("access_token")
+    require(access.isNotBlank()) { "Spotify вернул пустой access token при обновлении." }
+    return SpotifyTokens(
+        accessToken = access,
+        refreshToken = json.optString("refresh_token")
+            .takeIf { it.isNotBlank() && it != "null" } ?: current.refreshToken,
+        expiresAtMillis = nowMillis +
+            json.optLong("expires_in", 3600L).coerceAtLeast(0L) * 1000L
+    )
+}
+
 object SpotifyPkce {
     private val random = SecureRandom()
 
@@ -198,16 +215,7 @@ class SpotifyOAuthClient(
                         ?: "Не удалось обновить токен Spotify (HTTP ${response.code})."
                 )
             }
-            val json = JSONObject(raw)
-            val access = json.optString("access_token")
-            require(access.isNotBlank()) { "Spotify вернул пустой access token при обновлении." }
-            val refreshed = SpotifyTokens(
-                accessToken = access,
-                refreshToken = json.optString("refresh_token")
-                    .takeIf { it.isNotBlank() && it != "null" } ?: refreshToken,
-                expiresAtMillis = nowMillis +
-                    json.optLong("expires_in", 3600L).coerceAtLeast(0L) * 1000L
-            )
+            val refreshed = parseSpotifyRefreshResponse(current, raw, nowMillis)
             SpotifyTokenStore.save(context, refreshed)
             return refreshed
         }
