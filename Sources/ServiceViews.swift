@@ -641,7 +641,7 @@ private enum UpdateInstaller: String, CaseIterable, Identifiable {
 
 private struct SettingsGlassCard<Content: View>: View {
     let title: String
-    @ViewBuilder let content: Content
+    let content: Content
 
     init(title: String, @ViewBuilder content: () -> Content) {
         self.title = title
@@ -658,17 +658,19 @@ private struct SettingsGlassCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
-        .overlay {
+        .background {
             RoundedRectangle(cornerRadius: 19, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.055), Color.white.opacity(0.018)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .allowsHitTesting(false)
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 19, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.055), Color.white.opacity(0.018)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                }
         }
         .overlay {
             RoundedRectangle(cornerRadius: 19, style: .continuous)
