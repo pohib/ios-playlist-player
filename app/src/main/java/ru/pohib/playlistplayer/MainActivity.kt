@@ -977,10 +977,15 @@ class MainActivity : ComponentActivity() {
                             importMessage = "У этого плейлиста нет удалённого источника."
                         } else {
                             importMessage = "Обновляю плейлист…"
-                            val isVk = repository.isVkPlaylistLink(sourceUrl) || VkClient().isProfileLink(sourceUrl)
+                            val vk = VkClient()
+                            val isVkProfile = vk.isProfileLink(sourceUrl)
+                            val isVk = repository.isVkPlaylistLink(sourceUrl)
                             val isAppleMusic = AppleMusicClient(appleMusicDeveloperToken).parseLink(sourceUrl)?.isPlaylist == true
                             runCatching {
                                 when {
+                                    isVkProfile && !vkProfileAccessToken.isNullOrBlank() && hasVkAudioScope(vkProfileGrantedScopes) ->
+                                        repository.importVkProfile(sourceUrl, vkProfileAccessToken.orEmpty(), vkProfileGrantedScopes)
+                                    isVkProfile -> throw IllegalStateException("Для обновления аудиозаписей профиля снова войди через VK ID в окне импорта профиля.")
                                     isVk -> repository.importVkLink(sourceUrl)
                                     isAppleMusic -> repository.importAppleMusicLink(sourceUrl, appleMusicDeveloperToken)
                                     else -> repository.importYandexPlaylist(sourceUrl)
