@@ -33,6 +33,10 @@ android {
         targetSdk = 35
         versionCode = providers.gradleProperty("VERSION_CODE").orElse("1").get().toInt()
         versionName = providers.gradleProperty("VERSION_NAME").orElse("1.0.0").get()
+        manifestPlaceholders["VKIDClientID"] = "54938685"
+        manifestPlaceholders["VKIDClientSecret"] = providers.environmentVariable("VKID_CLIENT_SECRET").orElse("").get()
+        manifestPlaceholders["VKIDRedirectHost"] = "vk.ru"
+        manifestPlaceholders["VKIDRedirectScheme"] = "vk54938685"
     }
 
     buildTypes {
@@ -60,6 +64,7 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
+    implementation("com.vk.id:vkid:2.7.3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     // Compose-native backdrop blur for the floating glass mini-player.
