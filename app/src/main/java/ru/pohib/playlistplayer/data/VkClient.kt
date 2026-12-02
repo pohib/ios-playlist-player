@@ -138,6 +138,15 @@ class VkClient {
     private data class VkAudioPage(val audioIds: List<String>, val hasMore: Boolean)
 
     private fun postWebAudio(values: Map<String, String>): JSONObject {
+        if (!webAudioSessionReady) {
+            synchronized(this) {
+                if (!webAudioSessionReady) {
+                    val boot = Request.Builder().url("https://vk.ru/").header("User-Agent", USER_AGENT).get().build()
+                    runCatching { http.newCall(boot).execute().close() }
+                    webAudioSessionReady = true
+                }
+            }
+        }
         val form = FormBody.Builder().apply {
             values.forEach { (key, value) -> add(key, value) }
         }.build()
@@ -316,6 +325,7 @@ class VkClient {
 
     private var token: String? = null
     private var tokenExpiresAt = 0L
+    @Volatile private var webAudioSessionReady = false
 
     @Synchronized
     private fun call(method: String, values: Map<String, String>): JSONObject {
