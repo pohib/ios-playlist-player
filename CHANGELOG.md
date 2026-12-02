@@ -3,23 +3,23 @@
 ## 1.5.4
 
 ### Добавлено
-- add multi-select playlist deletion to manager
+- Добавлен выбор нескольких плейлистов и их массовое удаление в окне управления плейлистами.
 
 ### Исправлено
-- correct playlist selection Swift syntax
+- Исправлен синтаксис Swift в логике выбора плейлистов.
 
 ## 1.5.3
 
 ### Изменено
-- render spectrum at 60 fps
-- increase spectrum analysis cadence
+- Частота обновления анимированного спектра увеличена до 60 кадров в секунду.
+- Увеличена частота анализа аудиосигнала для более плавного отображения спектра.
 
 ## 1.5.2
 
 ### Исправлено
-- distinguish VK anonymous audio access failures
-- seed anonymous VK audio cookies
-- report empty public VK audio lists accurately
+- Улучшено распознавание ошибок доступа к аудиозаписям VK без авторизации.
+- Добавлена предварительная инициализация cookies анонимной сессии VK.
+- Исправлена обработка пустых списков аудиозаписей публичных профилей VK.
 
 ## 1.5.1
 
