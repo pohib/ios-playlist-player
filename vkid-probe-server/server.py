@@ -168,9 +168,12 @@ class Handler(BaseHTTPRequestHandler):
                 headers={"Content-Type": "application/x-www-form-urlencoded"}, method="POST")
             with urllib.request.urlopen(request, timeout=20) as response:
                 token_data = json.loads(response.read().decode("utf-8"))
+            if token_data.get("state") != state:
+                raise RuntimeError("VK ID token response вернул несовпадающий state")
             access_token = token_data.get("access_token")
             if not access_token:
-                raise RuntimeError("VK ID не вернул access_token: " + json.dumps(token_data, ensure_ascii=False))
+                safe_error = {k: v for k, v in token_data.items() if k not in ("access_token", "refresh_token", "id_token")}
+                raise RuntimeError("VK ID не вернул access_token: " + json.dumps(safe_error, ensure_ascii=False))
             user_info = self.user_info(session["client_id"], access_token)
             owner_id = self.resolve_owner(session["profile"], access_token)
             audio = api_call("audio.get", {"owner_id": owner_id, "count": 30, "access_token": access_token})
