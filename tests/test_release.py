@@ -1,14 +1,22 @@
 import unittest
+from unittest.mock import patch
 from scripts.release import Commit, bump_version, classify, localize_subject, version_string
 
 class ReleaseVersionTests(unittest.TestCase):
     def test_patch_for_fix(self):
-        self.assertEqual(classify(Commit("fix(player): repair queue", ""))[0], "patch")
+        with patch("scripts.release.app_code_changed", return_value=True):
+            self.assertEqual(classify(Commit("fix(player): repair queue", ""))[0], "patch")
     def test_feature_is_patch_by_default(self):
-        self.assertEqual(classify(Commit("feat: add equalizer presets", ""))[0], "patch")
+        with patch("scripts.release.app_code_changed", return_value=True):
+            self.assertEqual(classify(Commit("feat: add equalizer presets", ""))[0], "patch")
     def test_major_for_breaking_change(self):
-        self.assertEqual(classify(Commit("feat!: replace storage format", ""))[0], "major")
-        self.assertEqual(classify(Commit("refactor: api", "BREAKING CHANGE: new API"))[0], "major")
+        with patch("scripts.release.app_code_changed", return_value=True):
+            self.assertEqual(classify(Commit("feat!: replace storage format", ""))[0], "major")
+            self.assertEqual(classify(Commit("refactor: api", "BREAKING CHANGE: new API"))[0], "major")
+    def test_tooling_only_change_does_not_create_app_release(self):
+        with patch("scripts.release.app_code_changed", return_value=False):
+            self.assertIsNone(classify(Commit("fix(release): improve changelog generation", ""))[0])
+            self.assertEqual(classify(Commit("bump:minor", ""))[0], "minor")
     def test_explicit_bump_levels(self):
         self.assertEqual(classify(Commit("bump:minor", ""))[0], "minor")
         self.assertEqual(classify(Commit("feat: add major player feature", "bump:minor"))[0], "minor")
@@ -18,9 +26,10 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertIsNone(classify(Commit("docs: update README", ""))[0])
         self.assertIsNone(classify(Commit("ci(release): automate publishing", ""))[0])
     def test_english_commit_subject_is_localized(self):
-        result = classify(Commit(
-            "fix(settings): clear installer error when installation method changes", ""
-        ))
+        with patch("scripts.release.app_code_changed", return_value=True):
+            result = classify(Commit(
+                "fix(settings): clear installer error when installation method changes", ""
+            ))
         self.assertEqual(result[1], "Fixed")
         self.assertEqual(
             result[2],
