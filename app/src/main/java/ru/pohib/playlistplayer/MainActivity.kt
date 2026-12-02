@@ -3256,6 +3256,25 @@ private fun SettingsScreen(
             .padding(horizontal = 1.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
+        Text("Статистика прослушивания", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.20f), RoundedCornerShape(18.dp))) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Недавно прослушанное", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Компактная лента последних треков в библиотеке", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = showRecentTracks, onCheckedChange = onShowRecentTracksChange)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Время и запуски треков", color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("Сводка прослушивания за последние 7 дней", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(checked = showWeeklyStats, onCheckedChange = onShowWeeklyStatsChange)
+                }
+            }
+        }
         Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Цвет акцента", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -3544,25 +3563,6 @@ private fun SettingsScreen(
                         Text("Плавное 3D-вращение и лёгкая пульсация обложки во время воспроизведения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
                     Switch(checked = coverAnimationEnabled, onCheckedChange = onCoverAnimationChange)
-                }
-            }
-        }
-        Text("Статистика прослушивания", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.20f), RoundedCornerShape(18.dp))) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Недавно прослушанное", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Компактная лента последних треков в библиотеке", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(checked = showRecentTracks, onCheckedChange = onShowRecentTracksChange)
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Время и запуски треков", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text("Сводка прослушивания за последние 7 дней", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Switch(checked = showWeeklyStats, onCheckedChange = onShowWeeklyStatsChange)
                 }
             }
         }
