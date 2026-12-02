@@ -647,6 +647,8 @@ struct AppSettingsView: View {
     @AppStorage("app.spectrum.mini.enabled") private var miniSpectrumEnabled = false
     @AppStorage("app.spectrum.playlist.enabled") private var playlistSpectrumEnabled = false
     @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
+    @AppStorage("app.listening.recent.enabled") private var showRecentListening = true
+    @AppStorage("app.listening.stats.enabled") private var showListeningStats = true
     @State private var showSleepTimer = false
     @State private var isSigningIn = false
     @State private var status: String?
@@ -916,6 +918,18 @@ struct AppSettingsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                Section("Статистика прослушивания") {
+                    Toggle(isOn: $showRecentListening) {
+                        Label("Недавно прослушанное", systemImage: "clock.arrow.circlepath")
+                    }
+                    Text("Показывать компактную горизонтальную ленту последних треков в библиотеке.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Toggle(isOn: $showListeningStats) {
+                        Label("Время и запуски треков", systemImage: "chart.bar.xaxis")
+                    }
+                    Text("Показывать сводку времени прослушивания и количества запусков за 7 дней.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Воспроизведение") {
                     Picker("Скорость", selection: $player.playbackRate) {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
@@ -1004,6 +1018,8 @@ struct AppSettingsView: View {
                         miniSpectrumEnabled = false
                         playlistSpectrumEnabled = false
                         fullSpectrumEnabled = true
+                        showRecentListening = true
+                        showListeningStats = true
                         player.playbackRate = 1
                     }
                 }
