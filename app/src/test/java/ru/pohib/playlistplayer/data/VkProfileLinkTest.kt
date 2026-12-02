@@ -11,6 +11,14 @@ class VkProfileLinkTest {
     private val client = VkClient()
 
     @Test
+    fun requiresExplicitAudioScopeForProfileImport() {
+        assertTrue(hasVkAudioScope(setOf("audio")))
+        assertTrue(hasVkAudioScope(setOf("email", "AUDIO")))
+        assertFalse(hasVkAudioScope(emptySet()))
+        assertFalse(hasVkAudioScope(setOf("email", "status")))
+    }
+
+    @Test
     fun acceptsPublicUserAndCommunityProfileLinks() {
         assertTrue(client.isProfileLink("https://vk.com/durov"))
         assertTrue(client.isProfileLink("https://vk.ru/id1"))
