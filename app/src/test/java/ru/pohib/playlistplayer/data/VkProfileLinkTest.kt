@@ -34,6 +34,23 @@ class VkProfileLinkTest {
     }
 
     @Test
+    fun acceptsLegacyVkPayloadEnvelope() {
+        val section = JSONObject().put("list", JSONArray()).put("hasMore", false)
+        val legacyPayload = JSONArray().put(JSONArray().put(0).put(section))
+        val parsed = profileAudioSection(JSONObject().put("payload", legacyPayload))
+        assertEquals(false, parsed.optBoolean("hasMore", true))
+    }
+
+    @Test
+    fun acceptsNestedDataEnvelope() {
+        val section = JSONObject().put("list", JSONArray()).put("hasMore", true)
+        val parsed = profileAudioSection(
+            JSONObject().put("data", JSONArray().put(JSONArray().put(section)))
+        )
+        assertEquals(true, parsed.optBoolean("hasMore", false))
+    }
+
+    @Test
     fun distinguishesAnonymousAccessDeniedFromMalformedResponse() {
         val denied = runCatching {
             profileAudioSection(JSONObject().put("data", JSONArray().put(JSONObject.NULL)))
@@ -48,9 +65,10 @@ class VkProfileLinkTest {
     }
 
     @Test
-    fun reportsMissingDataSeparately() {
+    fun reportsUnrecognizedResponseEnvelope() {
         val error = runCatching { profileAudioSection(JSONObject()) }.exceptionOrNull()
-        assertTrue(error?.message.orEmpty().contains("без данных"))
+        assertTrue(error?.message.orEmpty().contains("изменил формат ответа"))
+        assertTrue(error?.message.orEmpty().contains("поля ответа"))
     }
 
     @Test
