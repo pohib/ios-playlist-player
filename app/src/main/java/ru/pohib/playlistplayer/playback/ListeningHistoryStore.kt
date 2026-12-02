@@ -140,3 +140,30 @@ class ListeningHistoryStore(
         const val WEEK_MILLIS = 7L * 24L * 60L * 60L * 1000L
     }
 }
+
+
+data class ListeningHistoryDisplaySettings(
+    val showRecentTracks: Boolean = true,
+    val showWeeklyStats: Boolean = true
+)
+
+object ListeningHistoryDisplayPreferences {
+    private const val RECENT_TRACKS_KEY = "listening_show_recent_tracks"
+    private const val WEEKLY_STATS_KEY = "listening_show_weekly_stats"
+
+    fun read(preferences: SharedPreferences): ListeningHistoryDisplaySettings =
+        ListeningHistoryDisplaySettings(
+            showRecentTracks = preferences.getBoolean(RECENT_TRACKS_KEY, true),
+            showWeeklyStats = preferences.getBoolean(WEEKLY_STATS_KEY, true)
+        )
+
+    fun write(
+        preferences: SharedPreferences,
+        settings: ListeningHistoryDisplaySettings
+    ) {
+        preferences.edit()
+            .putBoolean(RECENT_TRACKS_KEY, settings.showRecentTracks)
+            .putBoolean(WEEKLY_STATS_KEY, settings.showWeeklyStats)
+            .apply()
+    }
+}
