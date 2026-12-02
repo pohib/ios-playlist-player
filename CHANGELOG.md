@@ -1,8 +1,8 @@
-## Android — 2026-12-02 (исправление импорта VK)
+## Android — 2026-12-02 (VK import fix)
 
-### Исправлено
-- Исправлена ошибка VK API 28 при импорте музыки из публичного профиля: список композиций загружается через веб-механизм VK, без вызова execute.getMusicPage.
-- Добавлена загрузка метаданных аудиозаписей пакетами; сохранены порядок треков и поддержка профилей пользователей и сообществ.
+### Fixed
+- Fixed VK API error 28 when importing music from public profiles. Audio lists are now loaded through VK's web audio endpoints instead of `execute.getMusicPage`.
+- Added batched audio metadata resolution while preserving track order and support for both user profiles and communities.
 
 ## Android — 2026-12-01
 - Мини-плеер перенесён в overlay поверх контента; удалено занимающее место размещение в родительской колонке, последние строки списка прокручиваются под стеклянной карточкой.
@@ -76,14 +76,14 @@
 
 ## Android — 2026-12-02
 
-### Добавлено
-- Импорт аудиозаписей из публичного профиля пользователя VK или сообщества по ссылке на страницу. Приложение загружает доступные без авторизации композиции и создаёт из них отдельный локальный плейлист.
-- Распознавание ссылок на профили и публичные страницы сообществ; добавлены инструкции в диалог импорта и unit-тесты проверки ссылок.
+### Added
+- Added public VK profile and community import by page URL. The app imports audio tracks available without signing in and creates a separate local playlist.
+- Added profile and public community URL detection, import-dialog guidance, and unit tests for VK profile links.
 
-### Изменено
-- Повторный импорт обновляет существующий плейлист, не создавая дубликат; сохраняются его пользовательское название и локальные привязки треков.
-- Аудиозаписи загружаются страницами через публичную музыкальную выдачу VK; порядок треков сохраняется, поддерживаются профили пользователей и сообществ.
-- Ссылки на плейлисты и отдельные треки VK отделены от распознавания ссылок на профиль, чтобы не менять существующий сценарий импорта.
+### Changed
+- Re-importing a profile updates its existing playlist instead of creating a duplicate, while preserving the playlist name and local track references.
+- Audio tracks are fetched in pages through VK's public music feed, preserving their order for both user profiles and communities.
+- Kept playlist and individual-track URL handling separate from profile URL detection so existing import flows remain unchanged.
 
 ## Unreleased
 
