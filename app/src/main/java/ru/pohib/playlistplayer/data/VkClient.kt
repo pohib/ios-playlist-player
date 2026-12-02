@@ -345,9 +345,12 @@ class VkClient {
         val error = result.optJSONObject("error")
         if (error != null) {
             val code = error.optInt("error_code", -1)
-            val message = if (code in listOf(5, 15, 18, 203)) {
-                "VK не разрешил доступ к аудио. Плейлист должен быть публичным."
-            } else "VK API вернул ошибку $code."
+            val detail = error.optString("error_msg").takeIf { it.isNotBlank() && it != "null" }
+            val message = when (code) {
+                5, 15, 18, 203 -> "VK не разрешил доступ к аудио. Проверь, что профиль или плейлист публичный."
+                28 -> "VK отклонил авторизацию приложения для метода $method: \${detail ?: "ключ приложения недоступен"}."
+                else -> "VK API вернул ошибку $code для метода $method\${detail?.let { ": \${it.take(180)}" }.orEmpty()}."
+            }
             throw IllegalStateException(message)
         }
         return result
