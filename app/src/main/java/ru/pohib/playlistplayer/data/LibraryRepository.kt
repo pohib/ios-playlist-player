@@ -344,6 +344,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val client = VkClient()
         when {
             client.isPlaylistLink(url) -> importVkPlaylist(url)
+            client.isProfileLink(url) -> importVkProfile(url)
             client.isTrackLink(url) -> {
                 val track = client.importTrack(url)
                 if (dao.findTrackByVkAudioId(track.vkAudioId.orEmpty()) != null) {
@@ -394,6 +395,31 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             old.vkAudioId == null || old.addedManually ||
                 (!playlist.removeMissingOnSync && old.vkAudioId !in remoteIds)
         }
+        replaceSyncedPlaylist(playlist, previous, (merged + retained).distinctBy { it.id })
+        ImportResult(1, merged.count { it.vkAudioId !in previousById }, emptyList())
+    }
+
+    suspend fun importVkProfile(url: String): ImportResult = withContext(Dispatchers.IO) {
+        val imported = VkClient().importProfile(url)
+        val existing = dao.findPlaylistBySourceUrl(imported.sourceUrl)
+        val playlistId = existing?.id ?: UUID.randomUUID().toString()
+        val playlist = PlaylistEntity(
+            id = playlistId,
+            title = imported.title,
+            sourceUrl = imported.sourceUrl,
+            lastSyncedAt = System.currentTimeMillis(),
+            removeMissingOnSync = existing?.removeMissingOnSync ?: false,
+            customCoverPath = existing?.customCoverPath,
+            isSinglesBucket = false,
+            sortOrder = existing?.sortOrder ?: 0,
+            isPinned = existing?.isPinned ?: false
+        )
+        val previous = existing?.let { dao.getTracks(playlistId) }.orEmpty()
+        val previousById = previous.filter { it.vkAudioId != null }.associateBy { it.vkAudioId }
+        val merged = imported.tracks.mapIndexed { index, remote ->
+            mergeSyncedTrack(remote, remote.vkAudioId?.let(previousById::get), playlistId, index)
+        }
+        val retained = previous.filter { it.vkAudioId == null || it.addedManually }
         replaceSyncedPlaylist(playlist, previous, (merged + retained).distinctBy { it.id })
         ImportResult(1, merged.count { it.vkAudioId !in previousById }, emptyList())
     }
