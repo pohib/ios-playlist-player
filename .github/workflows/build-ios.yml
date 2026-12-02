@@ -7,6 +7,13 @@ concurrency:
 on:
   push:
     branches: [main]
+    paths:
+      - "Sources/**"
+      - "project.yml"
+      - "Info.plist"
+      - "scripts/release.py"
+      - "tests/test_release.py"
+      - ".github/workflows/build-ios.yml"
   workflow_dispatch:
     inputs:
       force_release:
@@ -20,7 +27,7 @@ permissions:
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip release]')
     runs-on: macos-26
     steps:
       - name: Checkout full history and tags
