@@ -649,8 +649,8 @@ struct AppSettingsView: View {
     @AppStorage("app.spectrum.mini.enabled") private var miniSpectrumEnabled = false
     @AppStorage("app.spectrum.playlist.enabled") private var playlistSpectrumEnabled = false
     @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
-    @AppStorage("app.listening.recent.enabled") private var showRecentListening = true
-    @AppStorage("app.listening.stats.enabled") private var showListeningStats = true
+    @AppStorage("app.listening.recent.enabled") private var showRecentListening = false
+    @AppStorage("app.listening.stats.enabled") private var showListeningStats = false
     @State private var showSleepTimer = false
     @State private var isSigningIn = false
     @State private var status: String?
