@@ -817,10 +817,13 @@ struct AppSettingsView: View {
                                 .font(.subheadline.weight(.semibold))
                             let installedBuildLabel = updateInfo.installedBuild.map { String($0) } ?? "—"
                             let installedVersionLabel = "Установлена версия \(updateInfo.installedVersion) (сборка \(installedBuildLabel))"
+                            let latestVersionLabel = updateInfo.latestVersion ?? "не указана"
+                            let latestBuildLabel = updateInfo.latestBuild.map { String($0) } ?? "—"
+                            let latestVersionDescription = "Последняя версия: \(latestVersionLabel) (сборка \(latestBuildLabel))"
                             Text(installedVersionLabel)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
-                            Text("Последняя версия: \(updateInfo.latestVersion ?? "не указана") (сборка \(updateInfo.latestBuild.map(String.init) ?? "—"))")
+                            Text(latestVersionDescription)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             if !updateInfo.releaseNotes.isEmpty {
