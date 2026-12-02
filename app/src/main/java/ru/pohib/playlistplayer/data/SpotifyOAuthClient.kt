@@ -32,13 +32,13 @@ object SpotifyPkce {
     fun randomUrlSafe(byteCount: Int = 32): String {
         require(byteCount in 32..96)
         val bytes = ByteArray(byteCount).also(random::nextBytes)
-        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
     }
 
     fun challenge(verifier: String): String {
         require(verifier.length in 43..128)
         val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
-        return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
     }
 
     fun authorizationUrl(clientId: String, redirectUri: String, state: String, verifier: String): String {
