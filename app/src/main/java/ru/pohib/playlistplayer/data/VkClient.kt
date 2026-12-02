@@ -147,17 +147,26 @@ class VkClient {
         var offset = 0
         var reportedCount: Int? = null
         while (offset < 5000 && (reportedCount == null || offset < reportedCount!!)) {
-            val payload = call("audio.get", mapOf(
+            val payload = call("execute.getMusicPage", mapOf(
                 "owner_id" to ownerId.toString(),
-                "count" to pageSize.toString(),
-                "offset" to offset.toString(),
-                "extended" to "1"
+                "audio_count" to pageSize.toString(),
+                "audio_offset" to offset.toString(),
+                "need_owner" to if (offset == 0) "1" else "0",
+                "need_playlists" to "0"
             ))
             val response = payload.optJSONObject("response")
-            val items = responseItems(payload)
-            if (reportedCount == null && response?.has("count") == true) {
-                reportedCount = response.optInt("count").coerceAtLeast(0)
-                if (reportedCount!! > 5000) {
+            val audioData = response?.optJSONObject("audios")
+            val audioArray = audioData?.optJSONArray("items")
+                ?: response?.optJSONArray("audios")
+                ?: response?.optJSONArray("items")
+                ?: JSONArray()
+            val items = buildList {
+                for (index in 0 until audioArray.length()) audioArray.optJSONObject(index)?.let(::add)
+            }
+            if (reportedCount == null) {
+                reportedCount = audioData?.takeIf { it.has("count") }?.optInt("count")?.coerceAtLeast(0)
+                    ?: response?.takeIf { it.has("count") }?.optInt("count")?.coerceAtLeast(0)
+                if (reportedCount != null && reportedCount!! > 5000) {
                     throw IllegalStateException("В профиле больше 5000 аудиозаписей. Импортируй публичный плейлист VK.")
                 }
             }
