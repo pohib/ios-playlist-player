@@ -137,6 +137,14 @@ final class VKClient {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = true
         config.timeoutIntervalForRequest = 30
+        if let storage = config.httpCookieStorage {
+            let cookieProperties: [[HTTPCookiePropertyKey: Any]] = [
+                [.domain: ".vk.ru", .path: "/", .name: "remixaudio_show_alert_today", .value: "0", .secure: "TRUE"],
+                [.domain: ".vk.ru", .path: "/", .name: "remixmdevice", .value: "1920/1080/2/!!-!!!!", .secure: "TRUE"]
+            ]
+            let cookies = cookieProperties.compactMap { HTTPCookie(properties: $0) }
+            storage.setCookies(cookies, for: URL(string: "https://m.vk.ru/")!, mainDocumentURL: URL(string: "https://m.vk.ru/")!)
+        }
         session = URLSession(configuration: config)
     }
 
@@ -366,7 +374,6 @@ final class VKClient {
         request.setValue("https://m.vk.ru/", forHTTPHeaderField: "Referer")
         request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         request.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
-        request.setValue("remixaudio_show_alert_today=0; remixmdevice=1920/1080/2/!!-!!!!", forHTTPHeaderField: "Cookie")
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
