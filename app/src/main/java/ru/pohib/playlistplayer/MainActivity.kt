@@ -2198,7 +2198,7 @@ private fun ColumnScope.LibraryScreen(
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         val selectableIds = filteredPlaylists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }
                         val selectedPlaylists = playlists.filter { it.id in selectedPlaylistIds && it.id != LibraryIds.FAVORITES }
-                        val shouldPinSelected = selectedPlaylists.any { !it.isPinned }
+                        val shouldPinSelected = PlaylistSelection.targetPinnedState(selectedPlaylists.map { it.isPinned }) ?: false
                         TextButton(onClick = {
                             selectedPlaylistIds = PlaylistSelection.toggleAll(selectedPlaylistIds, selectableIds)
                         }) {
