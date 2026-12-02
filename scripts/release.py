@@ -153,13 +153,13 @@ def pending_release(commits: list[Commit]) -> str | None:
 
 def prepend_changelog(old: str, notes: str) -> str:
     """Insert release notes after the existing localized top-level heading."""
-    heading = re.search(r"(?m)^#\\s+(?:Changelog|Журнал изменений)\\s*$", old, re.IGNORECASE)
+    heading = re.search(r"(?m)^#\s+(?:Changelog|Журнал изменений)\s*$", old, re.IGNORECASE)
     if not heading:
         raise SystemExit("В CHANGELOG.md не найден заголовок # Changelog или # Журнал изменений")
     title = heading.group(0)
     prefix = old[:heading.start()]
-    rest = old[heading.end():].lstrip("\\n")
-    return prefix + title + "\\n\\n" + notes.rstrip() + "\\n\\n" + rest
+    rest = old[heading.end():].lstrip("\n")
+    return prefix + title + "\n\n" + notes.rstrip() + "\n\n" + rest
 
 def changelog_section(version: str, entries: list[tuple[str, str]]) -> str:
     lines = [f"## {version}", ""]
