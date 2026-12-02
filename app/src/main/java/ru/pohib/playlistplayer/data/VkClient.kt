@@ -128,12 +128,14 @@ class VkClient {
             throw IllegalStateException("Ссылка VK ведёт не на публичный профиль пользователя или сообщества.")
         }
         val ownerId = if (type == "group") -objectId else objectId
-        val profilePayload = if (type == "user") {
-            call("users.get", mapOf("user_ids" to objectId.toString(), "fields" to ""))
-        } else {
-            call("groups.getById", mapOf("group_id" to objectId.toString()))
-        }
-        val profileItem = responseItems(profilePayload).firstOrNull()
+        val profilePayload = runCatching {
+            if (type == "user") {
+                call("users.get", mapOf("user_ids" to objectId.toString()))
+            } else {
+                call("groups.getById", mapOf("group_id" to objectId.toString()))
+            }
+        }.getOrNull()
+        val profileItem = profilePayload?.let(::responseItems)?.firstOrNull()
         val displayName = if (type == "user") {
             listOf(profileItem?.optString("first_name").orEmpty(), profileItem?.optString("last_name").orEmpty())
                 .joinToString(" ").trim()
