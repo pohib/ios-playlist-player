@@ -160,6 +160,59 @@ class SpotifyOAuthClient(
         return SpotifyPkce.authorizationUrl(clientId, REDIRECT_URI, pending.state, pending.verifier)
     }
 
+    /**
+     * Refreshes an expired or soon-to-expire access token using the public-client refresh flow.
+     * Spotify may omit refresh_token in the response; in that case the existing one is retained.
+     */
+    fun refreshIfNeeded(
+        context: Context,
+        clientId: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        refreshWindowMillis: Long = 60_000L
+    ): SpotifyTokens {
+        require(clientId.isNotBlank()) { "Не указан Spotify Client ID." }
+        val current = SpotifyTokenStore.read(context)
+            ?: throw IllegalStateException("Аккаунт Spotify не подключён.")
+        if (current.expiresAtMillis > nowMillis + refreshWindowMillis) return current
+
+        val refreshToken = current.refreshToken
+            ?: throw IllegalStateException("Spotify не выдал refresh token. Переподключи аккаунт.")
+        val body = FormBody.Builder()
+            .add("client_id", clientId.trim())
+            .add("grant_type", "refresh_token")
+            .add("refresh_token", refreshToken)
+            .build()
+        val request = Request.Builder()
+            .url("https://accounts.spotify.com/api/token")
+            .post(body)
+            .build()
+        http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val error = runCatching {
+                    JSONObject(raw).optString("error_description")
+                        .ifBlank { JSONObject(raw).optString("error") }
+                }.getOrNull()
+                throw IllegalStateException(
+                    error?.takeIf(String::isNotBlank)
+                        ?: "Не удалось обновить токен Spotify (HTTP ${response.code})."
+                )
+            }
+            val json = JSONObject(raw)
+            val access = json.optString("access_token")
+            require(access.isNotBlank()) { "Spotify вернул пустой access token при обновлении." }
+            val refreshed = SpotifyTokens(
+                accessToken = access,
+                refreshToken = json.optString("refresh_token")
+                    .takeIf { it.isNotBlank() && it != "null" } ?: refreshToken,
+                expiresAtMillis = nowMillis +
+                    json.optLong("expires_in", 3600L).coerceAtLeast(0L) * 1000L
+            )
+            SpotifyTokenStore.save(context, refreshed)
+            return refreshed
+        }
+    }
+
     fun complete(context: Context, clientId: String, callback: Uri): SpotifyTokens {
         val pending = SpotifyTokenStore.consumePending(context)
             ?: throw IllegalStateException("Запрос входа Spotify устарел. Начни авторизацию заново.")
