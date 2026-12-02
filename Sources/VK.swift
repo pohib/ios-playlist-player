@@ -131,6 +131,7 @@ final class VKClient {
     private var token: String?
     private var tokenExpiresAt: TimeInterval = 0
     private var referer = "https://vk.ru/"
+    private var webAudioSessionReady = false
 
     init() {
         let config = URLSessionConfiguration.ephemeral
@@ -331,6 +332,14 @@ final class VKClient {
     }
 
     private func postWebAudio(_ values: [String: String]) async throws -> [String: Any] {
+        if !webAudioSessionReady {
+            var boot = URLRequest(url: URL(string: "https://vk.ru/")!)
+            boot.httpMethod = "GET"
+            boot.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
+            boot.setValue("text/html", forHTTPHeaderField: "Accept")
+            _ = try? await session.data(for: boot)
+            webAudioSessionReady = true
+        }
         let url = URL(string: "https://vk.ru/audio")!
         let headers = [
             "Referer": "https://vk.ru/",
