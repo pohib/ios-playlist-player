@@ -1,0 +1,72 @@
+name: Sync iOS release notes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "CHANGELOG.md"
+      - ".github/workflows/sync-ios-release-notes.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update published iOS release descriptions from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          import subprocess
+          import tempfile
+          from pathlib import Path
+
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          sections = {
+              version: body.strip()
+              for version, body in re.findall(
+                  r"(?ms)^##\s+(\d+\.\d+\.\d+)\s*\n(.*?)(?=^##\s+|\Z)",
+                  changelog,
+              )
+          }
+          releases = json.loads(subprocess.check_output(
+              ["gh", "release", "list", "--limit", "100", "--json", "tagName"],
+              text=True,
+          ))
+          updated = []
+          for item in releases:
+              tag = item["tagName"]
+              if tag == "ios-latest":
+                  current = json.loads(subprocess.check_output(
+                      ["gh", "release", "view", tag, "--json", "body"], text=True
+                  ))["body"] or ""
+                  match = re.search(r"(?m)^Version:\s*(\d+\.\d+\.\d+)\s*$", current)
+                  version = match.group(1) if match else None
+              elif re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+                  version = tag[1:]
+                  current = json.loads(subprocess.check_output(
+                      ["gh", "release", "view", tag, "--json", "body"], text=True
+                  ))["body"] or ""
+              else:
+                  continue
+              notes = sections.get(version or "")
+              if not notes:
+                  print(f"Skip {tag}: no matching ## {version} section in CHANGELOG.md")
+                  continue
+              metadata = current.split("\n\n## ", 1)[0].strip()
+              body = (metadata + "\n\n" if metadata else "") + notes + "\n"
+              with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as file:
+                  file.write(body)
+                  path = file.name
+              subprocess.run(["gh", "release", "edit", tag, "--notes-file", path], check=True)
+              updated.append(tag)
+          print("Updated release notes:", ", ".join(updated) if updated else "none")
+          PY
