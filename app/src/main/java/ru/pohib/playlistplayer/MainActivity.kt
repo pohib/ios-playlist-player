@@ -2180,9 +2180,10 @@ private fun ColumnScope.LibraryScreen(
                         Text("Выбрано: ${selectedPlaylistIds.size}", color = Color.White.copy(alpha = 0.72f),
                             style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                         TextButton(onClick = {
-                            selectedPlaylistIds = if (selectedPlaylistIds.size == filteredPlaylists.count { it.id != LibraryIds.FAVORITES }) {
-                                emptySet()
-                            } else filteredPlaylists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }.toSet()
+                            selectedPlaylistIds = PlaylistSelection.toggleAll(
+                                selectedPlaylistIds,
+                                filteredPlaylists.filter { it.id != LibraryIds.FAVORITES }.map { it.id }
+                            )
                         }) {
                             Text(if (selectedPlaylistIds.size == filteredPlaylists.count { it.id != LibraryIds.FAVORITES }) "Снять" else "Выбрать все")
                         }
@@ -2245,9 +2246,7 @@ private fun ColumnScope.LibraryScreen(
                                 if (editingPlaylists && playlist.id != LibraryIds.FAVORITES) {
                                     IconButton(
                                         onClick = {
-                                            selectedPlaylistIds = if (playlist.id in selectedPlaylistIds) {
-                                                selectedPlaylistIds - playlist.id
-                                            } else selectedPlaylistIds + playlist.id
+                                            selectedPlaylistIds = PlaylistSelection.toggle(selectedPlaylistIds, playlist.id)
                                         },
                                         modifier = Modifier.align(Alignment.TopStart).padding(7.dp).size(34.dp)
                                             .clip(CircleShape)
