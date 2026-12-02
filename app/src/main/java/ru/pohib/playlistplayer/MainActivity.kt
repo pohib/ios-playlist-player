@@ -794,7 +794,7 @@ class MainActivity : ComponentActivity() {
                 onPickFolder = { folderPicker.launch(null) },
                 onImportLink = { url ->
                     lifecycleScope.launch {
-                        val isVk = repository.isVkPlaylistLink(url) || repository.isVkTrackLink(url)
+                        val isVk = repository.isVkPlaylistLink(url) || repository.isVkTrackLink(url) || VkClient().isProfileLink(url)
                         val vkLinkWithoutKey = VkClient().isPlaylistLinkWithoutAccessKey(url)
                         val isAppleMusic = AppleMusicClient(appleMusicDeveloperToken).parseLink(url) != null
                         importMessage = when {
@@ -1743,7 +1743,7 @@ private fun PlaylistPlayerApp(
                     OutlinedTextField(
                         value = globalImportLink,
                         onValueChange = { globalImportLink = it },
-                        label = { Text("Ссылка на плейлист или трек") },
+                        label = { Text("Ссылка на профиль, плейлист или трек") },
                         placeholder = { Text("VK, Яндекс Музыка или Apple Music") },
                         singleLine = true
                     )
@@ -1861,7 +1861,7 @@ private fun ColumnScope.LibraryScreen(
             title = { Text("Импорт музыки по ссылке") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Вставь ссылку на публичный плейлист или трек VK, Яндекс Музыки или Apple Music.", color = Color.LightGray)
+                    Text("Вставь ссылку на публичный профиль VK, плейлист или трек VK, Яндекс Музыки или Apple Music.", color = Color.LightGray)
                     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Как скопировать ссылку VK для импорта", color = Color.White, fontWeight = FontWeight.SemiBold)
