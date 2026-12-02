@@ -78,12 +78,12 @@ class ListeningHistoryStoreTest {
 
 
     @Test
-    fun displaySettingsDefaultToVisibleAndPersistIndependently() {
+    fun displaySettingsDefaultToHiddenAndPersistIndependently() {
         val context = RuntimeEnvironment.getApplication() as Context
         val prefs = context.getSharedPreferences("history-display-settings-test", Context.MODE_PRIVATE)
 
         assertEquals(
-            ListeningHistoryDisplaySettings(showRecentTracks = true, showWeeklyStats = true),
+            ListeningHistoryDisplaySettings(showRecentTracks = false, showWeeklyStats = false),
             ListeningHistoryDisplayPreferences.read(prefs)
         )
 
