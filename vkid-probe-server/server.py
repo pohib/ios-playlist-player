@@ -202,7 +202,7 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def resolve_owner(profile, access_token):
-        match = re.search(r"(?:vk\\.com/)?(?:id|club|public)?(-?\\d+)", profile)
+        match = re.search(r"(?:vk\.com/)?(?:id|club|public)?(-?\\d+)", profile)
         if match:
             value = int(match.group(1))
             return -abs(value) if re.search(r"(?:club|public)", profile) else value
