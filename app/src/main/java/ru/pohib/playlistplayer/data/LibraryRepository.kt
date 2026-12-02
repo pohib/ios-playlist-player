@@ -405,7 +405,7 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         val playlistId = existing?.id ?: UUID.randomUUID().toString()
         val playlist = PlaylistEntity(
             id = playlistId,
-            title = imported.title,
+            title = existing?.title?.takeIf { it.isNotBlank() } ?: imported.title,
             sourceUrl = imported.sourceUrl,
             lastSyncedAt = System.currentTimeMillis(),
             removeMissingOnSync = existing?.removeMissingOnSync ?: false,
