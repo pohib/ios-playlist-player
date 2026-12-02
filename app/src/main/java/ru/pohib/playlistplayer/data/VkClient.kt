@@ -16,6 +16,18 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal fun parseProfileAudioIds(list: JSONArray): List<String> = buildList {
+    for (index in 0 until list.length()) {
+        val item = list.optJSONArray(index) ?: continue
+        if (item.length() < 14) continue
+        val audioId = item.optString(0)
+        val trackOwner = item.optString(1)
+        val hashes = item.optString(13).split("/")
+        if (audioId.toLongOrNull() == null || trackOwner.toLongOrNull() == null || hashes.size < 6) continue
+        add("${trackOwner}_${audioId}_${hashes[2]}_${hashes[5]}")
+    }
+}
+
 data class VkReference(val ownerId: String, val itemId: String, val accessKey: String? = null) {
     val canonicalPlaylistUrl: String
         get() = "https://vk.ru/audio_playlist${ownerId}_${itemId}" + (accessKey?.let { "/$it" } ?: "")
@@ -29,7 +41,12 @@ data class VkProfileRef(val screenName: String, val canonicalUrl: String)
 /** Public VK audio metadata importer. It deliberately does not persist or request a VK user password. */
 class VkClient {
     private val cookies = object : CookieJar {
-        private val values = mutableMapOf<String, List<Cookie>>()
+        private val values = mutableMapOf<String, List<Cookie>>().apply {
+            put("vk.ru", listOf(
+                Cookie.Builder().name("remixaudio_show_alert_today").value("0").domain("vk.ru").path("/").secure().build(),
+                Cookie.Builder().name("remixmdevice").value("1920/1080/2/!!-!!!!").domain("vk.ru").path("/").secure().build()
+            ))
+        }
         override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
             synchronized(values) { values[url.host] = (values[url.host].orEmpty() + cookies).distinctBy { it.name } }
         }
@@ -148,18 +165,7 @@ class VkClient {
         val first = payload.optJSONArray("data")?.optJSONObject(0)
             ?: throw IllegalStateException("VK вернул неизвестный формат списка музыки профиля.")
         val list = first.optJSONArray("list") ?: JSONArray()
-        val ids = buildList {
-            for (index in 0 until list.length()) {
-                val item = list.optJSONArray(index) ?: continue
-                if (item.length() < 14) continue
-                val audioId = item.optString(0)
-                val trackOwner = item.optString(1)
-                val hashes = item.optString(13).split("/")
-                if (audioId.toLongOrNull() == null || trackOwner.toLongOrNull() == null || hashes.size < 6) continue
-                add("${trackOwner}_${audioId}_${hashes[2]}_${hashes[5]}")
-            }
-        }
-        return VkAudioPage(ids, first.optBoolean("hasMore", false))
+        return VkAudioPage(parseProfileAudioIds(list), first.optBoolean("hasMore", false))
     }
 
     private fun decodeVkHtml(value: String): String =
