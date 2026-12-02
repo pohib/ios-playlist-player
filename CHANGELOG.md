@@ -1,8 +1,8 @@
-## Android — 2026-12-02 (VK import fix)
+## Android — 2026-12-02 (исправление импорта VK)
 
-### Fixed
-- Fixed VK API error 28 when importing music from public profiles. Audio lists are now loaded through VK's web audio endpoints instead of `execute.getMusicPage`.
-- Added batched audio metadata resolution while preserving track order and support for both user profiles and communities.
+### Исправлено
+- Исправлена ошибка API VK № 28 при импорте музыки из публичных профилей. Теперь аудиозаписи загружаются через веб-методы VK вместо вызова `execute.getMusicPage`.
+- Добавлено пакетное получение метаданных аудиозаписей с сохранением исходного порядка треков. Поддерживается импорт из профилей пользователей и сообществ.
 
 ## Android — 2026-12-01
 - Мини-плеер перенесён в overlay поверх контента; удалено занимающее место размещение в родительской колонке, последние строки списка прокручиваются под стеклянной карточкой.
