@@ -1934,7 +1934,6 @@ private fun PlaylistPlayerApp(
                             loginPending = vkProfileLoginPending,
                             profileLink = vkProfileLink,
                             onProfileLinkChange = { vkProfileLink = it },
-                            onSignIn = onVkProfileSignIn,
                             onImport = { onVkProfileImport(vkProfileLink.trim()); vkProfileLink = "" }
                         )
                     } else if (selected == 0) {
@@ -3286,7 +3285,6 @@ private fun VkProfileImportScreen(
     loginPending: Boolean,
     profileLink: String,
     onProfileLinkChange: (String) -> Unit,
-    onSignIn: () -> Unit,
     onImport: () -> Unit
 ) {
     Column(
@@ -3308,13 +3306,11 @@ private fun VkProfileImportScreen(
                 }
                 if (!userLabel.isNullOrBlank()) Text(userLabel, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 if (!connected) {
-                    Button(onClick = onSignIn, enabled = !loginPending, modifier = Modifier.fillMaxWidth()) {
-                        if (loginPending) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(if (loginPending) "Ожидаю вход…" else "Перейти к настройкам VK ID")
-                    }
+                    Text(
+                        if (loginPending) "Ожидаю подтверждения входа через VK ID…" else "Чтобы импортировать треки, сначала подключи VK ID в настройках приложения.",
+                        color = Color(0xFFFFC078),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
                 if (!authMessage.isNullOrBlank()) Text(authMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
             }
