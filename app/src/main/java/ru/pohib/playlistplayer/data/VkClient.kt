@@ -18,48 +18,6 @@ import kotlinx.coroutines.withContext
 
 internal fun hasVkAudioScope(scopes: Set<String>): Boolean = scopes.any { it.equals("audio", ignoreCase = true) }
 
-internal fun parseProfileAudioIds(list: JSONArray): List<String> = buildList {
-    for (index in 0 until list.length()) {
-        val item = list.optJSONArray(index) ?: continue
-        if (item.length() < 14) continue
-        val audioId = item.optString(0)
-        val trackOwner = item.optString(1)
-        val hashes = item.optString(13).split("/")
-        if (audioId.toLongOrNull() == null || trackOwner.toLongOrNull() == null || hashes.size < 6) continue
-        add("${trackOwner}_${audioId}_${hashes[2]}_${hashes[5]}")
-    }
-}
-
-private fun findProfileAudioSection(value: Any?, depth: Int = 0): JSONObject? {
-    if (depth > 6) return null
-    return when (value) {
-        is JSONObject -> {
-            if (value.optJSONArray("list") != null) value
-            else findProfileAudioSection(value.opt("data"), depth + 1)
-                ?: findProfileAudioSection(value.opt("payload"), depth + 1)
-        }
-        is JSONArray -> {
-            (0 until value.length()).asSequence()
-                .filterNot(value::isNull)
-                .mapNotNull { findProfileAudioSection(value.opt(it), depth + 1) }
-                .firstOrNull()
-        }
-        else -> null
-    }
-}
-
-internal fun profileAudioSection(payload: JSONObject): JSONObject {
-    val data = payload.optJSONArray("data")
-    if (data != null && (data.length() == 0 || data.isNull(0))) {
-        throw IllegalStateException("VK не предоставил анонимный доступ к списку аудиозаписей. Проверь доступность раздела без входа в аккаунт.")
-    }
-    return findProfileAudioSection(payload.opt("data"))
-        ?: findProfileAudioSection(payload.opt("payload"))
-        ?: throw IllegalStateException(
-            "VK изменил формат ответа списка музыки: не найден раздел data/payload с полем list (поля ответа: ${payload.keys().asSequence().asIterable().sorted().joinToString(", ").ifEmpty { "нет" }})."
-        )
-}
-
 data class VkReference(val ownerId: String, val itemId: String, val accessKey: String? = null) {
     val canonicalPlaylistUrl: String
         get() = "https://m.vk.ru/audio_playlist${ownerId}_${itemId}" + (accessKey?.let { "/$it" } ?: "")
@@ -70,7 +28,7 @@ data class VkPlaylistImport(val title: String, val sourceUrl: String, val tracks
 
 data class VkProfileRef(val screenName: String, val canonicalUrl: String)
 
-/** Public VK audio metadata importer. It deliberately does not persist or request a VK user password. */
+/** VK metadata importer: playlists keep the anonymous flow; profile audio requires a VK ID user token with the audio scope. */
 class VkClient {
     private val cookies = object : CookieJar {
         private val values = mutableMapOf<String, List<Cookie>>().apply {
@@ -171,8 +129,6 @@ class VkClient {
         return VkPlaylistImport(title, ref.canonicalPlaylistUrl, ordered)
     }
 
-    private data class VkAudioPage(val audioIds: List<String>, val hasMore: Boolean)
-
     private fun postWebAudio(values: Map<String, String>): JSONObject {
         if (!webAudioSessionReady) {
             synchronized(this) {
@@ -213,25 +169,6 @@ class VkClient {
                 .getOrElse { throw IllegalStateException("VK вернул не JSON при загрузке списка музыки. Возможно, сервер требует авторизацию.") }
         }
     }
-
-    private fun loadProfileAudioPage(ownerId: Long, offset: Int): VkAudioPage {
-        val payload = postWebAudio(mapOf(
-            "act" to "load_section",
-            "owner_id" to ownerId.toString(),
-            "playlist_id" to "-1",
-            "offset" to offset.toString(),
-            "type" to "playlist",
-            "access_hash" to "",
-            "is_loading_all" to "1"
-        ))
-        val first = profileAudioSection(payload)
-        val list = first.optJSONArray("list") ?: JSONArray()
-        return VkAudioPage(parseProfileAudioIds(list), first.optBoolean("hasMore", false))
-    }
-
-    private fun decodeVkHtml(value: String): String =
-        android.text.Html.fromHtml(value, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
-            .replace(Regex("\\s+"), " ").trim()
 
     fun importProfile(raw: String, accessToken: String, grantedScopes: Set<String>): VkPlaylistImport {
         require(accessToken.isNotBlank()) { "Сначала войди через VK ID." }
