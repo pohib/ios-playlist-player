@@ -689,7 +689,6 @@ struct AppSettingsView: View {
             .scrollContentBackground(.hidden)
             .background { AppBackground() }
             .listStyle(.insetGrouped)
-            .listSectionBackground(.hidden)
             .listRowBackground(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
                     .fill(LinearGradient(
