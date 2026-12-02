@@ -90,6 +90,9 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import ru.pohib.playlistplayer.data.PlaylistSelection
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -2191,7 +2194,7 @@ private fun ColumnScope.LibraryScreen(
                             onClick = { showBulkDeleteConfirmation = true },
                             enabled = selectedPlaylistIds.isNotEmpty()
                         ) {
-                            Icon(Icons.Default.Delete, "Удалить выбранные плейлисты",
+                            Icon(Icons.Default.DeleteOutline, "Удалить выбранные плейлисты",
                                 tint = if (selectedPlaylistIds.isNotEmpty()) Color(0xFFFF8297) else Color.Gray)
                         }
                     }
