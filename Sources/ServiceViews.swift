@@ -639,6 +639,46 @@ private enum UpdateInstaller: String, CaseIterable, Identifiable {
     static let sideStoreSourceURL = URL(string: "sidestore://source?url=https%3A%2F%2Fgithub.com%2Fpohib%2Fios-playlist-player%2Freleases%2Fdownload%2Fios-latest%2Faltstore-source.json")!
 }
 
+private struct SettingsGlassCard<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Text(title)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(Color.white.opacity(0.94))
+
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 19, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.055), Color.white.opacity(0.018)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .allowsHitTesting(false)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 19, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
+                .allowsHitTesting(false)
+        }
+        .shadow(color: Theme.accentB.opacity(0.10), radius: 16, y: 7)
+    }
+}
+
 struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var player: PlayerManager
@@ -674,31 +714,23 @@ struct AppSettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                statsSection
-                yandexLoginSection
-                spotifyLoginSection
-                updateSection
-                playbackSection
-                accentSection
-                appearanceSection
-                spectrumSection
-                resetSection
-                yandexAboutSection
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    statsSection
+                    yandexLoginSection
+                    spotifyLoginSection
+                    updateSection
+                    playbackSection
+                    accentSection
+                    appearanceSection
+                    spectrumSection
+                    resetSection
+                    yandexAboutSection
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
             }
-            .scrollContentBackground(.hidden)
             .background { AppBackground() }
-            .listStyle(.insetGrouped)
-            .listRowBackground(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(LinearGradient(
-                        colors: [Color.white.opacity(0.075), Color.white.opacity(0.028)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing
-                    ))
-                    .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .stroke(Color.white.opacity(0.075), lineWidth: 0.8))
-            )
-            .listSectionSeparator(.hidden)
             .tint(Theme.accentA)
             .textFieldStyle(GlassTextFieldStyle())
             .navigationTitle("Настройки")
@@ -715,7 +747,8 @@ struct AppSettingsView: View {
 
     @ViewBuilder
     private var statsSection: some View {
-                Section("Статистика прослушивания") {
+                SettingsGlassCard(title: "Статистика прослушивания") {
+                    VStack(alignment: .leading, spacing: 12) {
                     Toggle(isOn: $showRecentListening) {
                         Label("Недавно прослушанное", systemImage: "clock.arrow.circlepath")
                     }
@@ -726,12 +759,14 @@ struct AppSettingsView: View {
                     }
                     Text("Показывать сводку времени прослушивания и количества запусков за 7 дней.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
     }
 
     @ViewBuilder
     private var yandexLoginSection: some View {
-                Section("Вход в Яндекс Музыку") {
+                SettingsGlassCard(title: "Вход в Яндекс Музыку") {
+                    VStack(alignment: .leading, spacing: 12) {
                     if YandexCredentials.token == nil {
                         Button {
                             isSigningIn = true
@@ -793,12 +828,14 @@ struct AppSettingsView: View {
                     if let status {
                         Text(status).font(.footnote).foregroundStyle(.secondary)
                     }
+                    }
                 }
     }
 
     @ViewBuilder
     private var spotifyLoginSection: some View {
-                Section("Вход в Spotify") {
+                SettingsGlassCard(title: "Вход в Spotify") {
+                    VStack(alignment: .leading, spacing: 12) {
                     TextField("Spotify Client ID", text: $spotifyClientID)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -844,6 +881,7 @@ struct AppSettingsView: View {
                         }
                     }
                     spotifyStatusMessage
+                    }
                 }
     }
 
@@ -902,7 +940,8 @@ struct AppSettingsView: View {
 
     @ViewBuilder
     private var updateSection: some View {
-                Section("Обновление приложения") {
+                SettingsGlassCard(title: "Обновление приложения") {
+                    VStack(alignment: .leading, spacing: 12) {
                     Button {
                         checkForAppUpdates()
                     } label: {
@@ -943,12 +982,14 @@ struct AppSettingsView: View {
                     Text("iOS не устанавливает IPA самостоятельно. После скачивания открой файл через выбранный выше способ установки и следуй инструкции для него. Требования и порядок действий зависят от выбранного установщика.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    }
                 }
     }
 
     @ViewBuilder
     private var playbackSection: some View {
-                Section("Воспроизведение") {
+                SettingsGlassCard(title: "Воспроизведение") {
+                    VStack(alignment: .leading, spacing: 12) {
                     Picker("Скорость", selection: $player.playbackRate) {
                         ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
                             Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
@@ -959,23 +1000,27 @@ struct AppSettingsView: View {
                     } label: {
                         Label("Таймер сна", systemImage: "moon.zzz")
                     }
+                    }
                 }
     }
 
     @ViewBuilder
     private var accentSection: some View {
-                Section("Цвет акцента") {
+                SettingsGlassCard(title: "Цвет акцента") {
+                    VStack(alignment: .leading, spacing: 12) {
                     ForEach(AccentTheme.allCases) { option in
                         accentThemeButton(for: option)
                     }
                     Text("«По умолчанию» возвращает текущую розово-фиолетовую палитру приложения.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
     }
 
     @ViewBuilder
     private var appearanceSection: some View {
-                Section("Внешний вид и управление") {
+                SettingsGlassCard(title: "Внешний вид и управление") {
+                    VStack(alignment: .leading, spacing: 12) {
                     Toggle(isOn: $hapticsEnabled) {
                         Label("Тактильный отклик", systemImage: "hand.tap")
                     }
@@ -999,31 +1044,32 @@ struct AppSettingsView: View {
                     }
                     Text("Экран останется включённым, пока играет музыка. Настройка не влияет на блокировку вручную.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
     }
 
     @ViewBuilder
     private var spectrumSection: some View {
-                Section {
-                    Toggle(isOn: $miniSpectrumEnabled) {
-                        Label("Спектр в мини-плеере", systemImage: "waveform")
+                SettingsGlassCard(title: "Спектр-анализатор") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Toggle(isOn: $miniSpectrumEnabled) {
+                            Label("Спектр в мини-плеере", systemImage: "waveform")
+                        }
+                        Toggle(isOn: $playlistSpectrumEnabled) {
+                            Label("Спектр в списке треков", systemImage: "music.note.list")
+                        }
+                        Toggle(isOn: $fullSpectrumEnabled) {
+                            Label("Спектр в полном плеере", systemImage: "slider.horizontal.3")
+                        }
+                        Text("Выбирай, где показывать анимированный спектр. Чтобы отключить его везде, выключи все три пункта. По умолчанию он включён только в полном плеере.")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                    Toggle(isOn: $playlistSpectrumEnabled) {
-                        Label("Спектр в списке треков", systemImage: "music.note.list")
-                    }
-                    Toggle(isOn: $fullSpectrumEnabled) {
-                        Label("Спектр в полном плеере", systemImage: "slider.horizontal.3")
-                    }
-                    Text("Выбирай, где показывать анимированный спектр. Чтобы отключить его везде, выключи все три пункта. По умолчанию он включён только в полном плеере.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } header: {
-                    Text("Спектр-анализатор")
                 }
     }
 
     @ViewBuilder
     private var resetSection: some View {
-                Section {
+                SettingsGlassCard(title: "Сброс") {
                     Button("Сбросить настройки приложения", role: .destructive) {
                         hapticsEnabled = true
                         keepScreenAwake = false
@@ -1041,9 +1087,11 @@ struct AppSettingsView: View {
 
     @ViewBuilder
     private var yandexAboutSection: some View {
-                Section("О Яндекс Музыке") {
+                SettingsGlassCard(title: "О Яндекс Музыке") {
+                    VStack(alignment: .leading, spacing: 12) {
                     Text("Полное воспроизведение и офлайн-загрузка зависят от возможностей аккаунта и доступности треков в Яндекс Музыке.")
                         .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
     }
 
