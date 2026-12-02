@@ -227,10 +227,14 @@ final class VKClient {
         }
         if let err = obj["error"] as? [String: Any] {
             let code = Self.int(err["error_code"]) ?? -1
+            let detail = (err["error_msg"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             if [5, 15, 18, 203].contains(code) {
                 throw AppError(message: "VK не разрешил доступ к аудио. Проверь, что профиль или плейлист публичный.")
             }
-            throw AppError(message: "VK API вернул ошибку \(code).")
+            if code == 28 {
+                throw AppError(message: "VK отклонил авторизацию приложения для метода \(method): \(detail ?? "ключ приложения недоступен").")
+            }
+            throw AppError(message: "VK API вернул ошибку \(code) для метода \(method)\(detail.map { ": \(String($0.prefix(180)))" } ?? "").")
         }
         return obj
     }
