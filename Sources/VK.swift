@@ -504,10 +504,23 @@ final class VKClient {
 
     
     func streamInfo(audioId: String) async throws -> (url: URL, format: String) {
-        guard audioId.range(of: #"^-?\d+_\d+(?:_[A-Za-z0-9]+)?$"#, options: .regularExpression) != nil else {
+        guard audioId.range(of: #"^-?\d+_\d+(?:_[A-Za-z0-9]+){0,2}$"#, options: .regularExpression) != nil else {
             throw AppError(message: "Некорректный идентификатор аудиозаписи VK.")
         }
-        let payload = try await call("audio.getById", ["audios": audioId])
+        let parts = audioId.split(separator: "_")
+        if parts.count == 4 {
+            let webPayload = try await postWebAudio(["act": "reload_audio", "ids": audioId])
+            let data = webPayload["data"] as? [[Any]]
+            let row = (data?.first as? [[Any]])?.first
+            let candidate = row.flatMap { $0.count > 2 ? Self.string($0[2]) : nil }
+            if let value = candidate, !value.contains("audio_api_unavailable"),
+               let url = URL(string: value), url.scheme == "https" {
+                return (url, value.contains(".m3u8") ? "hls_ts" : "mp3")
+            }
+        }
+        let apiAudioID = parts.prefix(2).joined(separator: "_")
+            + (parts.count >= 3 ? "_\(parts[2])" : "")
+        let payload = try await call("audio.getById", ["audios": apiAudioID])
         guard let item = Self.items(payload).first else {
             throw AppError(message: "VK не вернул аудиозапись. Возможно, она недоступна.")
         }
@@ -515,8 +528,8 @@ final class VKClient {
         for format in ["mp3", "hls_ts"] {
             var candidate = streams.first { ($0["type"] as? String) == format }?["url"] as? String
             if (candidate ?? "").isEmpty, format == "mp3" { candidate = item["url"] as? String }
-            if let s = candidate?.trimmingCharacters(in: .whitespaces), !s.isEmpty,
-               let url = URL(string: s), url.scheme == "https" {
+            if let value = candidate?.trimmingCharacters(in: .whitespaces), !value.isEmpty,
+               let url = URL(string: value), url.scheme == "https" {
                 return (url, format)
             }
         }
@@ -525,8 +538,6 @@ final class VKClient {
         }
         throw AppError(message: "VK не предоставил аудиопоток для этой композиции.")
     }
-
-    
 
     private static func int(_ v: Any?) -> Int? {
         if let i = v as? Int { return i }
