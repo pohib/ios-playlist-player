@@ -1,0 +1,188 @@
+package ru.pohib.playlistplayer.data
+
+import android.content.Context
+import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import okhttp3.FormBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class SpotifyTokens(
+    val accessToken: String,
+    val refreshToken: String?,
+    val expiresAtMillis: Long
+)
+
+data class SpotifyPendingAuth(val state: String, val verifier: String)
+
+object SpotifyPkce {
+    private val random = SecureRandom()
+
+    fun randomUrlSafe(byteCount: Int = 32): String {
+        require(byteCount in 32..96)
+        val bytes = ByteArray(byteCount).also(random::nextBytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    fun challenge(verifier: String): String {
+        require(verifier.length in 43..128)
+        val digest = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+        return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    fun authorizationUrl(clientId: String, redirectUri: String, state: String, verifier: String): String {
+        require(clientId.isNotBlank())
+        val challenge = challenge(verifier)
+        return Uri.parse("https://accounts.spotify.com/authorize").buildUpon()
+            .appendQueryParameter("client_id", clientId.trim())
+            .appendQueryParameter("response_type", "code")
+            .appendQueryParameter("redirect_uri", redirectUri)
+            .appendQueryParameter("scope", "playlist-read-private playlist-read-collaborative user-library-read user-read-private")
+            .appendQueryParameter("state", state)
+            .appendQueryParameter("code_challenge_method", "S256")
+            .appendQueryParameter("code_challenge", challenge)
+            .build().toString()
+    }
+}
+
+/** Spotify OAuth credentials and the short-lived PKCE verifier are encrypted with Android Keystore. */
+object SpotifyTokenStore {
+    private const val PREFS = "spotify_secure_tokens"
+    private const val BUNDLE_KEY = "encrypted_bundle"
+    private const val KEY_ALIAS = "playlist_player_spotify_oauth_v1"
+
+    private fun secretKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .setUserAuthenticationRequired(false)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun readBundle(context: Context): JSONObject {
+        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(BUNDLE_KEY, null)
+            ?: return JSONObject()
+        return runCatching {
+            val bytes = Base64.decode(encoded, Base64.NO_WRAP)
+            require(bytes.size > 12)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+            JSONObject(String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8))
+        }.getOrElse { JSONObject() }
+    }
+
+    private fun writeBundle(context: Context, bundle: JSONObject) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encoded = Base64.encodeToString(cipher.iv + cipher.doFinal(bundle.toString().toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(BUNDLE_KEY, encoded).commit()) {
+            "Не удалось сохранить защищённые данные Spotify."
+        }
+    }
+
+    fun savePending(context: Context, pending: SpotifyPendingAuth) {
+        val bundle = readBundle(context)
+        bundle.put("pending_state", pending.state).put("pending_verifier", pending.verifier)
+        writeBundle(context, bundle)
+    }
+
+    fun consumePending(context: Context): SpotifyPendingAuth? {
+        val bundle = readBundle(context)
+        val state = bundle.optString("pending_state").takeIf(String::isNotBlank)
+        val verifier = bundle.optString("pending_verifier").takeIf(String::isNotBlank)
+        bundle.remove("pending_state")
+        bundle.remove("pending_verifier")
+        writeBundle(context, bundle)
+        return if (state != null && verifier != null) SpotifyPendingAuth(state, verifier) else null
+    }
+
+    fun save(context: Context, tokens: SpotifyTokens) {
+        require(tokens.accessToken.isNotBlank())
+        val bundle = readBundle(context)
+        bundle.put("access_token", tokens.accessToken)
+            .put("refresh_token", tokens.refreshToken ?: JSONObject.NULL)
+            .put("expires_at", tokens.expiresAtMillis)
+        writeBundle(context, bundle)
+    }
+
+    fun read(context: Context): SpotifyTokens? {
+        val bundle = readBundle(context)
+        val access = bundle.optString("access_token").takeIf(String::isNotBlank) ?: return null
+        return SpotifyTokens(
+            accessToken = access,
+            refreshToken = bundle.optString("refresh_token").takeIf { it.isNotBlank() && it != "null" },
+            expiresAtMillis = bundle.optLong("expires_at", 0L)
+        )
+    }
+
+    fun clear(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(BUNDLE_KEY).apply()
+    }
+}
+
+class SpotifyOAuthClient(
+    private val http: OkHttpClient = OkHttpClient.Builder()
+        .callTimeout(30, TimeUnit.SECONDS).connectTimeout(15, TimeUnit.SECONDS).build()
+) {
+    companion object {
+        const val REDIRECT_URI = "ru.pohib.playlistplayer://spotify-callback"
+    }
+
+    fun begin(context: Context, clientId: String): String {
+        require(clientId.isNotBlank()) { "Сначала укажи Spotify Client ID в настройках." }
+        val pending = SpotifyPendingAuth(SpotifyPkce.randomUrlSafe(), SpotifyPkce.randomUrlSafe(48))
+        SpotifyTokenStore.savePending(context, pending)
+        return SpotifyPkce.authorizationUrl(clientId, REDIRECT_URI, pending.state, pending.verifier)
+    }
+
+    fun complete(context: Context, clientId: String, callback: Uri): SpotifyTokens {
+        val pending = SpotifyTokenStore.consumePending(context)
+            ?: throw IllegalStateException("Запрос входа Spotify устарел. Начни авторизацию заново.")
+        val returnedState = callback.getQueryParameter("state")
+        require(returnedState == pending.state) { "Проверка state Spotify не пройдена. Повтори вход." }
+        callback.getQueryParameter("error")?.let { throw IllegalStateException("Spotify отклонил авторизацию: $it") }
+        val code = callback.getQueryParameter("code")
+            ?: throw IllegalStateException("Spotify не вернул authorization code.")
+        val body = FormBody.Builder()
+            .add("client_id", clientId.trim())
+            .add("grant_type", "authorization_code")
+            .add("code", code)
+            .add("redirect_uri", REDIRECT_URI)
+            .add("code_verifier", pending.verifier)
+            .build()
+        val request = Request.Builder().url("https://accounts.spotify.com/api/token").post(body).build()
+        http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val error = runCatching { JSONObject(raw).optString("error_description").ifBlank { JSONObject(raw).optString("error") } }.getOrNull()
+                throw IllegalStateException(error?.takeIf(String::isNotBlank) ?: "Не удалось получить токен Spotify (HTTP ${response.code}).")
+            }
+            val json = JSONObject(raw)
+            val access = json.optString("access_token")
+            require(access.isNotBlank()) { "Spotify вернул пустой access token." }
+            return SpotifyTokens(
+                accessToken = access,
+                refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() && it != "null" },
+                expiresAtMillis = System.currentTimeMillis() + json.optLong("expires_in", 3600L).coerceAtLeast(0L) * 1000L
+            ).also { SpotifyTokenStore.save(context, it) }
+        }
+    }
+}
