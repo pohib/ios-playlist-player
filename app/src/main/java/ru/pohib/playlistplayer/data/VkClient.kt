@@ -30,7 +30,7 @@ internal fun parseProfileAudioIds(list: JSONArray): List<String> = buildList {
 
 data class VkReference(val ownerId: String, val itemId: String, val accessKey: String? = null) {
     val canonicalPlaylistUrl: String
-        get() = "https://vk.ru/audio_playlist${ownerId}_${itemId}" + (accessKey?.let { "/$it" } ?: "")
+        get() = "https://m.vk.ru/audio_playlist${ownerId}_${itemId}" + (accessKey?.let { "/$it" } ?: "")
     val audioId: String get() = "${ownerId}_${itemId}" + (accessKey?.let { "_$it" } ?: "")
 }
 
@@ -141,7 +141,7 @@ class VkClient {
         if (!webAudioSessionReady) {
             synchronized(this) {
                 if (!webAudioSessionReady) {
-                    val boot = Request.Builder().url("https://vk.ru/").header("User-Agent", USER_AGENT).get().build()
+                    val boot = Request.Builder().url("https://m.vk.ru/").header("User-Agent", USER_AGENT).get().build()
                     runCatching { http.newCall(boot).execute().close() }
                     webAudioSessionReady = true
                 }
@@ -151,10 +151,10 @@ class VkClient {
             values.forEach { (key, value) -> add(key, value) }
         }.build()
         val request = Request.Builder()
-            .url("https://vk.ru/audio")
+            .url("https://m.vk.ru/audio")
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json, text/javascript, */*; q=0.01")
-            .header("Referer", "https://vk.ru/")
+            .header("Referer", "https://m.vk.ru/")
             .header("X-Requested-With", "XMLHttpRequest")
             .post(form)
             .build()
@@ -298,10 +298,10 @@ class VkClient {
     }
 
     private fun ensureAnonymousToken(): String {
-        val boot = Request.Builder().url("https://vk.ru/").header("User-Agent", USER_AGENT).get().build()
+        val boot = Request.Builder().url("https://m.vk.ru/").header("User-Agent", USER_AGENT).get().build()
         runCatching { http.newCall(boot).execute().close() }
         val modal = Request.Builder().url("https://vk.ru/al_index.php?act=modals")
-            .header("User-Agent", USER_AGENT).header("Referer", "https://vk.ru/")
+            .header("User-Agent", USER_AGENT).header("Referer", "https://m.vk.ru/")
             .header("X-Requested-With", "XMLHttpRequest")
             .post(FormBody.Builder().add("act", "modals").add("al", "1").add("module", "audio").build()).build()
         runCatching { http.newCall(modal).execute().close() }
@@ -314,7 +314,7 @@ class VkClient {
             .add("app_id", CLIENT_ID)
             .build()
         val request = Request.Builder().url("https://login.vk.ru/?act=get_anonym_token")
-            .header("User-Agent", USER_AGENT).header("Referer", "https://vk.ru/")
+            .header("User-Agent", USER_AGENT).header("Referer", "https://m.vk.ru/")
             .post(form).build()
         val json = execute(request)
         val data = json.optJSONObject("data")
@@ -339,7 +339,7 @@ class VkClient {
             .url("https://web.api.vk.ru/method/$method?v=5.289&client_id=$CLIENT_ID")
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json")
-            .header("Referer", "https://vk.ru/")
+            .header("Referer", "https://m.vk.ru/")
             .post(body).build()
         val result = execute(request)
         val error = result.optJSONObject("error")
