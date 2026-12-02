@@ -470,8 +470,6 @@ class MainActivity : ComponentActivity() {
                 recentPlayedTracks = recentPlayedTracks,
                 weeklyListeningSeconds = weeklyListeningSeconds,
                 weeklyTrackStarts = weeklyTrackStarts,
-                showRecentTracks = showRecentTracks,
-                showWeeklyStats = showWeeklyStats,
                 yandexConnected = yandexConnected,
                 spotifyClientId = spotifyClientId,
                 spotifyConnected = spotifyConnected,
