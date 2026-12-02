@@ -1864,7 +1864,9 @@ private fun ColumnScope.LibraryScreen(
                     Text("Вставь ссылку на публичный профиль VK, плейлист или трек VK, Яндекс Музыки или Apple Music.", color = Color.LightGray)
                     Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Как скопировать ссылку VK для импорта", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Импорт публичного профиля VK", color = Color.White, fontWeight = FontWeight.SemiBold)
+                            Text("Для профиля просто вставь ссылку на страницу пользователя или сообщества, например vk.com/durov. Импортируются аудиозаписи, которые VK показывает без авторизации.", color = Color.LightGray)
+                            Text("Импорт плейлиста VK", color = Color.White, fontWeight = FontWeight.SemiBold)
                             Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Копировать».", color = Color.LightGray)
                             Text("Нужная ссылка выглядит так:", color = Color.LightGray)
                             Text("https://vk.ru/audio-192178570_456239073_4c158d1a31d9286725", color = AccentColor)
@@ -1874,7 +1876,7 @@ private fun ColumnScope.LibraryScreen(
                         value = playlistLink,
                         onValueChange = { playlistLink = it },
                         label = { Text("Ссылка на плейлист или трек") },
-                        placeholder = { Text("vk.ru/audio-… или music.yandex.ru/…") },
+                        placeholder = { Text("vk.ru/id… / audio-… или music.yandex.ru/…") },
                         singleLine = true
                     )
                     if (missingVkAccessKey) {
