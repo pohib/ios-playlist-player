@@ -62,7 +62,7 @@ def localize_subject(subject: str, prefix: str, category_hint: str | None = None
     if key in known:
         return known[key]
     conventional = re.match(
-        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\((?P<scope>[^)]+)\))?(?:!)?:\s*(?P<subject>.+)$",
+        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\([^)]*\))?!:", commit.subject
         normalized
     )
     scope = conventional.group("scope").lower() if conventional and conventional.group("scope") else ""
@@ -81,7 +81,7 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
     lowered = text.lower()
     if "[skip release]" in lowered or "no-release" in lowered:
         return None, "Changed", ""
-    explicit_bump = re.search(r"\\bbump\\b", lowered)
+    explicit_bump = re.search(r"\bbump\b", lowered)
     breaking = re.search(r"(?im)^BREAKING CHANGE:", commit.body) or re.match(
         r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\\([^)]*\\))?!:", commit.subject
     )
