@@ -75,7 +75,6 @@ class ListeningHistoryStoreTest {
         history.startSession(track(), now = 100L)
         assertEquals("track-1", history.recentTracks().single().id)
     }
-}
 
 
     @Test
@@ -106,3 +105,4 @@ class ListeningHistoryStoreTest {
             ListeningHistoryDisplayPreferences.read(prefs)
         )
     }
+}
