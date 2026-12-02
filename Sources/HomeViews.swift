@@ -613,7 +613,7 @@ struct PlaylistsView: View {
                 Text("Твоя музыка начинается здесь")
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                Text("Создай библиотеку: добавь отдельные аудиофайлы, импортируй папку или перенеси плейлист из VK и Яндекс Музыки.")
+                Text("Создай библиотеку: добавь аудиофайлы, импортируй музыку из публичного профиля VK или перенеси плейлист из VK и Яндекс Музыки.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
