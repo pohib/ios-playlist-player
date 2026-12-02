@@ -115,6 +115,17 @@ enum VKURL {
 
 
 
+private final class VKNoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection newRequest: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+}
+
 final class VKClient {
     static let shared = VKClient()
     static let userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -128,6 +139,7 @@ final class VKClient {
     private let batchSize = 50
 
     private let session: URLSession
+    private let webAudioSession: URLSession
     private var token: String?
     private var tokenExpiresAt: TimeInterval = 0
     private var referer = "https://vk.ru/"
@@ -146,6 +158,15 @@ final class VKClient {
             storage.setCookies(cookies, for: URL(string: "https://m.vk.ru/")!, mainDocumentURL: URL(string: "https://m.vk.ru/")!)
         }
         session = URLSession(configuration: config)
+
+        let webAudioConfig = URLSessionConfiguration.ephemeral
+        webAudioConfig.httpShouldSetCookies = true
+        webAudioConfig.httpCookieStorage = config.httpCookieStorage
+        webAudioSession = URLSession(
+            configuration: webAudioConfig,
+            delegate: VKNoRedirectDelegate(),
+            delegateQueue: nil
+        )
     }
 
     
@@ -350,7 +371,7 @@ final class VKClient {
             boot.setValue(Self.userAgent, forHTTPHeaderField: "User-Agent")
             boot.setValue("text/html", forHTTPHeaderField: "Accept")
             do {
-                let (_, response) = try await session.data(for: boot)
+                let (_, response) = try await webAudioSession.data(for: boot)
                 guard let http = response as? HTTPURLResponse,
                       (200..<300).contains(http.statusCode),
                       http.url?.host?.lowercased() == "m.vk.ru" else {
@@ -375,12 +396,15 @@ final class VKClient {
         request.setValue("XMLHttpRequest", forHTTPHeaderField: "X-Requested-With")
         request.setValue("application/json, text/javascript, */*; q=0.01", forHTTPHeaderField: "Accept")
         do {
-            let (data, response) = try await session.data(for: request)
+            let (data, response) = try await webAudioSession.data(for: request)
             guard let http = response as? HTTPURLResponse else {
                 throw AppError(message: "VK вернул ответ без HTTP-статуса при загрузке музыки.")
             }
             guard http.url?.host?.lowercased() == "m.vk.ru" else {
                 throw AppError(message: "VK перенаправил запрос музыки на другой раздел. Возможно, требуется вход в аккаунт.")
+            }
+            if (300..<400).contains(http.statusCode) {
+                throw AppError(message: "VK перенаправил запрос музыки на страницу авторизации. Анонимный доступ к разделу профиля не подтверждён.")
             }
             guard (200..<300).contains(http.statusCode) else {
                 throw AppError(message: "VK вернул HTTP \(http.statusCode) при загрузке списка музыки.")
