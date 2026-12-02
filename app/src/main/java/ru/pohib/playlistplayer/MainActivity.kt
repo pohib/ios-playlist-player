@@ -4806,6 +4806,17 @@ private fun QueueDialog(
     hapticsEnabled: Boolean
 ) {
     val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        if (currentIndex in tracks.indices) {
+            listState.scrollToItem(currentIndex)
+            val layout = listState.layoutInfo
+            val currentItem = layout.visibleItemsInfo.firstOrNull { it.index == currentIndex }
+            if (currentItem != null) {
+                val centeredOffset = queueCenterScrollOffset(layout.viewportSize.height, currentItem.size)
+                listState.scrollToItem(currentIndex, centeredOffset)
+            }
+        }
+    }
     val dragScope = rememberCoroutineScope()
     var draggedIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableStateOf(0f) }
