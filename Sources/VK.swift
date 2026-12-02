@@ -356,7 +356,7 @@ final class VKClient {
             displayName = (details?["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         }
 
-        let pageSize = 600
+        let pageSize = 100
         var offset = 0
         var reportedCount: Int?
         var tracks: [Track] = []
