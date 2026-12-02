@@ -1,4 +1,8 @@
-## Android — 2026-12-02 (исправление импорта VK)
+## Android — 2026-12-02
+
+### Добавлено
+- Добавлены выбор нескольких плейлистов, выбор всех доступных плейлистов и массовое удаление с подтверждением. Избранное исключено из массового удаления.
+- Логика выбора плейлистов вынесена в отдельный модуль и покрыта модульными тестами.
 
 ### Исправлено
 - Исправлена ошибка API VK № 28 при импорте музыки из публичных профилей. Теперь аудиозаписи загружаются через веб-методы VK вместо вызова `execute.getMusicPage`.
@@ -12,9 +16,9 @@
 - Переработан мини-плеер: полупрозрачная стеклянная поверхность с видимым под ней контентом библиотеки, акцентной рамкой и плавающей тенью; убран внешний нижний отступ.
 - Восстановлен прежний способ установки APK через ACTION_INSTALL_PACKAGE и прямой startActivity: сохранены FileProvider URI, ClipData и разрешения чтения, добавлен прежний FLAG_ACTIVITY_NEW_TASK. Удалён Activity Result / EXTRA_RETURN_RESULT, после появления которого пользователь стал получать закрытие установщика без подтверждения.
 
-- Android EQ: added one-tap reset to flat gains/default frequencies/Q and a measured real-time FFT overlay behind the interactive EQ response curve; opening EQ requests capture and closing it releases capture unless a spectrum surface is enabled.
-- Android mini-player: restored its rounded gradient surface while keeping the area outside and below the player transparent; no separate rectangular backing or frame.
-- Android updater: removed `FLAG_ACTIVITY_NEW_TASK` from the Activity Result installer Intent so Android can return the installation result to the app; added a regression assertion for the flag.
+- Эквалайзер Android: добавлен сброс одним нажатием к нейтральным значениям усиления, стандартным частотам и добротности (Q). За интерактивной кривой эквалайзера отображается спектр FFT, измеряемый в реальном времени. При открытии эквалайзера запрашивается захват аудио, а при закрытии он отключается, если ни одна другая поверхность спектра не активна.
+- Мини-плеер Android: восстановлена скруглённая градиентная поверхность; область за пределами карточки и под ней остаётся прозрачной. Отдельная прямоугольная подложка и рамка не используются.
+- Обновление Android: из Intent установщика, запускаемого через Activity Result API, удалён флаг `FLAG_ACTIVITY_NEW_TASK`, чтобы Android мог вернуть результат установки в приложение. Добавлена регрессионная проверка отсутствия этого флага.
 - Android updater: установка запускается через Activity Result API с `EXTRA_RETURN_RESULT`; статус/ошибка системного установщика отображаются в настройках, а APK сохраняется для повторной попытки при отмене или сбое. Удалена подложка и рамка мини-плеера — остаются только обложка, текст, управление и прогресс.
 - Android MediaSession: включено управление audio focus через Media3 и автоматическую паузу при отключении наушников; lifecycle regression test проверяет media/music AudioAttributes и освобождение сервиса.
 - Android updater: отделено построение install Intent от FileProvider, чтобы unit-тесты проверяли передачу content URI без имитации Android manifest/provider; устранена причина падения Robolectric.
