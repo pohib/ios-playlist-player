@@ -518,10 +518,12 @@ final class VKClient {
                 return (url, value.contains(".m3u8") ? "hls_ts" : "mp3")
             }
         }
-        let apiAudioID = parts.prefix(2).joined(separator: "_")
-            + (parts.count >= 3 ? "_\(parts[2])" : "")
-        let payload = try await call("audio.getById", ["audios": apiAudioID])
-        guard let item = Self.items(payload).first else {
+        let apiAudioIDs = [parts.prefix(3).joined(separator: "_"), parts.prefix(2).joined(separator: "_")]
+        var item: [String: Any]?
+        for candidate in apiAudioIDs where item == nil {
+            item = try? Self.items(call("audio.getById", ["audios": candidate])).first
+        }
+        guard let item else {
             throw AppError(message: "VK не вернул аудиозапись. Возможно, она недоступна.")
         }
         let streams = item["audio_streams"] as? [[String: Any]] ?? []
