@@ -12,4 +12,11 @@ object PlaylistSelection {
 
     fun retainAvailable(selected: Set<String>, availableIds: Collection<String>): Set<String> =
         selected.intersect(availableIds.toSet())
+
+    /** Pins every selected playlist if at least one is currently unpinned; otherwise unpins all. */
+    fun targetPinnedState(selectedPinnedStates: Collection<Boolean>): Boolean? = when {
+        selectedPinnedStates.isEmpty() -> null
+        selectedPinnedStates.any { !it } -> true
+        else -> false
+    }
 }
