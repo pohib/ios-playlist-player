@@ -81,7 +81,9 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
     lowered = text.lower()
     if "[skip release]" in lowered or "no-release" in lowered:
         return None, "Changed", ""
-    explicit_bump = re.search(r"\bbump\b", lowered)
+    explicit_bump = re.search(r"\bbump\s*:\s*(major|minor|patch)\b", lowered) or re.match(
+        r"^bump(?:\s|$)", commit.subject.lower()
+    )
     breaking = re.search(r"(?im)^BREAKING CHANGE:", commit.body) or bool(
         re.match(r"^[^:]+!:", commit.subject)
     )
