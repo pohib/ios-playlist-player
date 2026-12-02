@@ -56,6 +56,7 @@ class ReleaseVersionTests(unittest.TestCase):
         notes = "\n".join(["## 1.5.5", "", "### Добавлено", "- Новая функция.", ""])
         result = prepend_changelog(original, notes)
         self.assertTrue(result.startswith("\n".join(["# Журнал изменений", "", "## 1.5.5"])))
+        self.assertNotIn("# Журнал изменений\n\n\n", result)
         self.assertIn("\n".join(["## 1.5.4", "", "Старые заметки"]), result)
 
     def test_english_changelog_heading_remains_supported(self):
@@ -63,6 +64,7 @@ class ReleaseVersionTests(unittest.TestCase):
         notes = "\n".join(["## 1.5.5", "", "### Added", "- New feature.", ""])
         result = prepend_changelog(original, notes)
         self.assertTrue(result.startswith("\n".join(["# Changelog", "", "## 1.5.5"])))
+        self.assertNotIn("# Changelog\n\n\n", result)
         self.assertIn("\n".join(["## 1.5.4", "", "Old notes"]), result)
 
     def test_changelog_without_supported_heading_fails_clearly(self):
