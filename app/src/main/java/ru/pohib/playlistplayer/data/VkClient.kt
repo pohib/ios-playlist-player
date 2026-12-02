@@ -28,18 +28,34 @@ internal fun parseProfileAudioIds(list: JSONArray): List<String> = buildList {
     }
 }
 
+private fun findProfileAudioSection(value: Any?, depth: Int = 0): JSONObject? {
+    if (depth > 6) return null
+    return when (value) {
+        is JSONObject -> {
+            if (value.optJSONArray("list") != null) value
+            else findProfileAudioSection(value.opt("data"), depth + 1)
+                ?: findProfileAudioSection(value.opt("payload"), depth + 1)
+        }
+        is JSONArray -> {
+            (0 until value.length()).asSequence()
+                .filterNot(value::isNull)
+                .mapNotNull { findProfileAudioSection(value.opt(it), depth + 1) }
+                .firstOrNull()
+        }
+        else -> null
+    }
+}
+
 internal fun profileAudioSection(payload: JSONObject): JSONObject {
     val data = payload.optJSONArray("data")
-        ?: throw IllegalStateException("VK вернул ответ без данных аудиозаписей. Возможно, сервер запросил авторизацию.")
-    if (data.length() == 0 || data.isNull(0)) {
+    if (data != null && (data.length() == 0 || data.isNull(0))) {
         throw IllegalStateException("VK не предоставил анонимный доступ к списку аудиозаписей. Проверь доступность раздела без входа в аккаунт.")
     }
-    val section = data.optJSONObject(0)
-        ?: throw IllegalStateException("VK вернул неизвестный формат раздела аудиозаписей.")
-    if (!section.has("list") || section.optJSONArray("list") == null) {
-        throw IllegalStateException("VK вернул раздел аудиозаписей без списка. Возможно, изменилась структура ответа.")
-    }
-    return section
+    return findProfileAudioSection(payload.opt("data"))
+        ?: findProfileAudioSection(payload.opt("payload"))
+        ?: throw IllegalStateException(
+            "VK изменил формат ответа списка музыки: не найден раздел data/payload с полем list (поля ответа: ${payload.keys().asSequence().asIterable().sorted().joinToString(", ").ifEmpty { "нет" }})."
+        )
 }
 
 data class VkReference(val ownerId: String, val itemId: String, val accessKey: String? = null) {
