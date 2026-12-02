@@ -384,8 +384,11 @@ final class VKClient {
         if let reportedCount, reportedCount > maxTracks {
             throw AppError(message: "В профиле больше \(maxTracks) аудиозаписей. Импортируй публичный плейлист VK.")
         }
-        let unique = Dictionary(tracks.map { ($0.vkKey ?? UUID().uuidString, $0) }, uniquingKeysWith: { first, _ in first }).values
-        let ordered = Array(unique)
+        var seenAudioKeys = Set<String>()
+        let ordered = tracks.filter { track in
+            guard let key = track.vkKey else { return true }
+            return seenAudioKeys.insert(key).inserted
+        }
         guard !ordered.isEmpty else {
             throw AppError(message: "VK не предоставил публичные аудиозаписи этого профиля. Проверь настройки приватности и доступность раздела «Музыка».")
         }
