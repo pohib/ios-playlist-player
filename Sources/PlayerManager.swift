@@ -165,6 +165,8 @@ final class PlayerManager: ObservableObject {
 
     private func pauseNow() {
         playbackIntent = false
+        persistListeningHistory()
+        refreshListeningSummary()
         if isAppleMusicActive {
             appleMusicPlayer.pause()
             isPlaying = false
