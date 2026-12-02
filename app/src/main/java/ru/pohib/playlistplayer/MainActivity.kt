@@ -193,6 +193,8 @@ import ru.pohib.playlistplayer.playback.PlaybackService
 import ru.pohib.playlistplayer.playback.PlaybackQueueState
 import ru.pohib.playlistplayer.playback.PlaybackQueueStateStore
 import ru.pohib.playlistplayer.playback.ListeningHistoryStore
+import ru.pohib.playlistplayer.playback.ListeningHistoryDisplayPreferences
+import ru.pohib.playlistplayer.playback.ListeningHistoryDisplaySettings
 import ru.pohib.playlistplayer.playback.AudioEffectsController
 import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
 import ru.pohib.playlistplayer.playback.ParametricEqParameters
@@ -375,8 +377,9 @@ class MainActivity : ComponentActivity() {
         loadEqualizerSettings()
         getSharedPreferences("app-preferences", MODE_PRIVATE).also { prefs ->
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true)
-            showRecentTracks = prefs.getBoolean("listening_show_recent_tracks", true)
-            showWeeklyStats = prefs.getBoolean("listening_show_weekly_stats", true)
+            val listeningDisplay = ListeningHistoryDisplayPreferences.read(prefs)
+            showRecentTracks = listeningDisplay.showRecentTracks
+            showWeeklyStats = listeningDisplay.showWeeklyStats
             val legacySpectrumEnabled = prefs.getBoolean("spectrum_enabled", false)
             spectrumLibraryEnabled = prefs.getBoolean("spectrum_library_enabled", legacySpectrumEnabled)
             spectrumMiniPlayerEnabled = prefs.getBoolean("spectrum_mini_enabled", legacySpectrumEnabled)
@@ -434,11 +437,17 @@ class MainActivity : ComponentActivity() {
                 },
                 onShowRecentTracksChange = { enabled ->
                     showRecentTracks = enabled
-                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("listening_show_recent_tracks", enabled).apply()
+                    ListeningHistoryDisplayPreferences.write(
+                        getSharedPreferences("app-preferences", MODE_PRIVATE),
+                        ListeningHistoryDisplaySettings(showRecentTracks = enabled, showWeeklyStats = showWeeklyStats)
+                    )
                 },
                 onShowWeeklyStatsChange = { enabled ->
                     showWeeklyStats = enabled
-                    getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putBoolean("listening_show_weekly_stats", enabled).apply()
+                    ListeningHistoryDisplayPreferences.write(
+                        getSharedPreferences("app-preferences", MODE_PRIVATE),
+                        ListeningHistoryDisplaySettings(showRecentTracks = showRecentTracks, showWeeklyStats = enabled)
+                    )
                 },
                 offlineBatchRunning = offlineBatchRunning,
                 offlineBatchPlaylistId = offlineBatchPlaylistId,
