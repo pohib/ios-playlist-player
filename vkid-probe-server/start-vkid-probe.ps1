@@ -1,25 +1,36 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Port = 8765
+$LogOut = Join-Path $Root "server.stdout.log"
+$LogErr = Join-Path $Root "server.stderr.log"
 
-if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-    throw "Python 3 не найден. Установи Python 3 и добавь его в PATH."
-}
-if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
-    throw "cloudflared не найден в PATH. Установи Cloudflare Tunnel (cloudflared) и повтори запуск."
-}
-if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
-    throw "Порт $Port уже занят. Останови предыдущий VK ID Probe."
-}
+$PythonCommand = Get-Command python -ErrorAction SilentlyContinue
+if (-not $PythonCommand) { $PythonCommand = Get-Command py -ErrorAction SilentlyContinue }
+if (-not $PythonCommand) { throw "Python 3 was not found. Install Python and add it to PATH." }
+if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) { throw "cloudflared was not found in PATH. Install Cloudflare Tunnel first." }
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is already in use. Stop the previous probe server." }
 
-$server = Start-Process -FilePath "python" -ArgumentList @("$Root\server.py") -WorkingDirectory $Root -PassThru -WindowStyle Minimized
-Start-Sleep -Seconds 2
-if ($server.HasExited) { throw "Локальный сервер завершился. Проверь Python и server.py." }
+Remove-Item $LogOut, $LogErr -Force -ErrorAction SilentlyContinue
+$PythonArgs = @("-u", "$Root\server.py")
+if ($PythonCommand.Name -eq "py.exe" -or $PythonCommand.Name -eq "py") { $PythonArgs = @("-3", "-u", "$Root\server.py") }
+
+$server = Start-Process -FilePath $PythonCommand.Source -ArgumentList $PythonArgs -WorkingDirectory $Root -PassThru -WindowStyle Hidden -RedirectStandardOutput $LogOut -RedirectStandardError $LogErr
+
+Start-Sleep -Seconds 3
+if ($server.HasExited) {
+    Write-Host "Probe server exited during startup." -ForegroundColor Red
+    Write-Host "----- Python stdout -----" -ForegroundColor Yellow
+    if (Test-Path $LogOut) { Get-Content $LogOut }
+    Write-Host "----- Python stderr -----" -ForegroundColor Yellow
+    if (Test-Path $LogErr) { Get-Content $LogErr }
+    throw "Python server failed. Logs are saved in vkid-probe-server."
+}
 
 Write-Host ""
-Write-Host "Скопируй URL вида https://xxxxx.trycloudflare.com из вывода Cloudflare." -ForegroundColor Cyan
-Write-Host "Открой этот URL: страница покажет точные Базовый домен и Redirect URI." -ForegroundColor Yellow
-Write-Host "Остановить стенд: Ctrl+C в этом окне." -ForegroundColor Gray
+Write-Host "VK ID Probe server is running on port $Port." -ForegroundColor Green
+Write-Host "Copy the https://xxxxx.trycloudflare.com URL printed by Cloudflare." -ForegroundColor Cyan
+Write-Host "Open that URL. The page displays the exact Base domain and Redirect URI." -ForegroundColor Yellow
+Write-Host "Press Ctrl+C here to stop the tunnel and local server." -ForegroundColor Gray
 Write-Host ""
 
 try {
@@ -27,4 +38,9 @@ try {
 }
 finally {
     if (-not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+    Write-Host ""
+    Write-Host "Server stdout:" -ForegroundColor Yellow
+    if (Test-Path $LogOut) { Get-Content $LogOut }
+    Write-Host "Server stderr:" -ForegroundColor Yellow
+    if (Test-Path $LogErr) { Get-Content $LogErr }
 }
