@@ -85,6 +85,89 @@ def public_audio_page_check(owner_id):
         return {"ok": False, "error": type(exc).__name__ + ": " + str(exc)}
 
 
+
+def decode_response_body(raw, content_type):
+    """Decode response using its declared charset, with a safe UTF-8 fallback."""
+    match = re.search(r"charset\\s*=\\s*['\\\"]?([^;\\s'\\\"]+)", content_type or "", re.I)
+    charset = match.group(1) if match else "utf-8"
+    try:
+        return raw.decode(charset, errors="replace")
+    except LookupError:
+        return raw.decode("utf-8", errors="replace")
+
+
+def parse_json_response(body):
+    """Parse common VK JSON wrappers without exposing response contents."""
+    candidate = body.lstrip().replace("\\ufeff", "", 1).strip()
+    if candidate.startswith("<!--"):
+        candidate = candidate[4:]
+    if candidate.endswith("-->"):
+        candidate = candidate[:-3]
+    candidate = candidate.strip()
+    if candidate.startswith("for (;;);"):
+        candidate = candidate[len("for (;;);"):].lstrip()
+    try:
+        return json.loads(candidate)
+    except (ValueError, TypeError):
+        return None
+
+
+def summarize_legacy_payload(parsed):
+    """Return structural metadata for al_audio.php payload; never return track data."""
+    summary = {}
+    payload = parsed.get("payload") if isinstance(parsed, dict) else None
+    if not isinstance(payload, list):
+        summary["payload_shape"] = type(payload).__name__
+        return summary
+
+    summary["payload_items"] = len(payload)
+    if len(payload) < 2:
+        summary["payload_second_present"] = False
+        return summary
+
+    second = payload[1]
+    summary["payload_second_present"] = second is not None
+    summary["payload_second_truthy"] = bool(second)
+    summary["payload_second_type"] = type(second).__name__
+    if isinstance(second, list):
+        summary["payload_second_items"] = len(second)
+        if len(second) < 2:
+            return summary
+        section = second[1]
+    elif isinstance(second, dict):
+        section = second
+    else:
+        return summary
+
+    summary["payload_section_type"] = type(section).__name__
+    if not isinstance(section, dict):
+        return summary
+
+    summary["payload_section_keys"] = sorted(str(key) for key in section.keys())[:30]
+    for key in ("playlist", "playlists"):
+        if key not in section:
+            summary[key + "_present"] = False
+            continue
+        node = section[key]
+        summary[key + "_present"] = True
+        summary[key + "_type"] = type(node).__name__
+        if isinstance(node, dict):
+            listing = node.get("list")
+            if isinstance(listing, list):
+                summary[key + "_list_items"] = len(listing)
+        elif isinstance(node, list):
+            summary[key + "_items"] = len(node)
+            if key == "playlists":
+                list_counts = [
+                    len(item.get("list", []))
+                    for item in node
+                    if isinstance(item, dict) and isinstance(item.get("list"), list)
+                ]
+                summary["playlists_with_list"] = len(list_counts)
+                summary["playlists_total_list_items"] = sum(list_counts)
+    return summary
+
+
 def web_player_probe(owner_id):
     """Read-only anonymous probes of VK web-player endpoints; never sends OAuth or cookies."""
     results = {}
@@ -104,15 +187,11 @@ def web_player_probe(owner_id):
             opener = urllib.request.build_opener(urllib.request.HTTPHandler())
             with opener.open(request, timeout=20) as response:
                 raw = response.read(1_000_000)
-                body = raw.decode("utf-8", errors="replace")
                 final_url = response.geturl()
                 content_type = response.headers.get("Content-Type", "")
+                body = decode_response_body(raw, content_type)
                 status = response.status
-            parsed = None
-            try:
-                parsed = json.loads(body.replace("<!--", "").strip())
-            except (ValueError, TypeError):
-                pass
+            parsed = parse_json_response(body)
             login = ("login.vk.ru" in final_url or
                      "/login" in urllib.parse.urlparse(final_url).path or
                      "login.vk.ru" in body[:20000])
@@ -129,7 +208,6 @@ def web_player_probe(owner_id):
             if isinstance(parsed, dict):
                 # Report only structural metadata; do not expose audio URLs, hashes or track data.
                 data_node = parsed.get("data")
-                payload = parsed.get("payload")
                 if isinstance(data_node, list):
                     summary["data_sections"] = len(data_node)
                     if data_node and isinstance(data_node[0], dict):
@@ -137,10 +215,8 @@ def web_player_probe(owner_id):
                         section_list = data_node[0].get("list")
                         if isinstance(section_list, list):
                             summary["listed_items"] = len(section_list)
-                if isinstance(payload, list):
-                    summary["payload_items"] = len(payload)
-                    if len(payload) > 1 and isinstance(payload[1], list):
-                        summary["payload_section_items"] = len(payload[1])
+                if "payload" in parsed:
+                    summary.update(summarize_legacy_payload(parsed))
             summary["ok"] = status == 200 and not login
             return summary
         except urllib.error.HTTPError as exc:
@@ -410,13 +486,28 @@ class Handler(BaseHTTPRequestHandler):
                                    ("body_bytes", "Размер ответа"),
                                    ("html_audio_markers", "Маркеры data-audio"),
                                    ("listed_items", "Элементов списка"),
-                                   ("payload_section_items", "Элементов payload")):
+                                   ("payload_items", "Элементов payload"),
+                                   ("payload_second_present", "payload[1] присутствует"),
+                                   ("payload_second_truthy", "payload[1] не пустой"),
+                                   ("payload_second_type", "Тип payload[1]"),
+                                   ("payload_second_items", "Элементов payload[1]"),
+                                   ("payload_section_type", "Тип payload[1][1]"),
+                                   ("playlist_present", "playlist присутствует"),
+                                   ("playlist_type", "Тип playlist"),
+                                   ("playlist_list_items", "Элементов playlist.list"),
+                                   ("playlists_present", "playlists присутствует"),
+                                   ("playlists_type", "Тип playlists"),
+                                   ("playlists_items", "Элементов playlists"),
+                                   ("playlists_with_list", "Плейлистов со списком"),
+                                   ("playlists_total_list_items", "Элементов во всех списках")):
                 if field in item:
                     details.append("%s: %s" % (caption, html.escape(str(item[field]))))
             if item.get("top_level_keys"):
                 details.append("Ключи JSON: %s" % html.escape(", ".join(item["top_level_keys"])))
             if item.get("first_section_keys"):
-                details.append("Ключи секции: %s" % html.escape(", ".join(item["first_section_keys"])))
+                details.append("Ключи первой секции: %s" % html.escape(", ".join(item["first_section_keys"])))
+            if item.get("payload_section_keys"):
+                details.append("Ключи payload[1][1]: %s" % html.escape(", ".join(item["payload_section_keys"])))
             if item.get("error"):
                 details.append("Ошибка: %s" % html.escape(str(item["error"])))
             parts.append("<p><b class='%s'>%s — %s</b><br>%s</p>" %
