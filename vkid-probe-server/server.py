@@ -154,7 +154,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send(page("Ошибка адреса", "<p>%s</p>" % html.escape(str(exc))), 400, sid)
             return
         state = secrets.token_urlsafe(32)
-        state = secrets.token_urlsafe(32)
         verifier = b64url(secrets.token_bytes(48))
         challenge = b64url(hashlib.sha256(verifier.encode("ascii")).digest())
         redirect_uri = base + CALLBACK_PATH
