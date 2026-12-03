@@ -26,7 +26,7 @@ if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) { throw "cloud
 if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is already in use. Stop the previous probe server." }
 
 Remove-Item $LogOut, $LogErr -Force -ErrorAction SilentlyContinue
-$PythonArgs = @($PythonPrefixArgs) + @("-u", "$Root\server.py")
+$PythonArgs = @("-3", "-u", "$Root\server.py")
 
 $server = Start-Process -FilePath $PythonExe -ArgumentList $PythonArgs -WorkingDirectory $Root -PassThru -WindowStyle Hidden -RedirectStandardOutput $LogOut -RedirectStandardError $LogErr
 
