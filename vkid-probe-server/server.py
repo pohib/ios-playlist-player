@@ -57,6 +57,34 @@ def api_identity_check(access_token, user_info):
     return {"ok": False, "error": response.get("error", response)}
 
 
+def public_audio_page_check(owner_id):
+    # Anonymous read-only check: no cookies, no Authorization header and no token.
+    # This only determines whether VK exposes audio markup to an unauthenticated visitor.
+    url = "https://vk.ru/audios" + str(owner_id)
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; VKIDAudioProbe/1.2)"},
+        method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            final_url = response.geturl()
+            body = response.read(2_000_000).decode("utf-8", errors="replace")
+            markers = len(re.findall(r"data-audio\\s*=", body))
+            login_redirect = ("login.vk.ru" in final_url or
+                              "/login" in urllib.parse.urlparse(final_url).path)
+            return {"ok": not login_redirect and markers > 0,
+                    "http_status": response.status,
+                    "final_url": final_url,
+                    "audio_markers": markers,
+                    "login_redirect": login_redirect}
+    except urllib.error.HTTPError as exc:
+        return {"ok": False, "http_status": exc.code,
+                "final_url": exc.geturl(), "audio_markers": 0,
+                "error": "HTTP %s" % exc.code}
+    except Exception as exc:
+        return {"ok": False, "error": type(exc).__name__ + ": " + str(exc)}
+
+
 def audio_check(access_token, owner_id=None):
     params = {"count": 30, "access_token": access_token}
     if owner_id is not None:
@@ -212,12 +240,15 @@ class Handler(BaseHTTPRequestHandler):
             user_info = self.user_info(session["client_id"], access_token)
             api_identity = api_identity_check(access_token, user_info)
             owner_id = self.resolve_owner(session["profile"], access_token)
+            # Check whether the target profile exposes audio markup to anonymous visitors.
+            # This request deliberately sends no cookies and no OAuth token.
+            public_page = public_audio_page_check(owner_id)
             # Keep the ordinary API baseline separate from the legacy audio method checks.
             own_audio = audio_check(access_token)
             target_audio = audio_check(access_token, owner_id)
             successful = target_audio if target_audio["ok"] else own_audio
             result = {"success": successful["ok"], "owner_id": owner_id,
-                      "api_identity": api_identity,
+                      "api_identity": api_identity, "public_page": public_page,
                       "own_audio": own_audio, "target_audio": target_audio,
                       "track_count": successful.get("count", 0),
                       "tracks": successful.get("tracks", []), "user": user_info,
@@ -257,6 +288,29 @@ class Handler(BaseHTTPRequestHandler):
         return -owner_id if obj.get("type") == "group" else owner_id
 
     @staticmethod
+    def render_public_page(check):
+        if not check:
+            return "<h3>Публичная страница аудио: проверка не выполнена</h3>"
+        details = []
+        if check.get("http_status") is not None:
+            details.append("HTTP: %s" % html.escape(str(check["http_status"])))
+        if check.get("audio_markers") is not None:
+            details.append("Маркеров аудиозаписей в HTML: %s" %
+                           html.escape(str(check["audio_markers"])))
+        if check.get("final_url"):
+            details.append("Конечный URL: <code>%s</code>" %
+                           html.escape(str(check["final_url"])))
+        if check.get("ok"):
+            heading = "<h3 class='ok'>Публичная страница отдала HTML с аудиомаркерами</h3>"
+        else:
+            heading = "<h3 class='bad'>Анонимный просмотр аудио не подтверждён</h3>"
+        if check.get("login_redirect"):
+            details.append("VK перенаправил анонимный запрос на страницу входа.")
+        if check.get("error"):
+            details.append(html.escape(str(check["error"])))
+        return heading + "<p>" + "<br>".join(details) + "</p>"
+
+    @staticmethod
     def render_result(result):
         def render_check(label, check):
             if check.get("ok"):
@@ -273,6 +327,7 @@ class Handler(BaseHTTPRequestHandler):
             "<p>Целевой профиль owner_id: <b>%s</b></p>" %
             html.escape(str(result.get("owner_id", "не определён"))),
             render_check("Контрольный запрос users.get (обычный VK API)", result.get("api_identity", {})),
+            self.render_public_page(result.get("public_page", {})),
             render_check("Аудиозаписи вошедшего пользователя", result.get("own_audio", {})),
             render_check("Аудиозаписи целевого профиля", result.get("target_audio", {})),
         ]
