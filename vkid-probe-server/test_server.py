@@ -73,7 +73,8 @@ class PayloadDiagnosticsTests(unittest.TestCase):
             "payload": [0, [1, {"qid": "opaque-search-context"}]]
         })
         self.assertFalse(summary["audio_items_confirmed"])
-        self.assertNotIn("playlist_present", summary)
+        self.assertFalse(summary["playlist_present"])
+        self.assertFalse(summary["playlists_present"])
         self.assertNotIn("opaque-search-context", repr(summary))
 
     def test_nonempty_playlist_confirms_audio_items(self):
