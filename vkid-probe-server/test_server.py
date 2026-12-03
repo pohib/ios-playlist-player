@@ -10,10 +10,10 @@ SPEC.loader.exec_module(SERVER)
 
 class PayloadDiagnosticsTests(unittest.TestCase):
     def test_decodes_windows_1251_json(self):
-        raw = '{"payload":[0,[1,{"playlist":{"list":[]}}]]}'.encode("cp1251")
+        raw = '{"payload":[0,[1,{"title":"Проверка","playlist":{"list":[]}}]]}'.encode("cp1251")
         self.assertEqual(
             SERVER.decode_response_body(raw, "application/json; charset=windows-1251"),
-            '{"payload":[0,[1,{"playlist":{"list":[]}}]]}',
+            '{"payload":[0,[1,{"title":"Проверка","playlist":{"list":[]}}]]}',
         )
 
     def test_parses_vk_comment_wrapper(self):
