@@ -4,17 +4,43 @@ $Port = 8765
 $LogOut = Join-Path $Root "server.stdout.log"
 $LogErr = Join-Path $Root "server.stderr.log"
 
-$PythonCommand = Get-Command python -ErrorAction SilentlyContinue
-if (-not $PythonCommand) { $PythonCommand = Get-Command py -ErrorAction SilentlyContinue }
-if (-not $PythonCommand) { throw "Python 3 was not found. Install Python and add it to PATH." }
+# Prefer a working Python interpreter over the Microsoft Store execution alias.
+$PythonExe = $null
+$PythonPrefixArgs = @()
+$Candidates = @(
+    @{ Command = "py"; Prefix = @("-3") },
+    @{ Command = "python"; Prefix = @() },
+    @{ Command = "python3"; Prefix = @() }
+)
+
+foreach ($Candidate in $Candidates) {
+    $Command = Get-Command $Candidate.Command -ErrorAction SilentlyContinue
+    if (-not $Command) { continue }
+
+    try {
+        $ProbeOutput = & $Command.Source @($Candidate.Prefix) -c "import sys; print(sys.executable)" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $ProbeOutput) {
+            $PythonExe = $Command.Source
+            $PythonPrefixArgs = @($Candidate.Prefix)
+            Write-Host "Using Python: $ProbeOutput" -ForegroundColor Green
+            break
+        }
+    }
+    catch {
+        # Try the next candidate.
+    }
+}
+
+if (-not $PythonExe) {
+    throw "A working Python 3 interpreter was not found. Install Python 3 and ensure the 'py' launcher or 'python' is available in PATH."
+}
 if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) { throw "cloudflared was not found in PATH. Install Cloudflare Tunnel first." }
 if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is already in use. Stop the previous probe server." }
 
 Remove-Item $LogOut, $LogErr -Force -ErrorAction SilentlyContinue
-$PythonArgs = @("-u", "$Root\server.py")
-if ($PythonCommand.Name -eq "py.exe" -or $PythonCommand.Name -eq "py") { $PythonArgs = @("-3", "-u", "$Root\server.py") }
+$PythonArgs = @($PythonPrefixArgs) + @("-u", "$Root\server.py")
 
-$server = Start-Process -FilePath $PythonCommand.Source -ArgumentList $PythonArgs -WorkingDirectory $Root -PassThru -WindowStyle Hidden -RedirectStandardOutput $LogOut -RedirectStandardError $LogErr
+$server = Start-Process -FilePath $PythonExe -ArgumentList $PythonArgs -WorkingDirectory $Root -PassThru -WindowStyle Hidden -RedirectStandardOutput $LogOut -RedirectStandardError $LogErr
 
 Start-Sleep -Seconds 3
 if ($server.HasExited) {
