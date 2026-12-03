@@ -175,7 +175,7 @@ def summarize_audio_owner_page(body):
         "audio_owner_markers": len(
             re.findall(r"AudioUtils\.(?:un)?followOwner\s*\(", body or "")
         ),
-        "html_audio_markers": len(re.findall(r"data-audio\s*=", body or "")),
+                "html_audio_markers": len(re.findall(r"data-audio\s*=", body)),
     }
 
 
