@@ -15,7 +15,7 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST, PORT = "127.0.0.1", int(os.getenv("VKID_PROBE_PORT", "8765"))
-API_VERSION = os.getenv("VK_API_VERSION", "5.289")
+API_VERSION = os.getenv("VK_API_VERSION", "5.199")
 VKID_APP_ID = os.getenv("VKID_APP_ID", "54941138")
 DEFAULT_PROFILE_ID = "241688629"
 CALLBACK_PATH = "/vkid/callback"
