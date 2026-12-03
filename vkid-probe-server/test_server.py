@@ -47,6 +47,23 @@ class PayloadDiagnosticsTests(unittest.TestCase):
         self.assertEqual(summary["payload_second_items"], 0)
         self.assertNotIn("playlist_present", summary)
 
+
+    def test_detects_public_audio_owner_marker_without_exposing_hash(self):
+        body = """
+        AudioUtils.followOwner(241688629, 'sensitive-hash-value')
+        <div class="audio_item" data-audio="private-track-data"></div>
+        """
+        summary = SERVER.summarize_audio_owner_page(body)
+        self.assertEqual(summary["audio_owner_markers"], 1)
+        self.assertEqual(summary["html_audio_markers"], 1)
+        self.assertNotIn("sensitive-hash-value", repr(summary))
+        self.assertNotIn("private-track-data", repr(summary))
+
+    def test_audio_owner_marker_absent(self):
+        summary = SERVER.summarize_audio_owner_page("<html>login required</html>")
+        self.assertEqual(summary["audio_owner_markers"], 0)
+        self.assertEqual(summary["html_audio_markers"], 0)
+
     def test_handles_unexpected_payload_shape(self):
         summary = SERVER.summarize_legacy_payload({"payload": None})
         self.assertEqual(summary["payload_shape"], "NoneType")
