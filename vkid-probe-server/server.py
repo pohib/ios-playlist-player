@@ -369,7 +369,7 @@ class Handler(BaseHTTPRequestHandler):
                                   html.escape(t.get("title", ""))) for t in tracks) +
                          "</ol>")
         else:
-            parts.insert(0, "<h2 class='bad'>Вход через VK ID успешен, доступ к audio.get не подтверждён</h2>")
+            parts.insert(0, "<h2 class='bad'>Авторизация выполнена, доступ к audio.get не подтверждён</h2>")
             parts.append("<p>Если обе проверки вернули error_code 3 (Unknown method passed), "
                          "это указывает на недоступность метода для данного типа токена/клиента. "
                          "Это не ошибка ID целевого профиля.</p>")
