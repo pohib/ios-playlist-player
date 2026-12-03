@@ -125,16 +125,26 @@ class Handler(BaseHTTPRequestHandler):
             self.send(page("Ошибка адреса", "<p class='bad'>%s</p>" % html.escape(str(exc))), 400, sid)
             return
         redirect_uri = base + CALLBACK_PATH
+        legacy_redirect_uri = base + LEGACY_CALLBACK_PATH
         body = """
-<p>Изолированный стенд: авторизация VK ID и проверка доступа к аудиозаписям публичного профиля.</p>
+<p>Изолированный стенд: сравниваем два способа авторизации и проверяем аудиозаписи текущего пользователя и целевого публичного профиля.</p>
+<h2>1. VK ID OAuth + PKCE</h2>
 <form method="post" action="/start">
 <label>VK ID Application ID</label><input name="client_id" inputmode="numeric" placeholder="ID веб-приложения VK ID" required>
 <label>Публичный профиль VK (ссылка или ID, например id123456)</label><input name="profile" placeholder="https://vk.com/id123456" required>
 <p><b>Базовый домен:</b><br><code>%s</code></p>
-<p><b>Redirect URI:</b><br><code>%s</code></p>
-<button type="submit">Войти через VK ID и проверить аудио</button></form>
-<p><small>Сначала добавь показанные домен и Redirect URI в настройках Web-приложения VK ID. Код обменивается на токен с PKCE. Токен хранится только в памяти локального процесса.</small></p>
-""" % (html.escape(base.split("://", 1)[1]), html.escape(redirect_uri))
+<p><b>VK ID Redirect URI:</b><br><code>%s</code></p>
+<button type="submit">Проверить VK ID токен</button></form>
+<p><small>Этот вариант проверяет токен VK ID, который уже тестировали.</small></p>
+<hr>
+<h2>2. Классический VK OAuth с разрешением audio</h2>
+<form method="post" action="/start-legacy">
+<label>VK Application ID</label><input name="client_id" inputmode="numeric" placeholder="ID приложения VK с OAuth" required>
+<label>Публичный профиль VK (ссылка или ID)</label><input name="profile" placeholder="https://vk.com/id123456" required>
+<p><b>OAuth callback URI:</b><br><code>%s</code></p>
+<button type="submit">Войти через VK и запросить audio</button></form>
+<p><small>Это отдельный эксперимент, ближе к обычному сценарию сервисов, которые запрашивают доступ к аудиозаписям. VK сам показывает страницу входа и согласия. Пароль вводится только на стороне VK; стенд его не получает.</small></p>
+""" % (html.escape(base.split("://", 1)[1]), html.escape(redirect_uri), html.escape(legacy_redirect_uri))
         self.send(page("VK ID Audio Probe", body), sid=sid)
 
     def do_POST(self):
