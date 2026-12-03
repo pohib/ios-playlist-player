@@ -69,7 +69,7 @@ def public_audio_page_check(owner_id):
         with urllib.request.urlopen(request, timeout=20) as response:
             final_url = response.geturl()
             body = response.read(2_000_000).decode("utf-8", errors="replace")
-            markers = len(re.findall(r"data-audio\\s*=", body))
+            markers = len(re.findall(r"data-audio\s*=", body))
             login_redirect = ("login.vk.ru" in final_url or
                               "/login" in urllib.parse.urlparse(final_url).path)
             return {"ok": not login_redirect and markers > 0,
