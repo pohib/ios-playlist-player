@@ -113,7 +113,8 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == CALLBACK_PATH:
             self.callback(sid, session, urllib.parse.parse_qs(parsed.query))
-            return        if parsed.path != "/":
+            return
+        if parsed.path != "/":
             self.send(page("Не найдено", "<p>Страница не найдена.</p>"), 404, sid)
             return
         try:
@@ -153,22 +154,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send(page("Ошибка адреса", "<p>%s</p>" % html.escape(str(exc))), 400, sid)
             return
         state = secrets.token_urlsafe(32)
-            redirect_uri = base + LEGACY_CALLBACK_PATH
-            session.update({"legacy_state": state, "client_id": client_id,
-                            "profile": profile, "legacy_redirect_uri": redirect_uri,
-                            "created": time.time()})
-            params = {"client_id": client_id, "scope": "audio",
-                      "redirect_uri": redirect_uri, "display": "page",
-                      "response_type": "token", "v": API_VERSION, "state": state}
-            authorize_url = "https://oauth.vk.com/authorize?" + urllib.parse.urlencode(params)
-            body = ("<p>Это отдельная проверка классического VK OAuth с разрешением audio. "
-                    "Пароль вводится только на стороне VK. После подтверждения токен вернётся "
-                    "во фрагменте URL и будет передан локальному серверу POST-запросом.</p>"
-                    "<p><a href='%s'>Продолжить через VK</a></p><script>location.replace(%s);</script>") % (
-                        html.escape(authorize_url, quote=True), json.dumps(authorize_url))
-            self.send(page("Классическая авторизация VK", body), sid=sid)
-            return
-
         state = secrets.token_urlsafe(32)
         verifier = b64url(secrets.token_bytes(48))
         challenge = b64url(hashlib.sha256(verifier.encode("ascii")).digest())
