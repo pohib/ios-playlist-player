@@ -168,6 +168,17 @@ def summarize_legacy_payload(parsed):
     return summary
 
 
+
+def summarize_audio_owner_page(body):
+    """Expose only whether VK's public audio-owner page contains its follow marker."""
+    return {
+        "audio_owner_markers": len(
+            re.findall(r"AudioUtils\\.(?:un)?followOwner\\s*\\(", body or "")
+        ),
+        "html_audio_markers": len(re.findall(r"data-audio\\s*=", body or "")),
+    }
+
+
 def web_player_probe(owner_id):
     """Read-only anonymous probes of VK web-player endpoints; never sends OAuth or cookies."""
     results = {}
@@ -204,6 +215,8 @@ def web_player_probe(owner_id):
                 "json": parsed is not None,
                 "top_level_keys": list(parsed.keys())[:20] if isinstance(parsed, dict) else [],
                 "html_audio_markers": len(re.findall(r"data-audio\s*=", body)),
+            if name == "profile_audio_page":
+                summary.update(summarize_audio_owner_page(body))
             }
             if isinstance(parsed, dict):
                 # Report only structural metadata; do not expose audio URLs, hashes or track data.
@@ -228,6 +241,8 @@ def web_player_probe(owner_id):
     results["mobile_audio_playlists"] = summarize(
         "mobile_audio_playlists",
         "https://m.vk.ru/audio?act=audio_playlists" + str(owner_id))
+    results["profile_audio_page"] = summarize(
+        "profile_audio_page", "https://vk.ru/audios" + str(owner_id))
     results["mobile_load_section"] = summarize(
         "mobile_load_section", "https://m.vk.ru/audio", method="POST",
         data={"act": "load_section", "owner_id": owner_id, "playlist_id": -1,
@@ -472,6 +487,7 @@ class Handler(BaseHTTPRequestHandler):
             return "<h3>Веб-плеер VK: проверки не выполнены</h3>"
         labels = {
             "mobile_audio_playlists": "m.vk.ru/audio?act=audio_playlists",
+            "profile_audio_page": "vk.ru/audios — публичная страница аудио профиля",
             "mobile_load_section": "m.vk.ru/audio — act=load_section",
             "legacy_audio_section": "vk.ru/al_audio.php — act=section",
         }
@@ -485,6 +501,7 @@ class Handler(BaseHTTPRequestHandler):
                                    ("login_required", "Требуется вход"),
                                    ("body_bytes", "Размер ответа"),
                                    ("html_audio_markers", "Маркеры data-audio"),
+                                   ("audio_owner_markers", "Маркеры AudioUtils.followOwner"),
                                    ("listed_items", "Элементов списка"),
                                    ("payload_items", "Элементов payload"),
                                    ("payload_second_present", "payload[1] присутствует"),
