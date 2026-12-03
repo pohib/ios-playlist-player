@@ -183,13 +183,15 @@ def summarize_audio_owner_page(body):
     }
 
 
-def web_player_probe(owner_id):
-    """Read-only anonymous probes of VK web-player endpoints; never sends OAuth or cookies."""
+def web_player_probe(owner_id, access_token=None):
+    """Probe public endpoints anonymously and once with the VK ID bearer token; never sends cookies."""
     results = {}
 
-    def summarize(name, url, method="GET", data=None):
-        headers = {"User-Agent": "Mozilla/5.0 (compatible; VKIDAudioProbe/1.3)",
+    def summarize(name, url, method="GET", data=None, bearer_token=None):
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; VKIDAudioProbe/1.4)",
                    "Accept": "application/json, text/html;q=0.9, */*;q=0.8"}
+        if bearer_token:
+            headers["Authorization"] = "Bearer " + bearer_token
         if method == "POST":
             headers["X-Requested-With"] = "XMLHttpRequest"
             headers["Content-Type"] = "application/x-www-form-urlencoded"
@@ -252,10 +254,15 @@ def web_player_probe(owner_id):
         "https://m.vk.ru/audio?act=audio_playlists" + str(owner_id))
     results["profile_audio_page"] = summarize(
         "profile_audio_page", "https://vk.ru/audios" + str(owner_id))
+    load_section_data = {"act": "load_section", "owner_id": owner_id, "playlist_id": -1,
+                         "offset": 0, "type": "playlist", "is_loading_all": 1}
     results["mobile_load_section"] = summarize(
         "mobile_load_section", "https://m.vk.ru/audio", method="POST",
-        data={"act": "load_section", "owner_id": owner_id, "playlist_id": -1,
-              "offset": 0, "type": "playlist", "is_loading_all": 1})
+        data=load_section_data)
+    if access_token:
+        results["mobile_load_section_bearer"] = summarize(
+            "mobile_load_section_bearer", "https://m.vk.ru/audio", method="POST",
+            data=load_section_data, bearer_token=access_token)
     results["legacy_audio_section"] = summarize(
         "legacy_audio_section", "https://vk.ru/al_audio.php", method="POST",
         data={"al": 1, "act": "section", "claim": 0, "is_layer": 0,
@@ -422,7 +429,7 @@ class Handler(BaseHTTPRequestHandler):
             # This request deliberately sends no cookies and no OAuth token.
             public_page = public_audio_page_check(owner_id)
             # Anonymous read-only web-player probes. No OAuth token or browser cookies are sent.
-            web_player = web_player_probe(owner_id)
+            web_player = web_player_probe(owner_id, access_token)
             # Keep the ordinary API baseline separate from the legacy audio method checks.
             own_audio = audio_check(access_token)
             target_audio = audio_check(access_token, owner_id)
@@ -497,7 +504,8 @@ class Handler(BaseHTTPRequestHandler):
         labels = {
             "mobile_audio_playlists": "m.vk.ru/audio?act=audio_playlists",
             "profile_audio_page": "vk.ru/audios — публичная страница аудио профиля",
-            "mobile_load_section": "m.vk.ru/audio — act=load_section",
+            "mobile_load_section": "m.vk.ru/audio — act=load_section (анонимно)",
+            "mobile_load_section_bearer": "m.vk.ru/audio — act=load_section (VK ID Bearer)",
             "legacy_audio_section": "vk.ru/al_audio.php — act=section",
         }
         parts = ["<h3>Неофициальные интерфейсы веб-плеера (анонимные запросы)</h3>"]
