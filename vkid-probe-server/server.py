@@ -16,8 +16,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HOST, PORT = "127.0.0.1", int(os.getenv("VKID_PROBE_PORT", "8765"))
 API_VERSION = os.getenv("VK_API_VERSION", "5.289")
+VKID_APP_ID = os.getenv("VKID_APP_ID", "54941138")
+DEFAULT_PROFILE_ID = "241688629"
 CALLBACK_PATH = "/vkid/callback"
-LEGACY_CALLBACK_PATH = "/vk/oauth/callback"
 SESSIONS = {}
 
 
@@ -112,11 +113,7 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path == CALLBACK_PATH:
             self.callback(sid, session, urllib.parse.parse_qs(parsed.query))
-            return
-        if parsed.path == LEGACY_CALLBACK_PATH:
-            self.legacy_callback(sid, session)
-            return
-        if parsed.path != "/":
+            return        if parsed.path != "/":
             self.send(page("Не найдено", "<p>Страница не найдена.</p>"), 404, sid)
             return
         try:
@@ -125,51 +122,37 @@ class Handler(BaseHTTPRequestHandler):
             self.send(page("Ошибка адреса", "<p class='bad'>%s</p>" % html.escape(str(exc))), 400, sid)
             return
         redirect_uri = base + CALLBACK_PATH
-        legacy_redirect_uri = base + LEGACY_CALLBACK_PATH
         body = """
-<p>Изолированный стенд: сравниваем два способа авторизации и проверяем аудиозаписи текущего пользователя и целевого публичного профиля.</p>
-<h2>1. VK ID OAuth + PKCE</h2>
+<p>Изолированный стенд для проверки доступа VK ID к аудиозаписям. Используется только Web-приложение VK ID и OAuth 2.1 Authorization Code + PKCE.</p>
+<p><b>VK ID Application ID:</b> <code>%s</code></p>
 <form method="post" action="/start">
-<label>VK ID Application ID</label><input name="client_id" inputmode="numeric" placeholder="ID веб-приложения VK ID" required>
-<label>Публичный профиль VK (ссылка или ID, например id123456)</label><input name="profile" placeholder="https://vk.com/id123456" required>
+<label>Публичный профиль VK (ссылка или ID)</label><input name="profile" value="%s" placeholder="https://vk.ru/id241688629" required>
 <p><b>Базовый домен:</b><br><code>%s</code></p>
 <p><b>VK ID Redirect URI:</b><br><code>%s</code></p>
-<button type="submit">Проверить VK ID токен</button></form>
-<p><small>Этот вариант проверяет токен VK ID, который уже тестировали.</small></p>
-<hr>
-<h2>2. Классический VK OAuth с разрешением audio</h2>
-<form method="post" action="/start-legacy">
-<label>VK Application ID</label><input name="client_id" inputmode="numeric" placeholder="ID приложения VK с OAuth" required>
-<label>Публичный профиль VK (ссылка или ID)</label><input name="profile" placeholder="https://vk.com/id123456" required>
-<p><b>OAuth callback URI:</b><br><code>%s</code></p>
-<button type="submit">Войти через VK и запросить audio</button></form>
-<p><small>Это отдельный эксперимент, ближе к обычному сценарию сервисов, которые запрашивают доступ к аудиозаписям. VK сам показывает страницу входа и согласия. Пароль вводится только на стороне VK; стенд его не получает.</small></p>
-""" % (html.escape(base.split("://", 1)[1]), html.escape(redirect_uri), html.escape(legacy_redirect_uri))
+<button type="submit">Войти через VK ID и проверить audio.get</button></form>
+<p><small>Стенд не запрашивает пароль, cookies или данные веб-сессии VK. После входа отдельно проверяются собственные аудиозаписи и аудиозаписи указанного профиля.</small></p>
+""" % (html.escape(VKID_APP_ID), DEFAULT_PROFILE_ID, html.escape(base.split("://", 1)[1]), html.escape(redirect_uri))
         self.send(page("VK ID Audio Probe", body), sid=sid)
 
     def do_POST(self):
         sid, session = self.session()
         path = urllib.parse.urlparse(self.path).path
-        if path == "/complete-legacy":
-            self.complete_legacy(sid, session)
-            return
-        if path not in ("/start", "/start-legacy"):
+        if path != "/start":
             self.send(page("Не найдено", "<p>Страница не найдена.</p>"), 404, sid)
             return
         length = min(int(self.headers.get("Content-Length", "0")), 8192)
         form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", errors="replace"))
-        client_id = (form.get("client_id") or [""])[0].strip()
+        client_id = VKID_APP_ID
         profile = (form.get("profile") or [""])[0].strip()
         if not client_id.isdigit() or not profile:
-            self.send(page("Проверь данные", "<p class='bad'>Нужен числовой Application ID и ссылка/ID профиля.</p>"), 400, sid)
+            self.send(page("Проверь данные", "<p class='bad'>Не задан VK ID Application ID или не указана ссылка/ID профиля.</p>"), 400, sid)
             return
         try:
             base = self.external_base()
         except ValueError as exc:
             self.send(page("Ошибка адреса", "<p>%s</p>" % html.escape(str(exc))), 400, sid)
             return
-        if path == "/start-legacy":
-            state = secrets.token_urlsafe(32)
+        state = secrets.token_urlsafe(32)
             redirect_uri = base + LEGACY_CALLBACK_PATH
             session.update({"legacy_state": state, "client_id": client_id,
                             "profile": profile, "legacy_redirect_uri": redirect_uri,
@@ -199,74 +182,6 @@ class Handler(BaseHTTPRequestHandler):
         body = "<p>Открой VK ID. После входа вернёшься сюда автоматически.</p><p><a href='%s'>Продолжить в VK ID</a></p><script>location.replace(%s);</script>" % (
             html.escape(authorize_url, quote=True), json.dumps(authorize_url))
         self.send(page("Переход к VK ID", body), sid=sid)
-
-    def legacy_callback(self, sid, session):
-        if not session.get("legacy_state"):
-            self.send(page("Сессия истекла", "<p class='bad'>Начни авторизацию заново.</p>"), 400, sid)
-            return
-        script = """
-<p>VK вернул браузер на тестовый адрес. Обрабатываем результат авторизации…</p>
-<p id="status">Проверка state и передача токена локальному серверу.</p>
-<script>
-(async () => {
-  const params = new URLSearchParams(location.hash.replace(/^#/, ""));
-  const payload = new URLSearchParams({
-    state: params.get("state") || "",
-    access_token: params.get("access_token") || "",
-    user_id: params.get("user_id") || "",
-    error: params.get("error") || "",
-    error_description: params.get("error_description") || ""
-  });
-  try {
-    const response = await fetch("/complete-legacy", {
-      method: "POST",
-      headers: {"Content-Type": "application/x-www-form-urlencoded"},
-      body: payload.toString(),
-      credentials: "same-origin"
-    });
-    document.open();
-    document.write(await response.text());
-    document.close();
-  } catch (e) {
-    document.getElementById("status").textContent = "Не удалось связаться с локальным сервером. Вернись на главную и повтори вход.";
-  }
-})();
-</script>"""
-        self.send(page("Завершение авторизации VK", script), sid=sid)
-
-    def complete_legacy(self, sid, session):
-        length = min(int(self.headers.get("Content-Length", "0")), 16384)
-        form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8", errors="replace"))
-        state = (form.get("state") or [""])[0]
-        access_token = (form.get("access_token") or [""])[0]
-        error = (form.get("error_description") or form.get("error") or [""])[0]
-        expected = session.get("legacy_state", "")
-        if error:
-            session.pop("legacy_state", None)
-            self.send(page("VK OAuth: ошибка", "<p class='bad'>%s</p><p><a href='/'>Назад</a></p>" %
-                            html.escape(error)), sid=sid)
-            return
-        if not access_token or not expected or not secrets.compare_digest(state, expected):
-            self.send(page("Ошибка проверки", "<p class='bad'>Не совпал state или VK не вернул access_token. Повтори вход.</p>"),
-                      400, sid)
-            return
-        session.pop("legacy_state", None)
-        try:
-            owner_id = self.resolve_owner(session["profile"], access_token)
-            own_audio = audio_check(access_token)
-            target_audio = audio_check(access_token, owner_id)
-            successful = target_audio if target_audio["ok"] else own_audio
-            result = {"success": successful["ok"], "owner_id": owner_id,
-                      "own_audio": own_audio, "target_audio": target_audio,
-                      "track_count": successful.get("count", 0),
-                      "tracks": successful.get("tracks", []),
-                      "diagnostic": "Классический VK OAuth с scope=audio проверен."}
-            session["result"] = result
-            self.send(page("Результат проверки", self.render_result(result) +
-                           "<p><a href='/'>Проверить другой профиль</a></p>"), sid=sid)
-        except Exception as exc:
-            self.send(page("Ошибка проверки", "<p class='bad'>%s</p><p><a href='/'>Повторить</a></p>" %
-                           html.escape(str(exc))), 500, sid)
 
     def callback(self, sid, session, query):
         state = (query.get("state") or [""])[0]
