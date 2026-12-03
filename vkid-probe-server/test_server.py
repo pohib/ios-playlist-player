@@ -68,6 +68,21 @@ class PayloadDiagnosticsTests(unittest.TestCase):
         summary = SERVER.summarize_legacy_payload({"payload": None})
         self.assertEqual(summary["payload_shape"], "NoneType")
 
+    def test_qid_only_response_does_not_confirm_audio_access(self):
+        summary = SERVER.summarize_legacy_payload({
+            "payload": [0, [1, {"qid": "opaque-search-context"}]]
+        })
+        self.assertFalse(summary["audio_items_confirmed"])
+        self.assertNotIn("playlist_present", summary)
+        self.assertNotIn("opaque-search-context", repr(summary))
+
+    def test_nonempty_playlist_confirms_audio_items(self):
+        summary = SERVER.summarize_legacy_payload({
+            "payload": [0, [1, {"playlist": {"list": [["track"] ]}}]]
+        })
+        self.assertTrue(summary["audio_items_confirmed"])
+        self.assertEqual(summary["playlist_list_items"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
