@@ -173,9 +173,9 @@ def summarize_audio_owner_page(body):
     """Expose only whether VK's public audio-owner page contains its follow marker."""
     return {
         "audio_owner_markers": len(
-            re.findall(r"AudioUtils\\.(?:un)?followOwner\\s*\\(", body or "")
+            re.findall(r"AudioUtils\.(?:un)?followOwner\s*\(", body or "")
         ),
-        "html_audio_markers": len(re.findall(r"data-audio\\s*=", body or "")),
+        "html_audio_markers": len(re.findall(r"data-audio\s*=", body or "")),
     }
 
 
