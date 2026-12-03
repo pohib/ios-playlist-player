@@ -214,9 +214,7 @@ def web_player_probe(owner_id):
                 "login_required": login,
                 "json": parsed is not None,
                 "top_level_keys": list(parsed.keys())[:20] if isinstance(parsed, dict) else [],
-                "html_audio_markers": len(re.findall(r"data-audio\s*=", body)),
-            if name == "profile_audio_page":
-                summary.update(summarize_audio_owner_page(body))
+                "html_audio_markers": len(re.findall(r"data-audio\\s*=", body)),
             }
             if name == "profile_audio_page":
                 summary.update(summarize_audio_owner_page(body))
