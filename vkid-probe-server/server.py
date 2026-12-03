@@ -114,7 +114,7 @@ def parse_json_response(body):
 
 def summarize_legacy_payload(parsed):
     """Return structural metadata for al_audio.php payload; never return track data."""
-    summary = {}
+    summary = {"audio_items_confirmed": False}
     payload = parsed.get("payload") if isinstance(parsed, dict) else None
     if not isinstance(payload, list):
         summary["payload_shape"] = type(payload).__name__
@@ -155,6 +155,8 @@ def summarize_legacy_payload(parsed):
             listing = node.get("list")
             if isinstance(listing, list):
                 summary[key + "_list_items"] = len(listing)
+                if listing:
+                    summary["audio_items_confirmed"] = True
         elif isinstance(node, list):
             summary[key + "_items"] = len(node)
             if key == "playlists":
@@ -165,6 +167,8 @@ def summarize_legacy_payload(parsed):
                 ]
                 summary["playlists_with_list"] = len(list_counts)
                 summary["playlists_total_list_items"] = sum(list_counts)
+                if list_counts and sum(list_counts) > 0:
+                    summary["audio_items_confirmed"] = True
     return summary
 
 
@@ -214,7 +218,7 @@ def web_player_probe(owner_id):
                 "login_required": login,
                 "json": parsed is not None,
                 "top_level_keys": list(parsed.keys())[:20] if isinstance(parsed, dict) else [],
-                "html_audio_markers": len(re.findall(r"data-audio\\s*=", body)),
+                "html_audio_markers": len(re.findall(r"data-audio\s*=", body)),
             }
             if name == "profile_audio_page":
                 summary.update(summarize_audio_owner_page(body))
@@ -231,6 +235,11 @@ def web_player_probe(owner_id):
                 if "payload" in parsed:
                     summary.update(summarize_legacy_payload(parsed))
             summary["ok"] = status == 200 and not login
+            summary["audio_access_confirmed"] = bool(
+                summary.get("html_audio_markers", 0)
+                or summary.get("listed_items", 0)
+                or summary.get("audio_items_confirmed", False)
+            )
             return summary
         except urllib.error.HTTPError as exc:
             return {"ok": False, "http_status": exc.code, "final_url": exc.geturl(),
@@ -494,13 +503,14 @@ class Handler(BaseHTTPRequestHandler):
         parts = ["<h3>Неофициальные интерфейсы веб-плеера (анонимные запросы)</h3>"]
         for key, label in labels.items():
             item = probes.get(key, {})
-            css = "ok" if item.get("ok") else "bad"
+            css = "ok" if item.get("audio_access_confirmed") else "bad"
             details = []
             for field, caption in (("http_status", "HTTP"), ("final_url", "URL"),
                                    ("content_type", "Content-Type"), ("json", "JSON"),
                                    ("login_required", "Требуется вход"),
                                    ("body_bytes", "Размер ответа"),
                                    ("html_audio_markers", "Маркеры data-audio"),
+                                   ("audio_access_confirmed", "Аудиозаписи подтверждены"),
                                    ("audio_owner_markers", "Маркеры AudioUtils.followOwner"),
                                    ("listed_items", "Элементов списка"),
                                    ("payload_items", "Элементов payload"),
@@ -529,7 +539,9 @@ class Handler(BaseHTTPRequestHandler):
                 details.append("Ошибка: %s" % html.escape(str(item["error"])))
             parts.append("<p><b class='%s'>%s — %s</b><br>%s</p>" %
                          (css, html.escape(label),
-                          "ответ получен" if item.get("ok") else "доступ/ответ не подтверждён",
+                          ("аудиозаписи подтверждены" if item.get("audio_access_confirmed") else
+                          "ответ получен, аудиодоступ не подтверждён" if item.get("ok") else
+                          "запрос/ответ не подтверждён"),
                           "<br>".join(details) or "Нет диагностических данных"))
         parts.append("<p><small>Проверки не отправляют OAuth-токен и cookies, не извлекают URL аудиофайлов и не пытаются обходить авторизацию.</small></p>")
         return "".join(parts)
