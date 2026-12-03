@@ -218,6 +218,8 @@ def web_player_probe(owner_id):
             if name == "profile_audio_page":
                 summary.update(summarize_audio_owner_page(body))
             }
+            if name == "profile_audio_page":
+                summary.update(summarize_audio_owner_page(body))
             if isinstance(parsed, dict):
                 # Report only structural metadata; do not expose audio URLs, hashes or track data.
                 data_node = parsed.get("data")
