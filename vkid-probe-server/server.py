@@ -88,7 +88,7 @@ def public_audio_page_check(owner_id):
 
 def decode_response_body(raw, content_type):
     """Decode response using its declared charset, with a safe UTF-8 fallback."""
-    match = re.search(r"charset\\s*=\\s*['\\\"]?([^;\\s'\\\"]+)", content_type or "", re.I)
+    match = re.search(r"charset\s*=\s*['\"]?([^;\s'\"]+)", content_type or "", re.I)
     charset = match.group(1) if match else "utf-8"
     try:
         return raw.decode(charset, errors="replace")
@@ -98,7 +98,7 @@ def decode_response_body(raw, content_type):
 
 def parse_json_response(body):
     """Parse common VK JSON wrappers without exposing response contents."""
-    candidate = body.lstrip().replace("\\ufeff", "", 1).strip()
+    candidate = body.lstrip().replace("\ufeff", "", 1).strip()
     if candidate.startswith("<!--"):
         candidate = candidate[4:]
     if candidate.endswith("-->"):
