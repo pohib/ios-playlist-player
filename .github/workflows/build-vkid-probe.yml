@@ -24,8 +24,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Validate probe server syntax
-        run: python3 -m py_compile vkid-probe-server/server.py
+      - name: Validate probe server and run unit tests
+        run: |
+          python3 -m py_compile vkid-probe-server/server.py vkid-probe-server/test_server.py
+          python3 -m unittest discover -s vkid-probe-server -p 'test_*.py' -v
 
       - name: Install XcodeGen
         run: brew install xcodegen
