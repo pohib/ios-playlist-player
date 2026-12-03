@@ -42,6 +42,21 @@ def api_call(method, params):
         return json.loads(exc.read().decode("utf-8", errors="replace") or "{}")
 
 
+def api_identity_check(access_token, user_info):
+    # Baseline control: verify that this VK ID access token is accepted by
+    # an ordinary VK API method before interpreting audio.get failures.
+    user = user_info.get("user", {}) if isinstance(user_info, dict) else {}
+    user_id = user.get("user_id") or user.get("id")
+    params = {"access_token": access_token, "fields": "screen_name"}
+    if user_id:
+        params["user_ids"] = user_id
+    response = api_call("users.get", params)
+    if "response" in response and response["response"]:
+        first = response["response"][0]
+        return {"ok": True, "user": first}
+    return {"ok": False, "error": response.get("error", response)}
+
+
 def audio_check(access_token, owner_id=None):
     params = {"count": 30, "access_token": access_token}
     if owner_id is not None:
@@ -195,13 +210,14 @@ class Handler(BaseHTTPRequestHandler):
                 safe_error = {k: v for k, v in token_data.items() if k not in ("access_token", "refresh_token", "id_token")}
                 raise RuntimeError("VK ID не вернул access_token: " + json.dumps(safe_error, ensure_ascii=False))
             user_info = self.user_info(session["client_id"], access_token)
+            api_identity = api_identity_check(access_token, user_info)
             owner_id = self.resolve_owner(session["profile"], access_token)
-            # Run two independent checks: current user's own audio and the requested profile.
-            # This distinguishes a general method/token restriction from target-profile access.
+            # Keep the ordinary API baseline separate from the legacy audio method checks.
             own_audio = audio_check(access_token)
             target_audio = audio_check(access_token, owner_id)
             successful = target_audio if target_audio["ok"] else own_audio
             result = {"success": successful["ok"], "owner_id": owner_id,
+                      "api_identity": api_identity,
                       "own_audio": own_audio, "target_audio": target_audio,
                       "track_count": successful.get("count", 0),
                       "tracks": successful.get("tracks", []), "user": user_info,
@@ -256,6 +272,7 @@ class Handler(BaseHTTPRequestHandler):
             "<p>Авторизация: <span class='ok'>успешно</span></p>",
             "<p>Целевой профиль owner_id: <b>%s</b></p>" %
             html.escape(str(result.get("owner_id", "не определён"))),
+            render_check("Контрольный запрос users.get (обычный VK API)", result.get("api_identity", {})),
             render_check("Аудиозаписи вошедшего пользователя", result.get("own_audio", {})),
             render_check("Аудиозаписи целевого профиля", result.get("target_audio", {})),
         ]
@@ -269,9 +286,15 @@ class Handler(BaseHTTPRequestHandler):
                          "</ol>")
         else:
             parts.insert(0, "<h2 class='bad'>Авторизация выполнена, доступ к audio.get не подтверждён</h2>")
-            parts.append("<p>Если обе проверки вернули error_code 3 (Unknown method passed), "
-                         "это указывает на недоступность метода для данного типа токена/клиента. "
-                         "Это не ошибка ID целевого профиля.</p>")
+            identity = result.get("api_identity", {})
+            if identity.get("ok"):
+                parts.append("<p class='ok'>Контрольный users.get прошёл: VK API принимает этот токен. "
+                             "Ошибка audio.get относится к самому аудиометоду, а не к базовой авторизации.</p>")
+            else:
+                parts.append("<p class='bad'>Контрольный users.get тоже не прошёл. "
+                             "Сначала нужно выяснить совместимость VK ID access_token с обычным VK API.</p>")
+            parts.append("<p>Код 3 означает, что API не распознало указанный метод; "
+                         "код 23 отдельно обозначает отключённый метод.</p>")
         return "".join(parts)
 
 
