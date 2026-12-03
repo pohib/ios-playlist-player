@@ -327,7 +327,7 @@ class Handler(BaseHTTPRequestHandler):
             "<p>Целевой профиль owner_id: <b>%s</b></p>" %
             html.escape(str(result.get("owner_id", "не определён"))),
             render_check("Контрольный запрос users.get (обычный VK API)", result.get("api_identity", {})),
-            self.render_public_page(result.get("public_page", {})),
+            Handler.render_public_page(result.get("public_page", {})),
             render_check("Аудиозаписи вошедшего пользователя", result.get("own_audio", {})),
             render_check("Аудиозаписи целевого профиля", result.get("target_audio", {})),
         ]
