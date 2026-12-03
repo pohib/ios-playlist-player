@@ -25,15 +25,32 @@ def b64url(data):
 
 
 def api_call(method, params):
-    query = urllib.parse.urlencode({**params, "v": API_VERSION})
+    # POST keeps access_token out of request URLs, browser history and proxy URL logs.
+    payload = urllib.parse.urlencode({**params, "v": API_VERSION}).encode("utf-8")
     request = urllib.request.Request(
-        "https://api.vk.com/method/" + method + "?" + query,
-        headers={"User-Agent": "VKIDAudioProbe/1.0"})
+        "https://api.vk.com/method/" + method,
+        data=payload,
+        headers={"User-Agent": "VKIDAudioProbe/1.1",
+                 "Content-Type": "application/x-www-form-urlencoded"},
+        method="POST")
     try:
         with urllib.request.urlopen(request, timeout=20) as response:
             return json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         return json.loads(exc.read().decode("utf-8", errors="replace") or "{}")
+
+
+def audio_check(access_token, owner_id=None):
+    params = {"count": 30, "access_token": access_token}
+    if owner_id is not None:
+        params["owner_id"] = owner_id
+    response = api_call("audio.get", params)
+    if "response" in response:
+        payload = response["response"]
+        return {"ok": True, "count": len(payload.get("items", [])),
+                "tracks": [{"artist": t.get("artist", ""), "title": t.get("title", "")}
+                           for t in payload.get("items", [])[:30]]}
+    return {"ok": False, "error": response.get("error", response)}
 
 
 def page(title, body):
@@ -176,15 +193,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise RuntimeError("VK ID не вернул access_token: " + json.dumps(safe_error, ensure_ascii=False))
             user_info = self.user_info(session["client_id"], access_token)
             owner_id = self.resolve_owner(session["profile"], access_token)
-            audio = api_call("audio.get", {"owner_id": owner_id, "count": 30, "access_token": access_token})
-            if "response" in audio:
-                tracks = audio["response"].get("items", [])
-                result = {"success": True, "owner_id": owner_id, "track_count": len(tracks),
-                          "tracks": [{"artist": t.get("artist", ""), "title": t.get("title", "")} for t in tracks[:30]],
-                          "user": user_info}
-            else:
-                result = {"success": False, "owner_id": owner_id, "api_error": audio.get("error", audio),
-                          "user": user_info, "diagnostic": "VK ID вход выполнен, но VK audio.get не вернул аудиозаписи."}
+            # Run two independent checks: current user's own audio and the requested profile.
+            # This distinguishes a general method/token restriction from target-profile access.
+            own_audio = audio_check(access_token)
+            target_audio = audio_check(access_token, owner_id)
+            successful = target_audio if target_audio["ok"] else own_audio
+            result = {"success": successful["ok"], "owner_id": owner_id,
+                      "own_audio": own_audio, "target_audio": target_audio,
+                      "track_count": successful.get("count", 0),
+                      "tracks": successful.get("tracks", []), "user": user_info,
+                      "diagnostic": ("Хотя бы один audio.get запрос выполнен успешно."
+                                     if successful["ok"] else
+                                     "VK ID вход выполнен, но audio.get отклонён и для текущего пользователя, и для целевого профиля.")}
             session["result"] = result
             session.pop("verifier", None)
             session.pop("state", None)
@@ -219,18 +239,37 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def render_result(result):
+        def render_check(label, check):
+            if check.get("ok"):
+                return ("<h3 class='ok'>%s: успешно, треков %s</h3>" %
+                        (html.escape(label), check.get("count", 0)))
+            error = check.get("error", "Неизвестная ошибка")
+            if isinstance(error, (dict, list)):
+                error = json.dumps(error, ensure_ascii=False, indent=2)
+            return ("<h3 class='bad'>%s: ошибка</h3><pre>%s</pre>" %
+                    (html.escape(label), html.escape(str(error))))
+
+        parts = [
+            "<p>VK ID user_info: <span class='ok'>успешно</span></p>",
+            "<p>Целевой профиль owner_id: <b>%s</b></p>" %
+            html.escape(str(result.get("owner_id", "не определён"))),
+            render_check("Аудиозаписи вошедшего пользователя", result.get("own_audio", {})),
+            render_check("Аудиозаписи целевого профиля", result.get("target_audio", {})),
+        ]
         if result.get("success"):
-            tracks = "".join("<li>%s — %s</li>" % (html.escape(t["artist"]), html.escape(t["title"])) for t in result.get("tracks", [])) or "<li>Список пуст</li>"
-            return ("<h2 class='ok'>VK ID: вход выполнен, audio.get успешен</h2>"
-                    "<p>Профиль owner_id: <b>%s</b>; получено треков: <b>%s</b></p>" %
-                    (result["owner_id"], result["track_count"]) + "<ol>" + tracks + "</ol>")
-        error = result.get("api_error", "Неизвестная ошибка")
-        if isinstance(error, (dict, list)):
-            error = json.dumps(error, ensure_ascii=False, indent=2)
-        return ("<h2 class='bad'>VK ID вход выполнен, доступ к аудио не подтверждён</h2>"
-                "<p>%s</p><p>Профиль owner_id: %s</p><pre>%s</pre>" %
-                (html.escape(result.get("diagnostic", "Ошибка")), html.escape(str(result.get("owner_id", "не определён"))),
-                 html.escape(str(error))))
+            parts.insert(0, "<h2 class='ok'>Доступ к audio.get подтверждён</h2>")
+            tracks = result.get("tracks", [])
+            parts.append("<h3>Пример полученных треков</h3><ol>" +
+                         "".join("<li>%s — %s</li>" %
+                                 (html.escape(t.get("artist", "")),
+                                  html.escape(t.get("title", ""))) for t in tracks) +
+                         "</ol>")
+        else:
+            parts.insert(0, "<h2 class='bad'>Вход через VK ID успешен, доступ к audio.get не подтверждён</h2>")
+            parts.append("<p>Если обе проверки вернули error_code 3 (Unknown method passed), "
+                         "это указывает на недоступность метода для данного типа токена/клиента. "
+                         "Это не ошибка ID целевого профиля.</p>")
+        return "".join(parts)
 
 
 if __name__ == "__main__":
