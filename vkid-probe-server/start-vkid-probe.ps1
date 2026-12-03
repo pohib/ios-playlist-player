@@ -4,36 +4,23 @@ $Port = 8765
 $LogOut = Join-Path $Root "server.stdout.log"
 $LogErr = Join-Path $Root "server.stderr.log"
 
-# Prefer a working Python interpreter over the Microsoft Store execution alias.
-$PythonExe = $null
-$PythonPrefixArgs = @()
-$Candidates = @(
-    @{ Command = "py"; Prefix = @("-3") },
-    @{ Command = "python"; Prefix = @() },
-    @{ Command = "python3"; Prefix = @() }
-)
-
-foreach ($Candidate in $Candidates) {
-    $Command = Get-Command $Candidate.Command -ErrorAction SilentlyContinue
-    if (-not $Command) { continue }
-
-    try {
-        $ProbeArgs = @($Candidate.Prefix) + @("-c", "import sys; print(sys.executable)")
-        $ProbeOutput = & $Command.Source @ProbeArgs 2>&1
-        if ($LASTEXITCODE -eq 0 -and $ProbeOutput -match "python(\.exe)?$") {
-            $PythonExe = $Command.Source
-            $PythonPrefixArgs = @($Candidate.Prefix)
-            Write-Host "Using Python: $ProbeOutput" -ForegroundColor Green
-            break
-        }
-    }
-    catch {
-        # Try the next candidate.
-    }
+# Use the Python Launcher explicitly. The "python" command may be a Microsoft Store alias.
+$PyCommand = Get-Command py -ErrorAction SilentlyContinue
+if (-not $PyCommand) {
+    throw "Python Launcher 'py' was not found. Install Python from python.org with the Python Launcher enabled."
 }
+$PythonExe = $PyCommand.Source
+if (-not $PythonExe) { $PythonExe = $PyCommand.Name }
 
-if (-not $PythonExe) {
-    throw "A working Python 3 interpreter was not found. Install Python 3 and ensure the 'py' launcher or 'python' is available in PATH."
+try {
+    $ProbeOutput = & $PythonExe -3 -c "import sys; print(sys.executable)" 2>&1
+    if ($LASTEXITCODE -ne 0 -or -not $ProbeOutput -or ($ProbeOutput -notmatch "python(\.exe)?$")) {
+        throw "Python Launcher did not return a valid Python 3 interpreter path."
+    }
+    Write-Host "Using Python: $ProbeOutput" -ForegroundColor Green
+}
+catch {
+    throw "Could not start Python 3 through 'py -3'. Details: $_"
 }
 if (-not (Get-Command cloudflared -ErrorAction SilentlyContinue)) { throw "cloudflared was not found in PATH. Install Cloudflare Tunnel first." }
 if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { throw "Port $Port is already in use. Stop the previous probe server." }
