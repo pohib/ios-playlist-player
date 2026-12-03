@@ -18,8 +18,9 @@ foreach ($Candidate in $Candidates) {
     if (-not $Command) { continue }
 
     try {
-        $ProbeOutput = & $Command.Source @($Candidate.Prefix) -c "import sys; print(sys.executable)" 2>$null
-        if ($LASTEXITCODE -eq 0 -and $ProbeOutput) {
+        $ProbeArgs = @($Candidate.Prefix) + @("-c", "import sys; print(sys.executable)")
+        $ProbeOutput = & $Command.Source @ProbeArgs 2>&1
+        if ($LASTEXITCODE -eq 0 -and $ProbeOutput -match "python(\.exe)?$") {
             $PythonExe = $Command.Source
             $PythonPrefixArgs = @($Candidate.Prefix)
             Write-Host "Using Python: $ProbeOutput" -ForegroundColor Green
