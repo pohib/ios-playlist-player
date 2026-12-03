@@ -85,6 +85,84 @@ def public_audio_page_check(owner_id):
         return {"ok": False, "error": type(exc).__name__ + ": " + str(exc)}
 
 
+def web_player_probe(owner_id):
+    """Read-only anonymous probes of VK web-player endpoints; never sends OAuth or cookies."""
+    results = {}
+
+    def summarize(name, url, method="GET", data=None):
+        headers = {"User-Agent": "Mozilla/5.0 (compatible; VKIDAudioProbe/1.3)",
+                   "Accept": "application/json, text/html;q=0.9, */*;q=0.8"}
+        if method == "POST":
+            headers["X-Requested-With"] = "XMLHttpRequest"
+            headers["Content-Type"] = "application/x-www-form-urlencoded"
+        request = urllib.request.Request(
+            url,
+            data=urllib.parse.urlencode(data).encode("utf-8") if data is not None else None,
+            headers=headers,
+            method=method)
+        try:
+            opener = urllib.request.build_opener(urllib.request.HTTPHandler())
+            with opener.open(request, timeout=20) as response:
+                raw = response.read(1_000_000)
+                body = raw.decode("utf-8", errors="replace")
+                final_url = response.geturl()
+                content_type = response.headers.get("Content-Type", "")
+                status = response.status
+            parsed = None
+            try:
+                parsed = json.loads(body.replace("<!--", "").strip())
+            except (ValueError, TypeError):
+                pass
+            login = ("login.vk.ru" in final_url or
+                     "/login" in urllib.parse.urlparse(final_url).path or
+                     "login.vk.ru" in body[:20000])
+            summary = {
+                "http_status": status,
+                "final_url": final_url,
+                "content_type": content_type,
+                "body_bytes": len(raw),
+                "login_required": login,
+                "json": parsed is not None,
+                "top_level_keys": list(parsed.keys())[:20] if isinstance(parsed, dict) else [],
+                "html_audio_markers": len(re.findall(r"data-audio\\s*=", body)),
+            }
+            if isinstance(parsed, dict):
+                # Report only structural metadata; do not expose audio URLs, hashes or track data.
+                data_node = parsed.get("data")
+                payload = parsed.get("payload")
+                if isinstance(data_node, list):
+                    summary["data_sections"] = len(data_node)
+                    if data_node and isinstance(data_node[0], dict):
+                        summary["first_section_keys"] = list(data_node[0].keys())[:20]
+                        section_list = data_node[0].get("list")
+                        if isinstance(section_list, list):
+                            summary["listed_items"] = len(section_list)
+                if isinstance(payload, list):
+                    summary["payload_items"] = len(payload)
+                    if len(payload) > 1 and isinstance(payload[1], list):
+                        summary["payload_section_items"] = len(payload[1])
+            summary["ok"] = status == 200 and not login
+            return summary
+        except urllib.error.HTTPError as exc:
+            return {"ok": False, "http_status": exc.code, "final_url": exc.geturl(),
+                    "error": "HTTP %s" % exc.code}
+        except Exception as exc:
+            return {"ok": False, "error": type(exc).__name__ + ": " + str(exc)}
+
+    results["mobile_audio_playlists"] = summarize(
+        "mobile_audio_playlists",
+        "https://m.vk.ru/audio?act=audio_playlists" + str(owner_id))
+    results["mobile_load_section"] = summarize(
+        "mobile_load_section", "https://m.vk.ru/audio", method="POST",
+        data={"act": "load_section", "owner_id": owner_id, "playlist_id": -1,
+              "offset": 0, "type": "playlist", "is_loading_all": 1})
+    results["legacy_audio_section"] = summarize(
+        "legacy_audio_section", "https://vk.ru/al_audio.php", method="POST",
+        data={"al": 1, "act": "section", "claim": 0, "is_layer": 0,
+              "owner_id": owner_id, "section": "search", "q": ""})
+    return results
+
+
 def audio_check(access_token, owner_id=None):
     params = {"count": 30, "access_token": access_token}
     if owner_id is not None:
@@ -243,13 +321,15 @@ class Handler(BaseHTTPRequestHandler):
             # Check whether the target profile exposes audio markup to anonymous visitors.
             # This request deliberately sends no cookies and no OAuth token.
             public_page = public_audio_page_check(owner_id)
+            # Anonymous read-only web-player probes. No OAuth token or browser cookies are sent.
+            web_player = web_player_probe(owner_id)
             # Keep the ordinary API baseline separate from the legacy audio method checks.
             own_audio = audio_check(access_token)
             target_audio = audio_check(access_token, owner_id)
             successful = target_audio if target_audio["ok"] else own_audio
             result = {"success": successful["ok"], "owner_id": owner_id,
                       "api_identity": api_identity, "public_page": public_page,
-                      "own_audio": own_audio, "target_audio": target_audio,
+                      "web_player": web_player, "own_audio": own_audio, "target_audio": target_audio,
                       "track_count": successful.get("count", 0),
                       "tracks": successful.get("tracks", []), "user": user_info,
                       "diagnostic": ("Хотя бы один audio.get запрос выполнен успешно."
@@ -311,6 +391,42 @@ class Handler(BaseHTTPRequestHandler):
         return heading + "<p>" + "<br>".join(details) + "</p>"
 
     @staticmethod
+    def render_web_player(probes):
+        if not probes:
+            return "<h3>Веб-плеер VK: проверки не выполнены</h3>"
+        labels = {
+            "mobile_audio_playlists": "m.vk.ru/audio?act=audio_playlists",
+            "mobile_load_section": "m.vk.ru/audio — act=load_section",
+            "legacy_audio_section": "vk.ru/al_audio.php — act=section",
+        }
+        parts = ["<h3>Неофициальные интерфейсы веб-плеера (анонимные запросы)</h3>"]
+        for key, label in labels.items():
+            item = probes.get(key, {})
+            css = "ok" if item.get("ok") else "bad"
+            details = []
+            for field, caption in (("http_status", "HTTP"), ("final_url", "URL"),
+                                   ("content_type", "Content-Type"), ("json", "JSON"),
+                                   ("login_required", "Требуется вход"),
+                                   ("body_bytes", "Размер ответа"),
+                                   ("html_audio_markers", "Маркеры data-audio"),
+                                   ("listed_items", "Элементов списка"),
+                                   ("payload_section_items", "Элементов payload")):
+                if field in item:
+                    details.append("%s: %s" % (caption, html.escape(str(item[field]))))
+            if item.get("top_level_keys"):
+                details.append("Ключи JSON: %s" % html.escape(", ".join(item["top_level_keys"])))
+            if item.get("first_section_keys"):
+                details.append("Ключи секции: %s" % html.escape(", ".join(item["first_section_keys"])))
+            if item.get("error"):
+                details.append("Ошибка: %s" % html.escape(str(item["error"])))
+            parts.append("<p><b class='%s'>%s — %s</b><br>%s</p>" %
+                         (css, html.escape(label),
+                          "ответ получен" if item.get("ok") else "доступ/ответ не подтверждён",
+                          "<br>".join(details) or "Нет диагностических данных"))
+        parts.append("<p><small>Проверки не отправляют OAuth-токен и cookies, не извлекают URL аудиофайлов и не пытаются обходить авторизацию.</small></p>")
+        return "".join(parts)
+
+    @staticmethod
     def render_result(result):
         def render_check(label, check):
             if check.get("ok"):
@@ -328,6 +444,7 @@ class Handler(BaseHTTPRequestHandler):
             html.escape(str(result.get("owner_id", "не определён"))),
             render_check("Контрольный запрос users.get (обычный VK API)", result.get("api_identity", {})),
             Handler.render_public_page(result.get("public_page", {})),
+            Handler.render_web_player(result.get("web_player", {})),
             render_check("Аудиозаписи вошедшего пользователя", result.get("own_audio", {})),
             render_check("Аудиозаписи целевого профиля", result.get("target_audio", {})),
         ]
