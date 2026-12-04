@@ -163,9 +163,9 @@ jobs:
           RELEASE_VERSION: ${{ steps.prepare.outputs.version }}
         run: |
           {
-            echo "Version: $RELEASE_VERSION"
-            echo "Build: $GITHUB_RUN_NUMBER"
-            echo "Commit: $GITHUB_SHA"
+            echo "Версия: $RELEASE_VERSION"
+            echo "Сборка: $GITHUB_RUN_NUMBER"
+            echo "Коммит: $GITHUB_SHA"
             echo
             cat release-notes.md
           } > release-body.md
@@ -191,8 +191,10 @@ jobs:
       - name: Update stable iOS release tag
         if: steps.prepare.outputs.should_release == 'true'
         run: |
-          git fetch origin main --tags
-          git tag -f ios-latest origin/main
+          git fetch origin --tags
+          # Pin the stable tag to the exact commit that was built and released.
+          # Never move it to a newer main tip that this workflow did not build.
+          git tag -f ios-latest "$GITHUB_SHA"
           git push origin refs/tags/ios-latest --force
 
       - name: Publish compatibility release for in-app updater and AltStore
