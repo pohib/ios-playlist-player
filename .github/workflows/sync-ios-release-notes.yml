@@ -48,7 +48,7 @@ jobs:
                   current = json.loads(subprocess.check_output(
                       ["gh", "release", "view", tag, "--json", "body"], text=True
                   ))["body"] or ""
-                  match = re.search(r"(?m)^Version:\s*(\d+\.\d+\.\d+)\s*$", current)
+                  match = re.search(r"(?m)^(?:Версия|Version):\s*(\d+\.\d+\.\d+)\s*$", current)
                   version = match.group(1) if match else None
               elif re.fullmatch(r"v\d+\.\d+\.\d+", tag):
                   version = tag[1:]
