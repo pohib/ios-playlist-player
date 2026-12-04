@@ -1952,7 +1952,7 @@ private fun PlaylistPlayerApp(
         if (showGlobalImportDialog) {
             AlertDialog(
                 onDismissRequest = { showGlobalImportDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
                 title = { Text("Импорт плейлиста или трека") },
                 text = {
@@ -2037,7 +2037,7 @@ private fun ListeningMetricCard(
 ) {
     Surface(
         modifier = modifier.heightIn(min = 60.dp),
-        color = Color(0xB81A182D),
+        color = Panel,
         shape = RoundedCornerShape(16.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, AccentColor.copy(alpha = 0.24f)),
         shadowElevation = 4.dp
@@ -2141,7 +2141,7 @@ private fun ColumnScope.LibraryScreen(
     if (importLinkDialog) {
         AlertDialog(
             onDismissRequest = { importLinkDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text("Импорт плейлиста или трека") },
             text = {
@@ -2184,7 +2184,7 @@ private fun ColumnScope.LibraryScreen(
     if (createDialog) {
         AlertDialog(
             onDismissRequest = { createDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text("Новый плейлист") },
             text = {
@@ -2204,7 +2204,7 @@ private fun ColumnScope.LibraryScreen(
     if (renameDialog && actionPlaylist != null) {
         AlertDialog(
             onDismissRequest = { renameDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text("Переименовать плейлист") },
             text = {
@@ -2224,7 +2224,7 @@ private fun ColumnScope.LibraryScreen(
     if (deleteDialog && actionPlaylist != null) {
         AlertDialog(
             onDismissRequest = { deleteDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text("Удалить плейлист?") },
             text = { Text("«${actionPlaylist!!.title}» и все его записи будут удалены из библиотеки.") },
@@ -2532,7 +2532,7 @@ private fun ColumnScope.LibraryScreen(
                                         },
                                         modifier = Modifier.align(Alignment.TopStart).padding(7.dp).size(34.dp)
                                             .clip(CircleShape)
-                                            .background(Color(0xD90C0B18))
+                                            .background(Night.copy(alpha = 0.85f))
                                             .border(1.dp, AccentColor.copy(alpha = 0.48f), CircleShape)
                                     ) {
                                         Icon(
@@ -2595,7 +2595,7 @@ private fun ColumnScope.LibraryScreen(
                                     Row(
                                         Modifier.align(Alignment.TopStart).padding(6.dp)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(Color(0xD90C0B18))
+                                            .background(Night.copy(alpha = 0.85f))
                                             .border(1.dp, AccentColor.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
                                             .padding(horizontal = 2.dp, vertical = 1.dp),
                                         verticalAlignment = Alignment.CenterVertically
@@ -2653,7 +2653,7 @@ private fun ColumnScope.LibraryScreen(
         if (showBulkDeleteConfirmation) {
             AlertDialog(
                 onDismissRequest = { showBulkDeleteConfirmation = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
                 title = { Text("Удалить выбранные плейлисты?") },
                 text = { Text("Будут удалены плейлисты и принадлежащие им локальные файлы. Избранное не затрагивается.") },
@@ -2674,7 +2674,7 @@ private fun ColumnScope.LibraryScreen(
             if (!renameDialog && !deleteDialog) {
                 AlertDialog(
                     onDismissRequest = { actionPlaylist = null },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
                     title = { Text(playlist.title) },
                     text = {
@@ -2792,7 +2792,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     if (showClearPlaylistOfflineDialog) {
         AlertDialog(
             onDismissRequest = { showClearPlaylistOfflineDialog = false },
-            containerColor = Color(0xF21A182D),
+            containerColor = Panel,
             tonalElevation = 0.dp,
             title = { Text("Удалить офлайн-копии?") },
             text = { Text("Скачанные файлы этого плейлиста будут удалены, если на них не ссылаются другие треки библиотеки. Сами композиции останутся в плейлисте.") },
@@ -2808,7 +2808,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     if (showTransferDialog) {
         AlertDialog(
             onDismissRequest = { showTransferDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text(if (transferMove) "Переместить в плейлист" else "Скопировать в плейлист") },
             text = {
@@ -2834,7 +2834,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     editingTrack?.let { track ->
         AlertDialog(
             onDismissRequest = { editingTrack = null },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text("Изменить информацию о треке") },
             text = {
@@ -2863,7 +2863,7 @@ private fun ColumnScope.PlaylistDetailScreen(
     if (showVkLinkDialog) {
         AlertDialog(
             onDismissRequest = { showVkLinkDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text("Привязать аудио VK") },
             text = {
@@ -3162,9 +3162,9 @@ private fun ColumnScope.PlaylistDetailScreen(
                                 Modifier.matchParentSize().background(
                                     Brush.horizontalGradient(
                                         listOf(
-                                            Color(0xFF0A0A17).copy(alpha = 0.54f),
-                                            Color(0xFF17112B).copy(alpha = 0.14f),
-                                            Color(0xFF17132B).copy(alpha = 0.34f)
+                                            Night.copy(alpha = 0.54f),
+                                            Panel.copy(alpha = 0.14f),
+                                            PanelVariant.copy(alpha = 0.34f)
                                         )
                                     )
                                 )
@@ -3322,7 +3322,7 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Text("Статистика прослушивания", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.20f), RoundedCornerShape(18.dp))) {
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.20f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -3340,7 +3340,7 @@ private fun SettingsScreen(
                 }
             }
         }
-        Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+        Surface(color = PanelVariant, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Цвет акцента", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Цвет кнопок, индикаторов и активных элементов интерфейса", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3360,7 +3360,7 @@ private fun SettingsScreen(
                 }
             }
         }
-        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
+        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Spotify", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Подключение аккаунта и чтение личной медиатеки через Spotify Web API. Для OAuth зарегистрируй redirect URI ниже в Spotify Developer Dashboard. Приложение использует PKCE и не запрашивает пароль.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3390,7 +3390,7 @@ private fun SettingsScreen(
             }
         }
         Surface(
-            color = Color(0xA61A182D),
+            color = Panel,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -3450,7 +3450,7 @@ private fun SettingsScreen(
                 )
             }
         }
-        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
+        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Apple Music", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Импорт публичных песен и плейлистов по ссылке. Для каталога нужен Developer Token; приватный ключ Apple сюда не добавляй.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3478,7 +3478,7 @@ private fun SettingsScreen(
                 Text("Импорт личной медиатеки и воспроизведение через Apple Music пока не поддерживаются в Android-версии: официальный MusicKit SDK для Android ещё не подключён.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Surface(color = Color(0xA61A182D), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Обновления приложения", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(updateMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3596,7 +3596,7 @@ private fun SettingsScreen(
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xA8242541), shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+        Surface(color = PanelVariant, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(formatStorageSize(offlineStorageBytes), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("Занято загруженными аудиофайлами приложения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3606,7 +3606,7 @@ private fun SettingsScreen(
             }
         }
         Text("Поведение приложения", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xB81A182D), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -3632,7 +3632,7 @@ private fun SettingsScreen(
             }
         }
         Text("Таймер сна", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = PanelVariant, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     when {
@@ -3654,7 +3654,7 @@ private fun SettingsScreen(
             }
         }
         Text("Звук", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Color(0xDD242541), shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = PanelVariant, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -3708,7 +3708,7 @@ private fun SettingsScreen(
     if (showClearOfflineDialog) {
         AlertDialog(
             onDismissRequest = { showClearOfflineDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
             title = { Text("Очистить офлайн-копии?") },
             text = { Text("Будут удалены все скачанные аудиофайлы. Сами треки и плейлисты останутся в библиотеке.") },
@@ -3876,7 +3876,7 @@ private fun EqualizerDialog(
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            color = Color(0xF21A182D),
+            color = Panel,
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).border(
                 1.dp,
@@ -3920,7 +3920,7 @@ private fun EqualizerDialog(
                 }
                 Canvas(
                     Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF100F20).copy(alpha = 0.88f))
+                        .background(SurfaceDim.copy(alpha = 0.88f))
                         .pointerInput(enabled) {
                             detectDragGestures(
                                 onDragStart = { point -> if (enabled) selectedBand = nearestBand(point, size.width.toFloat(), size.height.toFloat()) },
@@ -3994,7 +3994,7 @@ private fun EqualizerDialog(
                     drawPath(selectedCurve, color = Violet.copy(alpha = 0.62f), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx()))
                     drawPath(
                         curve,
-                        brush = Brush.horizontalGradient(listOf(Color(0xFF38D9F5), AccentColor, Color(0xFFFF68C7))),
+                        brush = Brush.horizontalGradient(listOf(AccentColor, Violet, AccentColor)),
                         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     )
                     for (index in 0..4) {
@@ -4097,7 +4097,7 @@ private fun EqualizerDialog(
     if (showSave) {
         AlertDialog(
             onDismissRequest = { showSave = false },
-            containerColor = Color(0xF21A182D),
+            containerColor = Panel,
             tonalElevation = 0.dp,
             title = { Text("Сохранить пресет") },
             text = { OutlinedTextField(value = presetName, onValueChange = { presetName = it.take(32) }, label = { Text("Название") }, singleLine = true) },
@@ -4144,10 +4144,7 @@ private fun SpectrumAnalyzerBackground(
         val maxHeight = size.height * heightFraction.coerceIn(0.15f, 1f)
         val alpha = opacity.coerceIn(0f, 1f) * if (isActive) 1f else 0.62f
         val colors = listOf(
-            Color(0xFF38D9F5),
-            Color(0xFF6D82FF),
-            Color(0xFFC45BFF),
-            Color(0xFFFF63C7)
+            AccentColor, Violet, AccentColor, Violet
         )
         for (index in 0 until count) {
             val current = frame.getOrNull(index)?.coerceIn(0f, 1f) ?: 0f
@@ -4203,11 +4200,7 @@ private fun PlayingTrackGradientText(
         label = "playing-track-text-gradient-shift"
     )
     val colors = listOf(
-        Color(0xFFFFADD0),
-        Color(0xFFFFC7E0),
-        Color(0xFFD1B5FF),
-        Color(0xFFE9C7FF),
-        Color(0xFFFFADD0)
+        AccentColor, Violet, AccentColor, Violet, AccentColor
     )
     Text(
         text = value,
@@ -4225,7 +4218,7 @@ private fun PlayingTrackGradientText(
 @Composable
 private fun TrackArtwork(imageUri: String?, modifier: Modifier = Modifier) {
     Box(
-        modifier.background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.65f), Color(0xFF30234B)))),
+        modifier.background(Brush.linearGradient(listOf(AccentColor, AccentColor.copy(alpha = 0.65f), PanelVariant))),
         contentAlignment = Alignment.Center
     ) {
         if (!imageUri.isNullOrBlank()) {
@@ -4327,8 +4320,8 @@ private fun MiniPlayer(
             .hazeChild(
                 state = hazeState,
                 style = HazeStyle(
-                    backgroundColor = Color(0xE6100E20),
-                    tint = HazeTint(Color(0x66100E20)),
+                    backgroundColor = Panel,
+                    tint = HazeTint(Panel.copy(alpha = 0.40f)),
                     blurRadius = 22.dp,
                     noiseFactor = 0.12f
                 )
@@ -4342,9 +4335,9 @@ private fun MiniPlayer(
                 .background(
                     Brush.linearGradient(
                         listOf(
-                            Color(0xE6100E20),
-                            Color(0xDC211832),
-                            Color(0xD223153B),
+                            Panel,
+                            PanelVariant,
+                            PanelVariant,
                             AccentColor.copy(alpha = 0.30f)
                         )
                     )
@@ -4484,10 +4477,10 @@ private fun FullPlayerDialog(
             Box(Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xFF080812),
-                        0.38f to Color(0xFF17132B),
-                        0.72f to Color(0xFF211438),
-                        1.0f to Color(0xFF301747)
+                        0.0f to Night,
+                        0.38f to PanelVariant,
+                        0.72f to PanelVariant,
+                        1.0f to BackgroundBottom
                     )
                 )
             )) {
@@ -4503,7 +4496,7 @@ private fun FullPlayerDialog(
                         }
                     )
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-                        listOf(Color(0xC9080812), Color(0xB817132B), Color(0xD9301747))
+                        listOf(Night.copy(alpha = 0.79f), Panel.copy(alpha = 0.72f), BackgroundBottom.copy(alpha = 0.82f))
                     )))
                 }
                 if (spectrumEnabled) {
@@ -4794,7 +4787,7 @@ private fun FullPlayerDialog(
         if (showSleepTimer) {
             AlertDialog(
                 onDismissRequest = { showSleepTimer = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
                 title = { Text("Таймер сна", color = Color.White) },
                 text = {
@@ -4828,7 +4821,7 @@ private fun FullPlayerDialog(
         if (showVkLinkDialog && currentTrack != null) {
             AlertDialog(
                 onDismissRequest = { showVkLinkDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
                 title = { Text("Привязать аудио VK") },
                 text = {
@@ -4865,7 +4858,7 @@ private fun FullPlayerDialog(
         if (editingCurrentTrack && currentTrack != null) {
             AlertDialog(
                 onDismissRequest = { editingCurrentTrack = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
                 title = { Text("Изменить информацию о треке") },
                 text = {
@@ -4901,7 +4894,7 @@ private fun FullPlayerDialog(
         if (showTransferDialog) {
             AlertDialog(
                 onDismissRequest = { showTransferDialog = false },
-                containerColor = Color(0xF21A182D),
+                containerColor = Panel,
                 tonalElevation = 0.dp,
                 title = { Text(if (transferMovesTrack) "Переместить трек" else "Скопировать трек") },
                 text = {
@@ -5007,7 +5000,7 @@ private fun QueueDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = Color(0xF217162B),
+            color = Panel,
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .heightIn(max = 680.dp)
