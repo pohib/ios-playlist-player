@@ -185,7 +185,6 @@ import ru.pohib.playlistplayer.data.SpotifyOAuthClient
 import ru.pohib.playlistplayer.data.SpotifyTokenStore
 import ru.pohib.playlistplayer.data.YandexMusicClient
 import ru.pohib.playlistplayer.data.VkClient
-import ru.pohib.playlistplayer.data.hasVkAudioScope
 import ru.pohib.playlistplayer.data.LibraryIds
 import ru.pohib.playlistplayer.data.PlaylistEntity
 import ru.pohib.playlistplayer.data.TrackEntity
