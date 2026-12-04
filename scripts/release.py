@@ -128,7 +128,7 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
     code_changed = app_code_changed()
 
     # An explicit bump can intentionally release without app-code changes.
-    if not code_changed and not explicit and not breaking:
+    if not code_changed and not explicit and not bump_commit and not breaking:
         return None, "Changed", ""
 
     match = CONVENTIONAL_RE.match(commit.subject)
@@ -138,6 +138,8 @@ def classify(commit: Commit) -> tuple[str | None, str, str]:
         kind = "major"
     elif explicit:
         kind = explicit.group(1)
+    elif bump_commit:
+        kind = "patch"
     elif prefix in {
         "fix", "bug", "bugfix", "hotfix", "patch", "perf", "performance",
         "security", "refactor", "revert", "update", "improve", "change",
