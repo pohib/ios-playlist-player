@@ -32,7 +32,21 @@ def read_version() -> tuple[int, int, int]:
     match = VERSION_RE.search(PROJECT_FILE.read_text(encoding="utf-8"))
     if not match:
         raise SystemExit("Не удалось прочитать MARKETING_VERSION из project.yml")
-    return tuple(int(part) for part in match.group(1).split("."))
+    configured = tuple(int(part) for part in match.group(1).split("."))
+
+    # release.py updates project.yml only inside the runner workspace. That
+    # generated change is not committed back to main, so the latest published
+    # version tag must also participate in version selection.
+    try:
+        tags = git("tag", "--list", "v[0-9]*").splitlines()
+    except subprocess.CalledProcessError:
+        tags = []
+    published = []
+    for tag in tags:
+        parsed = re.fullmatch(r"v(\\d+)\\.(\\d+)\\.(\\d+)", tag.strip())
+        if parsed:
+            published.append(tuple(int(part) for part in parsed.groups()))
+    return max([configured, *published])
 
 
 def version_string(version: tuple[int, int, int]) -> str:
