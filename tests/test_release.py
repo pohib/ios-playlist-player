@@ -48,8 +48,9 @@ class ReleaseVersionTests(unittest.TestCase):
         self.assertEqual(classify(Commit("bump", ""))[0], "patch")
 
     def test_non_release_commit(self):
-        self.assertIsNone(classify(Commit("docs: update README", ""))[0])
-        self.assertIsNone(classify(Commit("ci(release): automate publishing", ""))[0])
+        with patch("scripts.release.app_code_changed", return_value=False):
+            self.assertIsNone(classify(Commit("docs: update README", ""))[0])
+            self.assertIsNone(classify(Commit("ci(release): automate publishing", ""))[0])
 
     def test_english_commit_subject_is_localized(self):
         with patch("scripts.release.app_code_changed", return_value=True):
