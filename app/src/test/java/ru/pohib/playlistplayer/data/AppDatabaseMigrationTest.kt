@@ -78,7 +78,7 @@ class AppDatabaseMigrationTest {
             .build()
         try {
             val playlist = migrated.playlistDao().getPlaylist("pinned-playlist")
-            assertEquals(4, migrated.openHelper.readableDatabase.version)
+            assertEquals(5, migrated.openHelper.readableDatabase.version)
             assertEquals("Pinned playlist", playlist?.title)
             assertEquals(true, playlist?.isPinned)
 
@@ -189,6 +189,7 @@ class AppDatabaseMigrationTest {
             assertEquals("legacy-yandex-id", track?.yandexId)
             assertEquals(null, track?.appleMusicId)
             assertEquals(null, track?.appleMusicUrl)
+            assertEquals(null, track?.spotifyId)
         } finally {
             migrated.close()
             context.deleteDatabase(databaseName)
