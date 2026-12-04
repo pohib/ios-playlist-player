@@ -76,12 +76,12 @@ def app_code_changed() -> bool:
 
 def localize_subject(subject: str, prefix: str, category_hint: str | None = None) -> str:
     """Translate user-facing changes; omit internal or unknown noise instead of inventing notes."""
-    normalized = re.sub(r"\\s+", " ", subject).strip()
+    normalized = re.sub(r"\s+", " ", subject).strip()
     if not re.search(r"[A-Za-z]", normalized):
         return normalized
 
     conventional = re.match(
-        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\\((?P<scope>[^)]+)\\))?(?:!)?:\\s*(?P<subject>.+)$",
+        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\((?P<scope>[^)]+)\))?(?:!)?:\s*(?P<subject>.+)$",
         normalized,
     )
     if conventional:
