@@ -3293,6 +3293,7 @@ private fun SettingsScreen(
     onSpotifyClientIdChange: (String) -> Unit,
     onSpotifySignIn: () -> Unit,
     onSpotifyDisconnect: () -> Unit,
+    onImportSpotifyAccount: () -> Unit,
     yandexLoginCode: String?,
     yandexAuthMessage: String?,
     yandexLoginPending: Boolean,
