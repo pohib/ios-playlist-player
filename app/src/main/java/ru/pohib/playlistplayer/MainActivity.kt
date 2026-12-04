@@ -430,7 +430,7 @@ class MainActivity : ComponentActivity() {
             spectrumEnabled = spectrumLibraryEnabled || spectrumMiniPlayerEnabled || spectrumFullPlayerEnabled
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
             coverAnimationEnabled = prefs.getBoolean("cover_animation_enabled", true)
-            accentColorName = prefs.getString("accent_color", "pink")?.takeIf { it in AccentPalette } ?: "pink"
+            accentColorName = prefs.getString("accent_color", "pink")?.takeIf { it in AccentPalettes } ?: "pink"
             applyAccentPalette(accentColorName)
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
@@ -3343,11 +3343,11 @@ private fun SettingsScreen(
         Surface(color = PanelVariant, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Цвет акцента", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Цвет кнопок, индикаторов и активных элементов интерфейса", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                Text("Цветовая палитра фона, поверхностей, градиентов и элементов управления", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AccentPalette.forEach { (name, color) ->
+                    AccentPalettes.forEach { (name, palette) ->
                         Box(
-                            Modifier.size(36.dp).clip(CircleShape).background(color).hapticClickable(hapticsEnabled = hapticsEnabled) { onAccentColorChange(name) },
+                            Modifier.size(36.dp).clip(CircleShape).background(palette.primary).hapticClickable(hapticsEnabled = hapticsEnabled) { onAccentColorChange(name) },
                             contentAlignment = Alignment.Center
                         ) {
                             if (accentColorName == name) {
