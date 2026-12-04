@@ -95,6 +95,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import ru.pohib.playlistplayer.data.PlaylistSelection
 import ru.pohib.playlistplayer.data.spotifyTrackWebUrl
+import ru.pohib.playlistplayer.data.spotifyPlaylistWebUrl
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -2130,6 +2131,7 @@ private fun ColumnScope.LibraryScreen(
     showRecentTracks: Boolean,
     showWeeklyStats: Boolean
 ) {
+    val context = LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var smartFilter by remember { mutableStateOf("Все") }
     var selectedPlaylistIds by remember { mutableStateOf<Set<String>>(emptySet()) }
@@ -2627,6 +2629,15 @@ private fun ColumnScope.LibraryScreen(
                                             DropdownMenuItem(text = { Text(if (playlist.isPinned) "Открепить" else "Закрепить") }, onClick = { onPinPlaylist(playlist.id, !playlist.isPinned); menuExpanded = false })
                                             DropdownMenuItem(text = { Text("Переместить выше") }, onClick = { onMovePlaylist(playlist.id, -1); menuExpanded = false })
                                             DropdownMenuItem(text = { Text("Переместить ниже") }, onClick = { onMovePlaylist(playlist.id, 1); menuExpanded = false })
+                                        }
+                                        playlist.sourceUrl?.takeIf { it.startsWith("spotify:playlist:") }?.let { source ->
+                                            val playlistId = source.substringAfterLast(":")
+                                            DropdownMenuItem(text = { Text("Открыть в Spotify") }, onClick = {
+                                                spotifyPlaylistWebUrl(playlistId)?.let { url ->
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                                }
+                                                menuExpanded = false
+                                            })
                                         }
                                         DropdownMenuItem(text = { Text("Название и обложка") }, onClick = { actionPlaylist = playlist; renameTitle = playlist.title; renameDialog = true; menuExpanded = false })
                                         if (playlist.id != LibraryIds.FAVORITES) {
