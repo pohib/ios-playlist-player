@@ -49,7 +49,7 @@ private struct PlaylistManagementRow: View {
                 .fill(LinearGradient(
                     colors: [
                         Theme.accentA.opacity(isSelected ? 0.38 : (isPinned ? 0.30 : 0.23)),
-                        Color(red: 0.16, green: 0.14, blue: 0.27).opacity(0.98),
+                        Theme.surface.opacity(0.98),
                         Theme.accentB.opacity(isSelected ? 0.28 : (isPinned ? 0.22 : 0.14))
                     ],
                     startPoint: .topLeading,
