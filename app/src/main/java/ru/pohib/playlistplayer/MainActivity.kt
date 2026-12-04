@@ -1798,9 +1798,13 @@ private fun PlaylistPlayerApp(
                                     tint = if (editingPlaylists) AccentColor else Color.White, modifier = Modifier.size(19.dp))
                             }
                             val allPlaylistTracks = remember(library, trackList) {
+                                val playableByPlaylist = trackList.asSequence()
+                                    .filter { it.isPlayable }
+                                    .groupBy { it.playlistId }
                                 library.sortedBy { it.sortOrder }.flatMap { playlist ->
-                                    trackList.filter { it.playlistId == playlist.id && it.isPlayable }.sortedBy { it.sortOrder }
+                                    playableByPlaylist[playlist.id].orEmpty().sortedBy { it.sortOrder }
                                 }
+                            }
                             }
                             Box {
                                 IconButton(
@@ -1870,6 +1874,7 @@ private fun PlaylistPlayerApp(
                              spectrumFullPlayerEnabled = spectrumFullPlayerEnabled, hapticsEnabled = hapticsEnabled, keepScreenAwake = keepScreenAwake,
                             coverAnimationEnabled = coverAnimationEnabled, accentColorName = accentColorName, onAccentColorChange = onAccentColorChange,
                             showRecentTracks = showRecentTracks, showWeeklyStats = showWeeklyStats,
+                            miniPlayerVisible = nowPlaying != "Ничего не воспроизводится",
                             onShowRecentTracksChange = onShowRecentTracksChange, onShowWeeklyStatsChange = onShowWeeklyStatsChange,
                             onCoverAnimationChange = onCoverAnimationChange, onHapticsChange = onHapticsChange,
                             onKeepScreenAwakeChange = onKeepScreenAwakeChange, onEqEnabledChange = onEqEnabledChange,
@@ -1991,23 +1996,23 @@ private fun ListeningMetricCard(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier.heightIn(min = 68.dp),
+        modifier = modifier.heightIn(min = 60.dp),
         color = Color(0xB81A182D),
         shape = RoundedCornerShape(16.dp),
         border = androidx.compose.foundation.BorderStroke(1.dp, AccentColor.copy(alpha = 0.24f)),
         shadowElevation = 4.dp
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 9.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp)
         ) {
             Box(
-                Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+                Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
                     .background(Brush.linearGradient(listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.20f)))),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = AccentColor, modifier = Modifier.size(19.dp))
+                Icon(icon, contentDescription = null, tint = AccentColor, modifier = Modifier.size(17.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, color = Color.White.copy(alpha = 0.60f), style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -2246,20 +2251,20 @@ private fun ColumnScope.LibraryScreen(
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 5.dp, bottom = 2.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 recentPlayedTracks.take(8).forEach { track ->
                     Column(
-                        Modifier.width(70.dp).clip(RoundedCornerShape(13.dp))
+                        Modifier.width(64.dp).clip(RoundedCornerShape(12.dp))
                             .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.085f), Color.White.copy(alpha = 0.025f))))
                             .border(1.dp, Color.White.copy(alpha = 0.075f), RoundedCornerShape(13.dp))
                             .hapticClickable(hapticsEnabled = hapticsEnabled) { onPlayTrack(listOf(track), 0) }
-                            .padding(6.dp),
+                            .padding(5.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         TrackArtwork(
                             track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
-                            Modifier.size(58.dp).clip(RoundedCornerShape(9.dp))
+                            Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))
                         )
                         Text(track.title, color = Color.White, style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -3230,6 +3235,7 @@ private fun SettingsScreen(
     keepScreenAwake: Boolean,
     showRecentTracks: Boolean,
     showWeeklyStats: Boolean,
+    miniPlayerVisible: Boolean,
     coverAnimationEnabled: Boolean,
     accentColorName: String,
     onAccentColorChange: (String) -> Unit,
@@ -3267,10 +3273,12 @@ private fun SettingsScreen(
     }
     Column(
         modifier = modifier.fillMaxWidth()
+            .fillMaxHeight()
             .clip(RoundedCornerShape(22.dp))
             .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.025f), Color.Transparent)))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 1.dp),
+            .padding(horizontal = 1.dp)
+            .padding(bottom = if (miniPlayerVisible) 116.dp else 20.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Text("Статистика прослушивания", color = Color.White, style = MaterialTheme.typography.titleMedium)
