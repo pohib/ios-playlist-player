@@ -245,7 +245,7 @@ final class VKClient {
             let code = Self.int(err["error_code"]) ?? -1
             let detail = (err["error_msg"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
             if [5, 15, 18, 203].contains(code) {
-                throw AppError(message: "VK не разрешил доступ к аудио. Проверь, что профиль или плейлист публичный.")
+                throw AppError(message: "VK не разрешил доступ к аудио. Проверь, что ссылка ведёт на публичный трек или плейлист.")
             }
             if code == 28 {
                 throw AppError(message: "VK отклонил авторизацию приложения для метода \(method): \(detail ?? "ключ приложения недоступен").")
