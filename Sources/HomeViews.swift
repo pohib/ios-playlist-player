@@ -685,21 +685,28 @@ struct PlaylistsView: View {
                 Button {
                     withAnimation(.snappy(duration: 0.22)) { smartFilter = filter }
                 } label: {
-                    Label(filter.title, systemImage: filter.symbol)
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                        .foregroundStyle(smartFilter == filter ? Color.white : Color.white.opacity(0.78))
-                        .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 8)
-                        .background {
-                            Capsule().fill(smartFilter == filter
-                                ? Theme.accentGradient
-                                : LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.035)],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                        }
-                        .overlay(Capsule().stroke(Color.white.opacity(smartFilter == filter ? 0.25 : 0.09), lineWidth: 1))
+                    HStack(spacing: 4) {
+                        Image(systemName: filter.symbol)
+                            .font(.system(size: 10, weight: .semibold))
+                            .fixedSize()
+                        Text(filter.title)
+                            .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                            .allowsTightening(true)
+                            .layoutPriority(1)
+                    }
+                    .foregroundStyle(smartFilter == filter ? Color.white : Color.white.opacity(0.78))
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 9)
+                    .background {
+                        Capsule().fill(smartFilter == filter
+                            ? Theme.accentGradient
+                            : LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.035)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                    }
+                    .overlay(Capsule().stroke(Color.white.opacity(smartFilter == filter ? 0.25 : 0.09), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(smartFilter == filter ? .isSelected : [])
