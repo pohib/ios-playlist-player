@@ -75,12 +75,46 @@ def app_code_changed() -> bool:
 
 
 def localize_subject(subject: str, prefix: str, category_hint: str | None = None) -> str:
-    """Return Russian release-note text; never leak an unknown English subject."""
-    normalized = re.sub(r"\s+", " ", subject).strip()
+    """Translate user-facing changes; omit internal or unknown noise instead of inventing notes."""
+    normalized = re.sub(r"\\s+", " ", subject).strip()
     if not re.search(r"[A-Za-z]", normalized):
         return normalized
 
-    known = {
+    conventional = re.match(
+        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\\((?P<scope>[^)]+)\\))?(?:!)?:\\s*(?P<subject>.+)$",
+        normalized,
+    )
+    if conventional:
+        normalized = conventional.group("subject").strip()
+
+    key = normalized.lower().rstrip(".")
+    exact = {
+        "hide listening overview by default":
+            "Блоки статистики и «Недавно прослушанное» по умолчанию выключены; их можно включить в настройках.",
+        "default listening display toggles to off":
+            "Блоки статистики и «Недавно прослушанное» по умолчанию выключены; их можно включить в настройках.",
+        "remove grouped system backgrounds from settings":
+            "Экран настроек очищен от стандартных системных подложек.",
+        "replace system settings form with glass cards":
+            "Экран настроек оформлен фирменными стеклянными карточками вместо стандартной системной формы.",
+        "analyze streamed audio spectrum in smaller frames":
+            "Оптимизирован анализ аудиоспектра: аудиоданные обрабатываются небольшими кадрами.",
+        "interpolate spectrum samples between audio callbacks":
+            "Сглажено отображение спектра между обновлениями аудиоданных.",
+        "render interpolated spectrum frames at display refresh":
+            "Частота обновления спектра синхронизирована с частотой обновления экрана.",
+        "avoid spectrum interpolation allocations":
+            "Сокращены лишние выделения памяти при обновлении спектра.",
+        "interpolate spectrum bars in place":
+            "Оптимизировано обновление столбцов спектра без создания промежуточных массивов.",
+        "downsample local artwork to display size":
+            "Обложки изображений уменьшаются до фактического размера отображения, снижая расход памяти.",
+        "pass artwork target size to image cache":
+            "Кэш обложек учитывает целевой размер изображения, чтобы не загружать избыточно большие копии.",
+        "load recent playlist covers off the main thread":
+            "Загрузка обложек недавно открытых плейлистов перенесена в фоновый поток.",
+        "compact ios library filters and remove vk profile import":
+            "Фильтры библиотеки уплотнены; импорт из профилей VK удалён, оставлены ссылки на публичные плейлисты и отдельные треки.",
         "clear installer error when installation method changes":
             "Сообщение об ошибке установщика скрывается при смене способа установки.",
         "add custom sleep timer duration":
@@ -89,30 +123,24 @@ def localize_subject(subject: str, prefix: str, category_hint: str | None = None
             "Возвращена русификация журнала изменений; исправлено отображение таймера.",
         "correct changelog localization pattern":
             "Исправлен шаблон перевода заметок о выпусках на русский язык.",
+        "repair queue handling":
+            "Исправлена обработка очереди воспроизведения.",
     }
-    key = normalized.lower().rstrip(".")
-    if key in known:
-        return known[key]
+    if key in exact:
+        return exact[key]
 
-    conventional = re.match(
-        r"^[a-zA-Z][a-zA-Z0-9_-]*(?:\((?P<scope>[^)]+)\))?(?:!)?:\s*(?P<subject>.+)$",
-        normalized,
-    )
-    if conventional:
-        normalized = conventional.group("subject").strip()
-        key = normalized.lower().rstrip(".")
-        if key in known:
-            return known[key]
-
-    # Generic, truthful Russian fallback is preferable to publishing English.
-    fallbacks = {
-        "Added": "Добавлены улучшения приложения.",
-        "Fixed": "Исправлена работа приложения.",
-        "Security": "Улучшена безопасность приложения.",
-        "Removed": "Удалены устаревшие элементы приложения.",
-        "Changed": "Обновлена работа приложения.",
-    }
-    return fallbacks.get(category_hint or "", "Обновлена работа приложения.")
+    # Repeated settings extraction commits describe one structural improvement.
+    if re.search(r"settings|settings view|settings form", key):
+        if any(word in key for word in ("spotify status", "accent theme", "version label", "update version", "update details")):
+            return "Упрощена и стабилизирована отрисовка строк настроек и сведений об обновлении."
+        if any(word in key for word in ("extract", "simplify", "type checking", "view builder", "system background")):
+            return "Повышена стабильность и упрощена отрисовка экрана настроек."
+    if key.startswith(("docs:", "test:", "tests:", "ci:", "chore(release):", "fix(release):", "docs(release):")):
+        return ""
+    if prefix in {"docs", "doc", "test", "tests", "ci", "build", "release"}:
+        return ""
+    # Do not publish a fabricated description for an unrecognized English commit.
+    return ""
 
 
 def classify(commit: Commit) -> tuple[str | None, str, str]:
@@ -228,7 +256,7 @@ def changelog_section(version: str, entries: list[tuple[str, str]]) -> str:
         "Removed": "Удалено",
     }
     for category in order:
-        items = [subject for group, subject in entries if group == category and subject]
+        items = list(dict.fromkeys(subject for group, subject in entries if group == category and subject))
         if items:
             lines.extend([f"### {labels[category]}", *[f"- {item}" for item in items], ""])
     if len(lines) == 2:
