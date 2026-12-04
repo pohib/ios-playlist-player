@@ -43,7 +43,7 @@ struct ImportLinkSheet: View {
                                 .font(.title3)
                                 .foregroundStyle(.white)
                                 .frame(width: 40, height: 40)
-                                .background(Color(red: 0.38, green: 0.34, blue: 0.42), in: RoundedRectangle(cornerRadius: 12))
+                                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("Apple Music").font(.headline)
                                 Text("Вход через системное разрешение iOS")
@@ -660,7 +660,7 @@ private struct SettingsGlassCard<Content: View>: View {
         .padding(16)
         .background {
             RoundedRectangle(cornerRadius: 19, style: .continuous)
-                 .fill(Color(red: 0.075, green: 0.065, blue: 0.11).opacity(0.94))
+                 .fill(Theme.surface.opacity(0.94))
                 .overlay {
                     RoundedRectangle(cornerRadius: 19, style: .continuous)
                         .fill(
@@ -1048,7 +1048,7 @@ struct AppSettingsView: View {
                     ForEach(AccentTheme.allCases) { option in
                         accentThemeButton(for: option)
                     }
-                    Text("«По умолчанию» возвращает текущую розово-фиолетовую палитру приложения.")
+                    Text("«По умолчанию» возвращает исходную розово-фиолетовую палитру приложения. Остальные темы меняют цвета фона, поверхностей, градиентов и элементов управления.")
                         .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
