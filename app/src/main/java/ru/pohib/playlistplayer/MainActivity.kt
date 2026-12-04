@@ -94,6 +94,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import ru.pohib.playlistplayer.data.PlaylistSelection
+import ru.pohib.playlistplayer.data.spotifyTrackWebUrl
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -3225,6 +3226,10 @@ private fun ColumnScope.PlaylistDetailScreen(
                                             onPlayTrack(playableTracks, playIndex)
                                         } else if (track.source == TrackSource.APPLE_MUSIC && !track.appleMusicUrl.isNullOrBlank()) {
                                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(track.appleMusicUrl)))
+                                        } else if (track.source == TrackSource.SPOTIFY) {
+                                            spotifyTrackWebUrl(track.spotifyId.orEmpty())?.let { url ->
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                            } ?: run { detailMessage = "Ссылка Spotify для этой записи недоступна." }
                                         } else {
                                             detailMessage = "Для «${track.title}» ещё не привязан аудиофайл."
                                         }
@@ -3249,6 +3254,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                                     Text(track.artist, color = Color.White.copy(alpha = if (isCurrentTrack) 0.86f else 0.68f), style = MaterialTheme.typography.bodySmall, maxLines = 1)
                                 }
                                 if (track.source == TrackSource.APPLE_MUSIC) Text("Apple Music", color = AccentColor, style = MaterialTheme.typography.labelSmall)
+                                if (track.source == TrackSource.SPOTIFY) Text("Spotify · только метаданные", color = AccentColor, style = MaterialTheme.typography.labelSmall)
                             }
                             if (selectionMode) {
                                 Text(if (track.id in selectedTrackIds) "✓" else "○", color = if (track.id in selectedTrackIds) AccentColor else Color.LightGray, modifier = Modifier.padding(horizontal = 8.dp))
