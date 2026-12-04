@@ -269,6 +269,89 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         }
     }
 
+
+    suspend fun importSpotifyAccount(clientId: String): ImportResult = withContext(Dispatchers.IO) {
+        val api = SpotifyApiClient(context, clientId)
+        val failures = mutableListOf<String>()
+        var playlistCount = 0
+        var trackCount = 0
+        val remotePlaylists = api.fetchUserPlaylists()
+        remotePlaylists.forEach { remote ->
+            try {
+                val importedTracks = api.fetchPlaylistTracks(remote.id)
+                val result = mergeSpotifyPlaylist(
+                    id = "spotify-playlist:${remote.id}",
+                    title = remote.name,
+                    sourceUrl = "spotify:playlist:${remote.id}",
+                    remoteTracks = importedTracks
+                )
+                playlistCount += result.playlists
+                trackCount += result.tracks
+            } catch (error: Exception) {
+                failures += "${remote.name}: ${error.message ?: "ошибка импорта"}"
+            }
+        }
+        try {
+            val saved = api.fetchSavedTracks()
+            val result = mergeSpotifyPlaylist(
+                id = "spotify-saved-tracks",
+                title = "Сохранённые в Spotify",
+                sourceUrl = "spotify:saved-tracks",
+                remoteTracks = saved
+            )
+            playlistCount += result.playlists
+            trackCount += result.tracks
+        } catch (error: Exception) {
+            failures += "Сохранённые треки: ${error.message ?: "ошибка импорта"}"
+        }
+        ImportResult(playlistCount, trackCount, failures.take(8))
+    }
+
+    private suspend fun mergeSpotifyPlaylist(
+        id: String,
+        title: String,
+        sourceUrl: String,
+        remoteTracks: List<SpotifyTrackSummary>
+    ): ImportResult {
+        val existing = dao.getPlaylist(id)
+        val playlist = PlaylistEntity(
+            id = id,
+            title = title,
+            sourceUrl = sourceUrl,
+            lastSyncedAt = System.currentTimeMillis(),
+            removeMissingOnSync = existing?.removeMissingOnSync ?: false,
+            customCoverPath = existing?.customCoverPath,
+            isSinglesBucket = false,
+            sortOrder = existing?.sortOrder ?: 0,
+            isPinned = existing?.isPinned ?: false
+        )
+        val previous = existing?.let { dao.getTracks(id) }.orEmpty()
+        val previousById = previous.filter { it.spotifyId != null }.associateBy { it.spotifyId }
+        var nextOrder = (previous.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val remoteIds = remoteTracks.map { it.id }.toSet()
+        val merged = remoteTracks.map { remote ->
+            val old = previousById[remote.id]
+            val mapped = TrackEntity(
+                id = old?.id ?: "$id:${remote.id}",
+                playlistId = id,
+                source = TrackSource.SPOTIFY,
+                artist = remote.artist,
+                title = remote.title,
+                durationMs = remote.durationMs,
+                coverUrl = remote.coverUrl,
+                spotifyId = remote.id,
+                sortOrder = old?.sortOrder ?: nextOrder++
+            )
+            mergeSyncedTrack(mapped, old, id, mapped.sortOrder)
+        }
+        val retained = previous.filter { old ->
+            old.spotifyId == null || old.addedManually ||
+                (!playlist.removeMissingOnSync && old.spotifyId !in remoteIds)
+        }
+        replaceSyncedPlaylist(playlist, previous, (merged + retained).distinctBy { it.id })
+        return ImportResult(1, merged.count { it.spotifyId !in previousById }, emptyList())
+    }
+
     suspend fun importYandexAccountPlaylists(): ImportResult = withContext(Dispatchers.IO) {
         val remote = YandexMusicClient(context).fetchAccountPlaylists()
         var playlistCount = 0
