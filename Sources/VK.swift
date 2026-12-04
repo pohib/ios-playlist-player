@@ -120,7 +120,7 @@ final class VKClient {
     private let base = "https://web.api.vk.ru/method"
     private let clientID = "6287487"
     private let webClientParameter = "QbYic1K3lEV5kTGiqlq2"
-    private let scopes = "audio_anonymous,video_anonymous,photos_anonymous,profile_anonymous"
+    private let scopes = "audio_anonymous,video_anonymous,photos_anonymous"
     private let version = "5.289"
     private let maxTracks = 5000
     private let batchSize = 50
@@ -391,7 +391,7 @@ final class VKClient {
                 throw AppError(message: "VK перенаправил запрос музыки на другой раздел. Возможно, требуется вход в аккаунт.")
             }
             if (300..<400).contains(http.statusCode) {
-                throw AppError(message: "VK перенаправил запрос музыки на страницу авторизации. Анонимный доступ к разделу профиля не подтверждён.")
+                throw AppError(message: "VK перенаправил запрос музыки на страницу авторизации. Анонимный доступ к этой аудиозаписи или плейлисту не подтверждён.")
             }
             guard (200..<300).contains(http.statusCode) else {
                 throw AppError(message: "VK вернул HTTP \(http.statusCode) при загрузке списка музыки.")
