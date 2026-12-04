@@ -277,8 +277,16 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
         var trackCount = 0
         val remotePlaylists = api.fetchUserPlaylists()
         remotePlaylists.forEach { remote ->
+            coroutineContext.ensureActive()
             try {
                 val importedTracks = api.fetchPlaylistTracks(remote.id)
+                // Do not apply a destructive "remove missing" sync when Spotify returned
+                // fewer usable entries than the playlist metadata reports. Hidden,
+                // unavailable or local-only items must not erase previously imported data.
+                if (importedTracks.size < remote.trackCount) {
+                    failures += "${remote.name}: получено ${importedTracks.size} из ${remote.trackCount} треков; синхронизация пропущена, чтобы не удалять недоступные записи."
+                    return@forEach
+                }
                 val result = mergeSpotifyPlaylist(
                     id = "spotify-playlist:${remote.id}",
                     title = remote.name,
@@ -287,10 +295,13 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
                 )
                 playlistCount += result.playlists
                 trackCount += result.tracks
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 failures += "${remote.name}: ${error.message ?: "ошибка импорта"}"
             }
         }
+        coroutineContext.ensureActive()
         try {
             val saved = api.fetchSavedTracks()
             val result = mergeSpotifyPlaylist(
@@ -301,6 +312,8 @@ class LibraryRepository(private val context: Context, private val dao: PlaylistD
             )
             playlistCount += result.playlists
             trackCount += result.tracks
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Exception) {
             failures += "Сохранённые треки: ${error.message ?: "ошибка импорта"}"
         }
