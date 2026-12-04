@@ -120,6 +120,8 @@ extension View {
 struct CustomSearchField: View {
     @Binding var text: String
     let prompt: String
+    @AppStorage("app.accentTheme") private var accentTheme = AccentTheme.systemDefault.rawValue
+
     var body: some View {
         HStack(spacing: 11) {
             Image(systemName: "magnifyingglass")
@@ -145,14 +147,14 @@ struct CustomSearchField: View {
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(LinearGradient(
-                    colors: [Color.white.opacity(0.105), Color.white.opacity(0.045)],
+                    colors: [Theme.surface.opacity(0.96), Theme.bgBottom.opacity(0.78)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 ))
         }
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(LinearGradient(
-                    colors: [Theme.accentA.opacity(0.38), Color.white.opacity(0.12)],
+                    colors: [Theme.accentA.opacity(0.42), Theme.accentB.opacity(0.24)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 ), lineWidth: 1)
         }
