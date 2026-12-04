@@ -114,6 +114,10 @@ enum AppPreferences {
 }
 
 struct AppBackground: View {
+    // Observe the persisted theme directly so the background redraws when
+    // the palette changes, including when this view is used as a background.
+    @AppStorage("app.accentTheme") private var accentTheme = AccentTheme.systemDefault.rawValue
+
     var body: some View {
         ZStack {
             LinearGradient(colors: [Theme.bgTop, Theme.bgBottom], startPoint: .top, endPoint: .bottom)
