@@ -47,6 +47,13 @@ class SpotifyApiParserTest {
     }
 
     @Test
+    fun buildsSpotifyWebLinksOnlyForValidTrackIds() {
+        assertEquals("https://open.spotify.com/track/0123456789012345678901", spotifyTrackWebUrl("0123456789012345678901"))
+        assertNull(spotifyTrackWebUrl("bad/id"))
+        assertNull(spotifyTrackWebUrl("short"))
+    }
+
+    @Test
     fun skipsMalformedPlaylistsAndHandlesEmptyPages() {
         val page = parseSpotifyPlaylistPage("""{"items":[null,{"name":"No ID"}],"next":null}""")
         assertTrue(page.items.isEmpty())
