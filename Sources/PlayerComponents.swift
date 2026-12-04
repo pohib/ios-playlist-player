@@ -170,10 +170,10 @@ struct DownloadPanel: View {
                 ZStack {
                     cardShape.fill(LinearGradient(
                         colors: [
-                            Color(red: 0.13, green: 0.10, blue: 0.22).opacity(0.98),
+                            Theme.surface,
                             Theme.accentA.opacity(0.17),
                             Theme.accentB.opacity(0.16),
-                            Color(red: 0.09, green: 0.08, blue: 0.17).opacity(0.98)
+                            Theme.bgBottom.opacity(0.88)
                         ],
                         startPoint: .topLeading, endPoint: .bottomTrailing
                     ))
@@ -215,17 +215,13 @@ private struct AnimatedTrackGradientText: View {
                 .foregroundStyle(
                     LinearGradient(
                         colors: [
-                            Color(red: 1.0, green: 0.68, blue: 0.86),
-                            Color(red: 1.0, green: 0.78, blue: 0.91),
-                            Color(red: 0.82, green: 0.70, blue: 1.0),
-                            Color(red: 0.91, green: 0.78, blue: 1.0),
-                            Color(red: 1.0, green: 0.68, blue: 0.86)
+                            Theme.accentA, Theme.accentB, Theme.accentA, Theme.accentB, Theme.accentA
                         ],
                         startPoint: UnitPoint(x: shift - 0.65, y: 0),
                         endPoint: UnitPoint(x: shift + 0.65, y: 1)
                     )
                 )
-                .shadow(color: Color(red: 1.0, green: 0.58, blue: 0.82).opacity(0.20), radius: 3, y: 0)
+                .shadow(color: Theme.accentA.opacity(0.20), radius: 3, y: 0)
         }
         .accessibilityLabel(value)
     }
@@ -402,9 +398,7 @@ struct SpectrumAnalyzerBackground: View {
                     barsPath.addRoundedRect(in: rect, cornerSize: CGSize(width: min(barWidth * 0.48, 3.5), height: min(barWidth * 0.48, 3.5)))
                 }
                 let gradient = Gradient(colors: [
-                    Color(red: 0.22, green: 0.86, blue: 1.0).opacity(0.34),
-                    Color(red: 0.42, green: 0.42, blue: 1.0).opacity(0.82),
-                    Color(red: 0.88, green: 0.36, blue: 1.0).opacity(0.94)
+                    Theme.spectrumColors
                 ])
                 context.fill(barsPath, with: .linearGradient(
                     gradient,
@@ -497,7 +491,7 @@ struct MiniPlayer: View {
                 shape.fill(LinearGradient(
                     colors: [
                         Theme.bgTop.opacity(0.97),
-                        Color(red: 0.105, green: 0.085, blue: 0.17).opacity(0.97),
+                        Theme.surface.opacity(0.97),
                         Theme.bgBottom.opacity(0.98)
                     ],
                     startPoint: .topLeading,
