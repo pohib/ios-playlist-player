@@ -4,7 +4,6 @@ import android.content.Context
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
-import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 data class SpotifyPlaylistSummary(
@@ -26,6 +25,10 @@ data class SpotifyTrackSummary(
 )
 
 internal data class SpotifyPage<T>(val items: List<T>, val next: String?)
+
+internal fun spotifyTrackWebUrl(trackId: String): String? =
+    trackId.takeIf { it.matches(Regex("^[A-Za-z0-9]{22}$")) }
+        ?.let { "https://open.spotify.com/track/$it" }
 
 internal fun parseSpotifyPlaylistPage(body: String): SpotifyPage<SpotifyPlaylistSummary> {
     val json = JSONObject(body)
