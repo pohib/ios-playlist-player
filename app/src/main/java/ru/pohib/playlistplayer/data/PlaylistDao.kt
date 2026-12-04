@@ -57,6 +57,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM tracks WHERE appleMusicId = :appleMusicId LIMIT 1")
     suspend fun findTrackByAppleMusicId(appleMusicId: String): TrackEntity?
 
+    @Query("SELECT * FROM tracks WHERE spotifyId = :spotifyId AND playlistId = :playlistId LIMIT 1")
+    suspend fun findTrackBySpotifyId(spotifyId: String, playlistId: String): TrackEntity?
+
     @Query("SELECT COUNT(*) FROM tracks WHERE localUri = :uri AND id != :trackId")
     suspend fun countTracksUsingLocalUri(uri: String, trackId: String): Int
 
