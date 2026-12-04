@@ -397,9 +397,7 @@ struct SpectrumAnalyzerBackground: View {
                     let rect = CGRect(x: x, y: size.height - barHeight, width: barWidth, height: barHeight)
                     barsPath.addRoundedRect(in: rect, cornerSize: CGSize(width: min(barWidth * 0.48, 3.5), height: min(barWidth * 0.48, 3.5)))
                 }
-                let gradient = Gradient(colors: [
-                    Theme.spectrumColors
-                ])
+                let gradient = Gradient(colors: Theme.spectrumColors)
                 context.fill(barsPath, with: .linearGradient(
                     gradient,
                     startPoint: CGPoint(x: 0, y: size.height),
