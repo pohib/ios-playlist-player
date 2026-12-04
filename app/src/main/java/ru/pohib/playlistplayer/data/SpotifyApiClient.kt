@@ -31,7 +31,7 @@ internal fun spotifyTrackWebUrl(trackId: String): String? =
         ?.let { "https://open.spotify.com/track/$it" }
 
 internal fun spotifyPlaylistWebUrl(playlistId: String): String? =
-    playlistId.takeIf { it.matches(Regex("^[A-Za-z0-9]+$")) }
+    playlistId.takeIf { it.matches(Regex("^[A-Za-z0-9]{22}$")) }
         ?.let { "https://open.spotify.com/playlist/$it" }
 
 internal fun parseSpotifyPlaylistPage(body: String): SpotifyPage<SpotifyPlaylistSummary> {
@@ -115,7 +115,7 @@ class SpotifyApiClient(
     }
 
     fun fetchPlaylistTracks(playlistId: String): List<SpotifyTrackSummary> {
-        require(playlistId.matches(Regex("^[A-Za-z0-9]+$"))) { "Некорректный ID плейлиста Spotify." }
+        require(playlistId.matches(Regex("^[A-Za-z0-9]{22}$"))) { "Некорректный ID плейлиста Spotify." }
         return fetchPages("/v1/playlists/$playlistId/tracks?limit=100", ::parseSpotifyTrackPage)
     }
 
