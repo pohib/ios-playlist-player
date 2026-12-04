@@ -49,11 +49,11 @@ jobs:
               ))
               current = release_data.get("body") or ""
               if tag == "ios-latest":
-                  match = re.search(r"(\\d+\\.\\d+\\.\\d+)", release_data.get("name") or "")
+                  match = re.search(r"(\d+\.\d+\.\d+)", release_data.get("name") or "")
                   if not match:
-                      match = re.search(r"(?m)^(?:Версия|Version):\\s*(\\d+\\.\\d+\\.\\d+)\\s*$", current)
+                      match = re.search(r"(?m)^(?:Версия|Version):\s*(\d+\.\d+\.\d+)\s*$", current)
                   version = match.group(1) if match else None
-              elif re.fullmatch(r"v\\d+\\.\\d+\\.\\d+", tag):
+              elif re.fullmatch(r"v\d+\.\d+\.\d+", tag):
                   version = tag[1:]
               else:
                   continue
@@ -61,14 +61,14 @@ jobs:
               if not notes:
                   print(f"Skip {tag}: no matching ## {version} section in CHANGELOG.md")
                   continue
-              build_match = re.search(r"(?m)^(?:Сборка|Build):\\s*(\\S+)\\s*$", current)
-              commit_match = re.search(r"(?m)^(?:Коммит|Commit):\\s*(\\S+)\\s*$", current)
+              build_match = re.search(r"(?m)^(?:Сборка|Build):\s*(\S+)\s*$", current)
+              commit_match = re.search(r"(?m)^(?:Коммит|Commit):\s*(\S+)\s*$", current)
               metadata_lines = ["Версия: " + version]
               if build_match:
                   metadata_lines.append("Сборка: " + build_match.group(1))
               if commit_match:
                   metadata_lines.append("Коммит: " + commit_match.group(1))
-              metadata = "\\n".join(metadata_lines)
+              metadata = "\n".join(metadata_lines)
               body = (metadata + "\n\n" if metadata else "") + notes + "\n"
               with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as file:
                   file.write(body)
