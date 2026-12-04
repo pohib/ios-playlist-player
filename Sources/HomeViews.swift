@@ -325,10 +325,10 @@ private struct ListeningMetric: View {
 private struct RecentTrackTile: View {
     let track: Track
     let action: () -> Void
+    @State private var localImage: UIImage?
 
-    private var localImage: UIImage? {
-        guard let url = AudioPaths.coverURL(for: track) else { return nil }
-        return UIImage(contentsOfFile: url.path)
+    private var localImageURL: URL? {
+        AudioPaths.coverURL(for: track)
     }
 
     var body: some View {
@@ -367,6 +367,17 @@ private struct RecentTrackTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Воспроизвести \(track.artist) — \(track.title)")
+        .task(id: localImageURL) {
+            guard let url = localImageURL else {
+                localImage = nil
+                return
+            }
+            let imageData = await Task.detached(priority: .utility) {
+                try? Data(contentsOf: url, options: [.mappedIfSafe])
+            }.value
+            guard !Task.isCancelled else { return }
+            localImage = imageData.flatMap { UIImage(data: $0) }
+        }
     }
 }
 
