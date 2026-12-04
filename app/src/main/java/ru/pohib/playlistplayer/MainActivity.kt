@@ -538,6 +538,21 @@ class MainActivity : ComponentActivity() {
                     spotifyConnected = false
                     spotifyAuthMessage = "Аккаунт Spotify отключён."
                 },
+                onImportSpotifyAccount = {
+                    lifecycleScope.launch {
+                        spotifyAuthMessage = "Загружаю плейлисты и сохранённые треки Spotify…"
+                        runCatching { repository.importSpotifyAccount(spotifyClientId) }
+                            .onSuccess { result ->
+                                val summary = "Импортировано плейлистов: ${result.playlists}, треков: ${result.tracks}" +
+                                    if (result.failures.isNotEmpty()) ". Ошибок: ${result.failures.size} · ${result.failures.take(3).joinToString("; ")}" else ""
+                                spotifyAuthMessage = summary
+                                importMessage = summary
+                            }
+                            .onFailure { error ->
+                                spotifyAuthMessage = error.message ?: "Не удалось импортировать медиатеку Spotify."
+                            }
+                    }
+                },
                 yandexLoginCode = yandexLoginCode,
                 yandexAuthMessage = yandexAuthMessage,
                 yandexLoginPending = yandexLoginPending,
@@ -1701,6 +1716,7 @@ private fun PlaylistPlayerApp(
     onSpotifyClientIdChange: (String) -> Unit,
     onSpotifySignIn: () -> Unit,
     onSpotifyDisconnect: () -> Unit,
+    onImportSpotifyAccount: () -> Unit,
     yandexLoginCode: String?,
     yandexAuthMessage: String?,
     yandexLoginPending: Boolean,
@@ -1928,6 +1944,7 @@ private fun PlaylistPlayerApp(
                             spotifyAuthMessage = spotifyAuthMessage, spotifyLoginPending = spotifyLoginPending,
                             onSpotifyClientIdChange = onSpotifyClientIdChange,
                             onSpotifySignIn = onSpotifySignIn, onSpotifyDisconnect = onSpotifyDisconnect,
+                            onImportSpotifyAccount = onImportSpotifyAccount,
                             yandexLoginCode = yandexLoginCode, yandexAuthMessage = yandexAuthMessage,
                             yandexLoginPending = yandexLoginPending, onYandexSignIn = onYandexSignIn, onYandexDisconnect = onYandexDisconnect,
                             onImportYandexAccount = onImportYandexAccount,
@@ -3405,6 +3422,8 @@ private fun SettingsScreen(
                 Text("Redirect URI: ru.pohib.playlistplayer://spotify-callback", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                 if (spotifyConnected) {
                     Text("Аккаунт подключён", color = Color(0xFF82DDAA), style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = onImportSpotifyAccount, modifier = Modifier.fillMaxWidth()) { Text("Импортировать медиатеку Spotify") }
+                    Text("Импортируются личные плейлисты и сохранённые треки. Записи Spotify добавляются как метаданные и не воспроизводятся без аудиоисточника.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                     OutlinedButton(onClick = onSpotifyDisconnect, modifier = Modifier.fillMaxWidth()) { Text("Отключить Spotify") }
                 } else {
                     Button(onClick = onSpotifySignIn, enabled = spotifyClientId.isNotBlank() && !spotifyLoginPending, modifier = Modifier.fillMaxWidth()) {
