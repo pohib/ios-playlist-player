@@ -30,6 +30,10 @@ internal fun spotifyTrackWebUrl(trackId: String): String? =
     trackId.takeIf { it.matches(Regex("^[A-Za-z0-9]{22}$")) }
         ?.let { "https://open.spotify.com/track/$it" }
 
+internal fun spotifyPlaylistWebUrl(playlistId: String): String? =
+    playlistId.takeIf { it.matches(Regex("^[A-Za-z0-9]+$")) }
+        ?.let { "https://open.spotify.com/playlist/$it" }
+
 internal fun parseSpotifyPlaylistPage(body: String): SpotifyPage<SpotifyPlaylistSummary> {
     val json = JSONObject(body)
     val items = json.optJSONArray("items") ?: org.json.JSONArray()
