@@ -3413,9 +3413,9 @@ private fun SettingsScreen(
             }
         }
         Surface(
-            color = Panel,
+            color = Color.Transparent,
             shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(16.dp))
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3445,9 +3445,9 @@ private fun SettingsScreen(
                 }
                 if (!yandexLoginCode.isNullOrBlank()) {
                     Surface(
-                        color = Panel,
+                        color = Color.Transparent,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.24f), RoundedCornerShape(14.dp))
+                        modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(14.dp))
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("Код подтверждения · скопирован", color = Color.LightGray, style = MaterialTheme.typography.labelMedium)
