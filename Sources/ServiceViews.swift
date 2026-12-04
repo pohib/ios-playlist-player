@@ -33,7 +33,7 @@ struct ImportLinkSheet: View {
                             .font(.system(size: 34))
                             .foregroundStyle(Theme.accentGradient)
                         Text("Добавить музыку").font(.title2.bold())
-                        Text("Вставь ссылку на публичный профиль VK, плейлист или отдельный трек из VK, Яндекс Музыки или Apple Music — мы создадим плейлист в медиатеке.")
+                        Text("Вставь ссылку на публичный плейлист или отдельный трек VK, Яндекс Музыки или Apple Music — мы создадим плейлист в медиатеке.")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
 
@@ -101,13 +101,13 @@ struct ImportLinkSheet: View {
                                 .background(Color.blue.opacity(0.7), in: RoundedRectangle(cornerRadius: 12))
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("ВКонтакте").font(.headline)
-                                Text("Можно импортировать публичный профиль или плейлист")
+                                Text("Можно импортировать публичный плейлист или отдельный трек")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                         }
-                        Text("Для профиля достаточно обычной ссылки на страницу VK. Импортируются только аудиозаписи, которые VK показывает без авторизации. Для плейлистов используй ссылку с ключом доступа:")
+                        Text("Для импорта используй ссылку на публичный плейлист или отдельную аудиозапись VK. Плейлист должен быть доступен без авторизации:")
                             .font(.subheadline.weight(.semibold))
                         Text("1. Открой нужный плейлист в приложении VK.\n2. Нажми «Поделиться».\n3. Выбери «Поделиться через…».\n4. В системном меню нажми «Скопировать».")
                             .font(.footnote).foregroundStyle(.secondary)
@@ -124,7 +124,7 @@ struct ImportLinkSheet: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Ссылка").font(.subheadline.weight(.semibold))
-                        TextField("Ссылка на профиль, плейлист или трек", text: $link)
+                        TextField("Ссылка на плейлист или трек", text: $link)
                             .textFieldStyle(GlassTextFieldStyle())
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -660,7 +660,7 @@ private struct SettingsGlassCard<Content: View>: View {
         .padding(16)
         .background {
             RoundedRectangle(cornerRadius: 19, style: .continuous)
-                .fill(.ultraThinMaterial)
+                 .fill(Color(red: 0.075, green: 0.065, blue: 0.11).opacity(0.94))
                 .overlay {
                     RoundedRectangle(cornerRadius: 19, style: .continuous)
                         .fill(
@@ -677,13 +677,35 @@ private struct SettingsGlassCard<Content: View>: View {
                 .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
                 .allowsHitTesting(false)
         }
-        .shadow(color: Theme.accentB.opacity(0.10), radius: 16, y: 7)
+        .shadow(color: Theme.accentB.opacity(0.08), radius: 9, y: 4)
     }
 }
 
-struct AppSettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @EnvironmentObject var player: PlayerManager
+private struct PlaybackSettingsCard: View {
+    @EnvironmentObject private var player: PlayerManager
+    @State private var showSleepTimer = false
+
+    var body: some View {
+        SettingsGlassCard(title: "Воспроизведение") {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("Скорость", selection: $player.playbackRate) {
+                    ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \\.self) { rate in
+                        Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
+                    }
+                }
+                Button {
+                    showSleepTimer = true
+                } label: {
+                    Label("Таймер сна", systemImage: "moon.zzz")
+                }
+            }
+        }
+        .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
+    }
+}
+
+private struct ResetSettingsCard: View {
+    @EnvironmentObject private var player: PlayerManager
     @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
     @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
     @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
@@ -693,7 +715,37 @@ struct AppSettingsView: View {
     @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
     @AppStorage("app.listening.recent.enabled") private var showRecentListening = false
     @AppStorage("app.listening.stats.enabled") private var showListeningStats = false
-    @State private var showSleepTimer = false
+
+    var body: some View {
+        SettingsGlassCard(title: "Сброс") {
+            Button("Сбросить настройки приложения", role: .destructive) {
+                hapticsEnabled = true
+                keepScreenAwake = false
+                coverAnimationEnabled = true
+                accentTheme = AccentTheme.systemDefault.rawValue
+                miniSpectrumEnabled = false
+                playlistSpectrumEnabled = false
+                fullSpectrumEnabled = true
+                showRecentListening = false
+                showListeningStats = false
+                player.playbackRate = 1
+            }
+        }
+    }
+}
+
+
+struct AppSettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+        @AppStorage("app.haptics.enabled") private var hapticsEnabled = true
+    @AppStorage("app.keepScreenAwake") private var keepScreenAwake = false
+    @AppStorage("app.coverAnimation.enabled") private var coverAnimationEnabled = true
+    @AppStorage("app.accentTheme") private var accentTheme = AccentTheme.systemDefault.rawValue
+    @AppStorage("app.spectrum.mini.enabled") private var miniSpectrumEnabled = false
+    @AppStorage("app.spectrum.playlist.enabled") private var playlistSpectrumEnabled = false
+    @AppStorage("app.spectrum.full.enabled") private var fullSpectrumEnabled = true
+    @AppStorage("app.listening.recent.enabled") private var showRecentListening = false
+    @AppStorage("app.listening.stats.enabled") private var showListeningStats = false
     @State private var isSigningIn = false
     @State private var status: String?
     @State private var userCode: String?
@@ -743,7 +795,6 @@ struct AppSettingsView: View {
                 }
             }
         }
-        .sheet(isPresented: $showSleepTimer) { SleepTimerSheet() }
         .preferredColorScheme(.dark)
     }
 
@@ -988,23 +1039,7 @@ struct AppSettingsView: View {
                 }
     }
 
-    @ViewBuilder
-    private var playbackSection: some View {
-                SettingsGlassCard(title: "Воспроизведение") {
-                    VStack(alignment: .leading, spacing: 12) {
-                    Picker("Скорость", selection: $player.playbackRate) {
-                        ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
-                            Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
-                        }
-                    }
-                    Button {
-                        showSleepTimer = true
-                    } label: {
-                        Label("Таймер сна", systemImage: "moon.zzz")
-                    }
-                    }
-                }
-    }
+    private var playbackSection: some View { PlaybackSettingsCard() }
 
     @ViewBuilder
     private var accentSection: some View {
@@ -1069,23 +1104,7 @@ struct AppSettingsView: View {
                 }
     }
 
-    @ViewBuilder
-    private var resetSection: some View {
-                SettingsGlassCard(title: "Сброс") {
-                    Button("Сбросить настройки приложения", role: .destructive) {
-                        hapticsEnabled = true
-                        keepScreenAwake = false
-                        coverAnimationEnabled = true
-                        accentTheme = AccentTheme.systemDefault.rawValue
-                        miniSpectrumEnabled = false
-                        playlistSpectrumEnabled = false
-                        fullSpectrumEnabled = true
-                        showRecentListening = true
-                        showListeningStats = true
-                        player.playbackRate = 1
-                    }
-                }
-    }
+    private var resetSection: some View { ResetSettingsCard() }
 
     @ViewBuilder
     private var yandexAboutSection: some View {
