@@ -8,6 +8,7 @@ from scripts.release import (
     classify,
     localize_subject,
     prepend_changelog,
+    read_version,
     version_string,
 )
 
@@ -101,6 +102,13 @@ class ReleaseVersionTests(unittest.TestCase):
     def test_changelog_without_supported_heading_fails_clearly(self):
         with self.assertRaises(SystemExit):
             prepend_changelog("## 1.5.4\n", "## 1.5.5\n")
+
+    def test_version_uses_latest_published_tag_when_project_file_is_stale(self):
+        with patch("scripts.release.PROJECT_FILE") as project_file, patch(
+            "scripts.release.git", return_value="v1.5.5\nv1.4.9\nnot-a-version"
+        ):
+            project_file.read_text.return_value = 'MARKETING_VERSION: "1.5.4"'
+            self.assertEqual(read_version(), (1, 5, 5))
 
     def test_version_arithmetic(self):
         self.assertEqual(version_string(bump_version((1, 2, 4), "patch")), "1.2.5")
