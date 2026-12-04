@@ -489,6 +489,10 @@ struct SleepTimerSheet: View {
                             }
                         }
                     }
+                    Button("После этого трека") {
+                        player.sleepAfterCurrentTrack()
+                        dismiss()
+                    }
                 }
                 Section("Произвольное время") {
                     HStack(spacing: 12) {
@@ -536,11 +540,6 @@ struct SleepTimerSheet: View {
                     .fontWeight(.semibold)
                     .disabled(customDurationMinutes == nil)
                 }
-                    Button("После этого трека") {
-                        player.sleepAfterCurrentTrack()
-                        dismiss()
-                    }
-                }
                 if let _ = clock.sleepRemaining {
                     Section("Активный таймер") {
                         LabeledContent("До остановки", value: remainingText)
@@ -562,6 +561,10 @@ struct SleepTimerSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Готово") { dismiss() }
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Скрыть клавиатуру") { focusedTimeField = nil }
                 }
             }
         }
