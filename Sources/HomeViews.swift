@@ -680,7 +680,7 @@ struct PlaylistsView: View {
     }
 
     private var smartFilterBar: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(LibrarySmartFilter.allCases) { filter in
                 Button {
                     withAnimation(.snappy(duration: 0.22)) { smartFilter = filter }
@@ -691,8 +691,8 @@ struct PlaylistsView: View {
                         .minimumScaleFactor(0.82)
                         .foregroundStyle(smartFilter == filter ? Color.white : Color.white.opacity(0.78))
                         .frame(maxWidth: .infinity)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 8)
                         .background {
                             Capsule().fill(smartFilter == filter
                                 ? Theme.accentGradient
@@ -705,7 +705,7 @@ struct PlaylistsView: View {
                 .accessibilityAddTraits(smartFilter == filter ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 12)
     }
 
     private var grid: some View {
@@ -876,7 +876,7 @@ struct PlaylistsView: View {
                 Text("Твоя музыка начинается здесь")
                     .font(.title2.bold())
                     .multilineTextAlignment(.center)
-                Text("Создай библиотеку: добавь аудиофайлы, импортируй музыку из публичного профиля VK или перенеси плейлист из VK и Яндекс Музыки.")
+                Text("Создай библиотеку: добавь аудиофайлы, импортируй публичный плейлист или отдельный трек VK, перенеси плейлист из Яндекс Музыки.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
