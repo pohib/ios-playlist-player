@@ -172,6 +172,7 @@ struct RootView: View {
         }
         .tint(Theme.accentA)
         .fontDesign(.rounded)
+        .animation(.easeInOut(duration: 0.24), value: accentTheme)
         .overlay(alignment: .bottom) {
             if player.currentTrack != nil {
                 MiniPlayer { showPlayer = true }
@@ -386,6 +387,7 @@ struct PlaylistsView: View {
     @EnvironmentObject var player: PlayerManager
     @AppStorage("app.listening.recent.enabled") private var showRecentListening = false
     @AppStorage("app.listening.stats.enabled") private var showListeningStats = false
+    @AppStorage("app.accentTheme") private var accentTheme = AccentTheme.systemDefault.rawValue
     @State private var showImport = false
     @State private var showNewLocal = false
     @State private var showLocalImporter = false
@@ -451,6 +453,7 @@ struct PlaylistsView: View {
         }
         .miniPlayerInset()
         .background { AppBackground() }
+        .animation(.easeInOut(duration: 0.24), value: accentTheme)
         .navigationTitle("Музыка")
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationDestination(for: UUID.self) { PlaylistDetailView(playlistID: $0) }
