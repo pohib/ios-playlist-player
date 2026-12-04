@@ -1578,6 +1578,29 @@ private fun IosAppBackground() {
     }
 }
 
+private fun Modifier.settingsGlassPanel(shape: RoundedCornerShape): Modifier = this
+    .clip(shape)
+    .background(
+        Brush.linearGradient(
+            listOf(
+                Panel.copy(alpha = 0.96f),
+                PanelVariant.copy(alpha = 0.91f),
+                BackgroundBottom.copy(alpha = 0.94f)
+            )
+        )
+    )
+    .border(
+        1.dp,
+        Brush.linearGradient(
+            listOf(
+                AccentColor.copy(alpha = 0.25f),
+                Color.White.copy(alpha = 0.075f),
+                Violet.copy(alpha = 0.15f)
+            )
+        ),
+        shape
+    )
+
 @Composable
 private fun IosSearchField(
     value: String,
@@ -3322,7 +3345,7 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Text("Статистика прослушивания", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.20f), RoundedCornerShape(18.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -3340,7 +3363,7 @@ private fun SettingsScreen(
                 }
             }
         }
-        Surface(color = PanelVariant, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text("Цвет акцента", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Цветовая палитра фона, поверхностей, градиентов и элементов управления", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3360,7 +3383,7 @@ private fun SettingsScreen(
                 }
             }
         }
-        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(20.dp))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Spotify", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Подключение аккаунта и чтение личной медиатеки через Spotify Web API. Для OAuth зарегистрируй redirect URI ниже в Spotify Developer Dashboard. Приложение использует PKCE и не запрашивает пароль.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3450,7 +3473,7 @@ private fun SettingsScreen(
                 )
             }
         }
-        Surface(color = Panel, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(20.dp))) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Apple Music", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text("Импорт публичных песен и плейлистов по ссылке. Для каталога нужен Developer Token; приватный ключ Apple сюда не добавляй.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3478,7 +3501,7 @@ private fun SettingsScreen(
                 Text("Импорт личной медиатеки и воспроизведение через Apple Music пока не поддерживаются в Android-версии: официальный MusicKit SDK для Android ещё не подключён.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
-        Surface(color = Panel, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Text("Обновления приложения", color = Color.White, fontWeight = FontWeight.SemiBold)
                 Text(updateMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3596,7 +3619,7 @@ private fun SettingsScreen(
             }
         }
         Text("Офлайн-хранилище", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = PanelVariant, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(16.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(16.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(formatStorageSize(offlineStorageBytes), color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text("Занято загруженными аудиофайлами приложения", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
@@ -3606,7 +3629,7 @@ private fun SettingsScreen(
             }
         }
         Text("Поведение приложения", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -3632,7 +3655,7 @@ private fun SettingsScreen(
             }
         }
         Text("Таймер сна", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = PanelVariant, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     when {
@@ -3654,7 +3677,7 @@ private fun SettingsScreen(
             }
         }
         Text("Звук", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Surface(color = PanelVariant, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(18.dp))) {
+        Surface(color = Color.Transparent, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().settingsGlassPanel(RoundedCornerShape(18.dp))) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
