@@ -1804,7 +1804,10 @@ private fun PlaylistPlayerApp(
             surfaceContainerLow = Panel,
             surfaceContainer = Panel,
             surfaceContainerHigh = Panel,
-            surfaceContainerHighest = PanelVariant
+            surfaceContainerHighest = PanelVariant,
+            outline = Color.White.copy(alpha = 0.22f),
+            outlineVariant = Color.White.copy(alpha = 0.11f),
+            error = Color(0xFFFF7B8D)
         )
     ) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
