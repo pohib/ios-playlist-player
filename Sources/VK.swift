@@ -460,6 +460,12 @@ final class VKClient {
         throw AppError(message: "VK не предоставил аудиопоток для этой композиции.")
     }
 
+    private static func string(_ value: Any) -> String {
+        if let value = value as? String { return value }
+        if let value = value as? NSNumber { return value.stringValue }
+        return ""
+    }
+
     private static func int(_ v: Any?) -> Int? {
         if let i = v as? Int { return i }
         if let n = v as? NSNumber { return n.intValue }
