@@ -686,7 +686,7 @@ struct PlaylistsView: View {
                     withAnimation(.snappy(duration: 0.22)) { smartFilter = filter }
                 } label: {
                     Label(filter.title, systemImage: filter.symbol)
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.82)
                         .foregroundStyle(smartFilter == filter ? Color.white : Color.white.opacity(0.78))
