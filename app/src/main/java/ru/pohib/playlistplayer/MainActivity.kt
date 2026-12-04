@@ -3271,6 +3271,12 @@ private fun ColumnScope.PlaylistDetailScreen(
                                             DropdownMenuItem(text = { Text("Переместить ниже") }, onClick = { onReorderTrack(track, 1); menuExpanded = false })
                                         }
                                         DropdownMenuItem(text = { Text("Изменить название и исполнителя") }, onClick = { editingTrack = track; editedTitle = track.title; editedArtist = track.artist; menuExpanded = false })
+                                        if (track.source == TrackSource.SPOTIFY) {
+                                            DropdownMenuItem(text = { Text("Открыть в Spotify") }, onClick = {
+                                                spotifyTrackWebUrl(track.spotifyId.orEmpty())?.let { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                                menuExpanded = false
+                                            })
+                                        }
                                         if (track.source in setOf(TrackSource.VK, TrackSource.YANDEX)) {
                                             DropdownMenuItem(text = { Text(if (track.offlineDownload) "Удалить офлайн-копию" else "Скачать офлайн") }, onClick = { if (track.offlineDownload) onRemoveOffline(track) else onDownloadTrack(track); menuExpanded = false })
                                         }
