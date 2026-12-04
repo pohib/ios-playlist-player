@@ -689,7 +689,7 @@ private struct PlaybackSettingsCard: View {
         SettingsGlassCard(title: "Воспроизведение") {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("Скорость", selection: $player.playbackRate) {
-                    ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \\.self) { rate in
+                    ForEach([Float(0.75), 1.0, 1.25, 1.5, 2.0], id: \.self) { rate in
                         Text(rate == 1 ? "Обычная (1×)" : String(format: "%g×", rate)).tag(rate)
                     }
                 }
