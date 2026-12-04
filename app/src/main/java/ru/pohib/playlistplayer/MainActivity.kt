@@ -200,22 +200,65 @@ import ru.pohib.playlistplayer.playback.AudioSpectrumCapture
 import ru.pohib.playlistplayer.playback.ParametricEqParameters
 import ru.pohib.playlistplayer.playback.ParametricEqSettings
 
-private val Night = Color(0xFF0A0A17)
-private val Panel = Color(0xB81A182D)
-private var Violet by mutableStateOf(Color(0xFFC240DB))
-private val AccentPalette = linkedMapOf(
-    "pink" to Color(0xFFFF3D8C),
-    "violet" to Color(0xFF9E5CFF),
-    "blue" to Color(0xFF3894FF),
-    "mint" to Color(0xFF33D1A8)
+private data class AppColorPalette(
+    val primary: Color,
+    val secondary: Color,
+    val backgroundTop: Color,
+    val backgroundBottom: Color,
+    val panel: Color,
+    val panelVariant: Color,
+    val surfaceDim: Color,
+    val surfaceBright: Color
 )
-private val AccentGradientPalette = mapOf(
-    "pink" to Color(0xFFC240DB),
-    "violet" to Color(0xFF594FEA),
-    "blue" to Color(0xFF38D1EB),
-    "mint" to Color(0xFF3DA8EF)
+
+private val AccentPalettes = mapOf(
+    "pink" to AppColorPalette(
+        Color(0xFFFF3D8C), Color(0xFFC240DB),
+        Color(0xFF0B0812), Color(0xFF1D1027),
+        Color(0xE61A1025), Color(0xFF30203D),
+        Color(0xFF100A18), Color(0xFF3A2948)
+    ),
+    "violet" to AppColorPalette(
+        Color(0xFF9E5CFF), Color(0xFF594FEA),
+        Color(0xFF0B0915), Color(0xFF1A1030),
+        Color(0xE6171128), Color(0xFF2D2348),
+        Color(0xFF100B1D), Color(0xFF382D55)
+    ),
+    "blue" to AppColorPalette(
+        Color(0xFF3894FF), Color(0xFF38D1EB),
+        Color(0xFF07111C), Color(0xFF0D2030),
+        Color(0xE6101E2C), Color(0xFF20384B),
+        Color(0xFF091521), Color(0xFF294457)
+    ),
+    "mint" to AppColorPalette(
+        Color(0xFF33D1A8), Color(0xFF3DA8EF),
+        Color(0xFF071510), Color(0xFF10251F),
+        Color(0xE611211C), Color(0xFF234137),
+        Color(0xFF091812), Color(0xFF2B4B40)
+    )
 )
-private var AccentColor by mutableStateOf(AccentPalette.getValue("pink"))
+private var currentPalette by mutableStateOf(AccentPalettes.getValue("pink"))
+private var Night by mutableStateOf(currentPalette.backgroundTop)
+private var BackgroundBottom by mutableStateOf(currentPalette.backgroundBottom)
+private var Panel by mutableStateOf(currentPalette.panel)
+private var PanelVariant by mutableStateOf(currentPalette.panelVariant)
+private var SurfaceDim by mutableStateOf(currentPalette.surfaceDim)
+private var SurfaceBright by mutableStateOf(currentPalette.surfaceBright)
+private var Violet by mutableStateOf(currentPalette.secondary)
+private var AccentColor by mutableStateOf(currentPalette.primary)
+
+private fun applyAccentPalette(name: String) {
+    val palette = AccentPalettes[name] ?: AccentPalettes.getValue("pink")
+    currentPalette = palette
+    AccentColor = palette.primary
+    Violet = palette.secondary
+    Night = palette.backgroundTop
+    BackgroundBottom = palette.backgroundBottom
+    Panel = palette.panel
+    PanelVariant = palette.panelVariant
+    SurfaceDim = palette.surfaceDim
+    SurfaceBright = palette.surfaceBright
+}
 
 private data class UserEqPreset(
     val gains: List<Float>,
@@ -388,8 +431,7 @@ class MainActivity : ComponentActivity() {
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", false)
             coverAnimationEnabled = prefs.getBoolean("cover_animation_enabled", true)
             accentColorName = prefs.getString("accent_color", "pink")?.takeIf { it in AccentPalette } ?: "pink"
-            AccentColor = AccentPalette.getValue(accentColorName)
-            Violet = AccentGradientPalette[accentColorName] ?: Violet
+            applyAccentPalette(accentColorName)
         }
         lifecycleScope.launch { offlineStorageBytes = repository.offlineStorageUsageBytes() }
         refreshListeningHistory()
@@ -414,10 +456,9 @@ class MainActivity : ComponentActivity() {
                 coverAnimationEnabled = coverAnimationEnabled,
                 accentColorName = accentColorName,
                 onAccentColorChange = { name ->
-                    AccentPalette[name]?.let { color ->
+                    if (name in AccentPalettes) {
                         accentColorName = name
-                        AccentColor = color
-                        Violet = AccentGradientPalette[name] ?: Violet
+                        applyAccentPalette(name)
                         getSharedPreferences("app-preferences", MODE_PRIVATE).edit().putString("accent_color", name).apply()
                     }
                 },
@@ -1522,7 +1563,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun IosAppBackground() {
     Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF0A0A17), Color(0xFF21123D))))
+        drawRect(Brush.verticalGradient(listOf(Night, BackgroundBottom)))
         val glowRadius = size.width * 0.9f
         drawCircle(
             brush = Brush.radialGradient(listOf(AccentColor.copy(alpha = 0.28f), Color.Transparent),
@@ -1726,21 +1767,21 @@ private fun PlaylistPlayerApp(
             primary = AccentColor,
             secondary = AccentColor,
             background = Night,
-            surface = Color(0xE61A182D),
+            surface = Panel,
             onPrimary = Color.White,
             onSecondary = Color.White,
             onBackground = Color.White,
             onSurface = Color.White,
-            surfaceVariant = Color(0xFF29243F),
+            surfaceVariant = PanelVariant,
             onSurfaceVariant = Color(0xFFE0DCEE),
             surfaceTint = AccentColor,
-            surfaceDim = Color(0xFF100E1D),
-            surfaceBright = Color(0xFF39304F),
-            surfaceContainerLowest = Color(0xFF0D0B18),
-            surfaceContainerLow = Color(0xE61A182D),
-            surfaceContainer = Color(0xF01A182D),
-            surfaceContainerHigh = Color(0xF21A182D),
-            surfaceContainerHighest = Color(0xF5222038)
+            surfaceDim = SurfaceDim,
+            surfaceBright = SurfaceBright,
+            surfaceContainerLowest = Night,
+            surfaceContainerLow = Panel,
+            surfaceContainer = Panel,
+            surfaceContainerHigh = Panel,
+            surfaceContainerHighest = PanelVariant
         )
     ) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 36.dp) {
