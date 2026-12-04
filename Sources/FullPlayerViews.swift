@@ -446,7 +446,25 @@ struct SleepTimerSheet: View {
     @EnvironmentObject var player: PlayerManager
     @EnvironmentObject var clock: PlaybackClock
     @Environment(\.dismiss) private var dismiss
-    @State private var customMinutes = 20
+    @State private var customHours = "0"
+    @State private var customMinutes = "20"
+    @FocusState private var focusedTimeField: TimeField?
+
+    private enum TimeField {
+        case hours
+        case minutes
+    }
+
+    private var customDurationMinutes: Int? {
+        guard let hours = Int(customHours), let minutes = Int(customMinutes),
+              (0...99).contains(hours), (0...59).contains(minutes) else { return nil }
+        let total = hours * 60 + minutes
+        return (1...5999).contains(total) ? total : nil
+    }
+
+    private func normalizedDigits(_ value: String, limit: Int) -> String {
+        String(value.filter(\.isNumber).prefix(limit))
+    }
 
     private var remainingText: String {
         let seconds = max(0, Int(ceil(clock.sleepRemaining ?? 0)))
@@ -471,16 +489,53 @@ struct SleepTimerSheet: View {
                             }
                         }
                     }
-                    Text("Произвольное время")
-                        .font(.subheadline.weight(.semibold))
+                }
+                Section("Произвольное время") {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Часы").font(.caption).foregroundStyle(.secondary)
+                            TextField("0", text: $customHours)
+                                .keyboardType(.numberPad)
+                                .focused($focusedTimeField, equals: .hours)
+                                .multilineTextAlignment(.center)
+                                .font(.title2.monospacedDigit().weight(.semibold))
+                                .padding(.vertical, 11)
+                                .frame(maxWidth: .infinity)
+                                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.accentA.opacity(0.35), lineWidth: 1))
+                                .onChange(of: customHours) { customHours = normalizedDigits($0, limit: 2) }
+                        }
+                        Text(":").font(.title2.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 20)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Минуты").font(.caption).foregroundStyle(.secondary)
+                            TextField("20", text: $customMinutes)
+                                .keyboardType(.numberPad)
+                                .focused($focusedTimeField, equals: .minutes)
+                                .multilineTextAlignment(.center)
+                                .font(.title2.monospacedDigit().weight(.semibold))
+                                .padding(.vertical, 11)
+                                .frame(maxWidth: .infinity)
+                                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.accentA.opacity(0.35), lineWidth: 1))
+                                .onChange(of: customMinutes) { customMinutes = normalizedDigits($0, limit: 2) }
+                        }
+                    }
+                    Text("Введите длительность от 00:01 до 99:59.")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                    Stepper("Своя длительность: \(customMinutes) мин",
-                            value: $customMinutes, in: 1...240, step: 1)
-                    Button("Запустить таймер на \(customMinutes) мин") {
-                        player.setSleepTimer(minutes: customMinutes)
+                    Button {
+                        guard let duration = customDurationMinutes else { return }
+                        focusedTimeField = nil
+                        player.setSleepTimer(minutes: duration)
                         dismiss()
+                    } label: {
+                        Label(customDurationMinutes.map { "Запустить на \($0 / 60 > 0 ? "\($0 / 60) ч " : "")\($0 % 60) мин" } ?? "Укажите корректное время",
+                              systemImage: "moon.zzz.fill")
+                            .frame(maxWidth: .infinity)
                     }
                     .fontWeight(.semibold)
+                    .disabled(customDurationMinutes == nil)
+                }
                     Button("После этого трека") {
                         player.sleepAfterCurrentTrack()
                         dismiss()
