@@ -23,7 +23,9 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 
     var colors: (Color, Color) {
         switch self {
-        case .systemDefault, .pink:
+        case .systemDefault:
+            (Color(red: 1.00, green: 0.30, blue: 0.56), Color(red: 0.47, green: 0.38, blue: 1.00))
+        case .pink:
             (Color(red: 1.00, green: 0.24, blue: 0.55), Color(red: 0.76, green: 0.25, blue: 0.86))
         case .violet:
             (Color(red: 0.62, green: 0.36, blue: 1.00), Color(red: 0.35, green: 0.31, blue: 0.92))
