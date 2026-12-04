@@ -10,6 +10,8 @@ struct FullPlayerView: View {
     @EnvironmentObject var library: LibraryStore
     @State private var scrubbing = false
     @State private var scrubValue = 0.0
+    @State private var playbackAnchorTime = 0.0
+    @State private var playbackAnchorDate = Date()
     @State private var showQueue = false
     @State private var showSleepTimer = false
     @State private var coverDragOffset: CGFloat = 0
@@ -38,39 +40,57 @@ struct FullPlayerView: View {
     }
 
     private var seekBar: some View {
-        GeometryReader { geometry in
-            let width = max(geometry.size.width, 1)
-            let duration = max(clock.duration, 1)
-            let progress = min(1, max(0, displayedTime / duration))
-            let knobX = width * progress
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.white.opacity(0.13))
-                    .frame(height: 7)
-                Capsule().fill(Theme.accentGradient)
-                    .frame(width: max(7, knobX), height: 7)
-                Circle()
-                    .fill(Color.white)
-                    .frame(width: 19, height: 19)
-                    .shadow(color: Theme.accentA.opacity(0.72), radius: 9, y: 0)
-                    .shadow(color: Theme.accentB.opacity(0.42), radius: 15, y: 2)
-                    .position(x: min(width - 9.5, max(9.5, knobX)), y: geometry.size.height / 2)
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !player.isPlaying || scrubbing)) { timeline in
+            GeometryReader { geometry in
+                let width = max(geometry.size.width, 1)
+                let duration = max(clock.duration, 1)
+                let elapsed = max(0, timeline.date.timeIntervalSince(playbackAnchorDate))
+                let smoothTime = player.isPlaying ? playbackAnchorTime + elapsed : clock.currentTime
+                let time = scrubbing ? scrubValue : min(clock.duration, max(0, smoothTime))
+                let progress = min(1, max(0, time / duration))
+                let knobX = width * progress
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.13))
+                        .frame(height: 7)
+                    Capsule().fill(Theme.accentGradient)
+                        .frame(width: max(7, knobX), height: 7)
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 19, height: 19)
+                        .shadow(color: Theme.accentA.opacity(0.72), radius: 9, y: 0)
+                        .shadow(color: Theme.accentB.opacity(0.42), radius: 15, y: 2)
+                        .position(x: min(width - 9.5, max(9.5, knobX)), y: geometry.size.height / 2)
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            guard clock.duration > 0 else { return }
+                            scrubbing = true
+                            let fraction = min(1, max(0, value.location.x / width))
+                            scrubValue = fraction * clock.duration
+                        }
+                        .onEnded { _ in
+                            guard clock.duration > 0 else { scrubbing = false; return }
+                            player.seek(to: scrubValue)
+                            playbackAnchorTime = scrubValue
+                            playbackAnchorDate = Date()
+                            scrubbing = false
+                        }
+                )
             }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard clock.duration > 0 else { return }
-                        scrubbing = true
-                        let fraction = min(1, max(0, value.location.x / width))
-                        scrubValue = fraction * clock.duration
-                    }
-                    .onEnded { _ in
-                        guard clock.duration > 0 else { scrubbing = false; return }
-                        player.seek(to: scrubValue)
-                        scrubbing = false
-                    }
-            )
+        }
+        .onAppear {
+            playbackAnchorTime = clock.currentTime
+            playbackAnchorDate = Date()
+        }
+        .onChange(of: clock.currentTime) { newValue in
+            // The playback clock is sampled less frequently; re-anchor each sample
+            // and let TimelineView interpolate smoothly between samples at 60 Hz.
+            guard !scrubbing else { return }
+            playbackAnchorTime = newValue
+            playbackAnchorDate = Date()
         }
         .frame(height: 28)
     }
