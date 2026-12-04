@@ -2948,7 +2948,7 @@ private fun ColumnScope.PlaylistDetailScreen(
             val totalDownloads = downloadableTracks.size
             val isThisPlaylistDownloading = offlineBatchRunning && offlineBatchPlaylistId == currentPlaylistId
             Surface(
-                color = Color(0xB8141224),
+                color = Panel.copy(alpha = 0.72f),
                 shape = RoundedCornerShape(15.dp),
                 modifier = Modifier.fillMaxWidth()
                     .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.045f), AccentColor.copy(alpha = 0.055f), Violet.copy(alpha = 0.035f))), RoundedCornerShape(15.dp))
@@ -3115,7 +3115,7 @@ private fun ColumnScope.PlaylistDetailScreen(
                                         listOf(AccentColor.copy(alpha = 0.30f), Violet.copy(alpha = 0.22f))
                                     )
                                     isCurrentTrack -> Brush.linearGradient(
-                                        listOf(Color(0xF20A0A17), Color(0xEE17112B), Color(0xE922123B))
+                                        listOf(Night.copy(alpha = 0.95f), Panel.copy(alpha = 0.93f), BackgroundBottom.copy(alpha = 0.91f))
                                     )
                                     else -> Brush.linearGradient(
                                         listOf(Color.White.copy(alpha = 0.075f), Color.White.copy(alpha = 0.035f))
