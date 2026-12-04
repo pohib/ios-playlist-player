@@ -65,14 +65,14 @@ struct NoticeToast: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(red: 0.075, green: 0.065, blue: 0.12))
+                .fill(Theme.surface)
                 .overlay {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .fill(LinearGradient(
                             colors: [
-                                Color(red: 0.22, green: 0.13, blue: 0.30).opacity(0.98),
+                                Theme.accentB.opacity(0.22),
                                 accent.opacity(0.24),
-                                Color(red: 0.10, green: 0.09, blue: 0.19).opacity(0.98)
+                                Theme.bgBottom.opacity(0.82)
                             ],
                             startPoint: .topLeading, endPoint: .bottomTrailing
                         ))
