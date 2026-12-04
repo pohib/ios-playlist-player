@@ -23,9 +23,7 @@ enum AccentTheme: String, CaseIterable, Identifiable {
 
     var colors: (Color, Color) {
         switch self {
-        case .systemDefault:
-            (Color(red: 1.00, green: 0.30, blue: 0.56), Color(red: 0.47, green: 0.38, blue: 1.00))
-        case .pink:
+        case .systemDefault, .pink:
             (Color(red: 1.00, green: 0.24, blue: 0.55), Color(red: 0.76, green: 0.25, blue: 0.86))
         case .violet:
             (Color(red: 0.62, green: 0.36, blue: 1.00), Color(red: 0.35, green: 0.31, blue: 0.92))
@@ -36,31 +34,55 @@ enum AccentTheme: String, CaseIterable, Identifiable {
         }
     }
 
+    var backgroundColors: (Color, Color) {
+        switch self {
+        case .systemDefault, .pink:
+            (Color(red: 0.045, green: 0.030, blue: 0.070), Color(red: 0.105, green: 0.055, blue: 0.145))
+        case .violet:
+            (Color(red: 0.035, green: 0.025, blue: 0.075), Color(red: 0.085, green: 0.050, blue: 0.155))
+        case .blue:
+            (Color(red: 0.020, green: 0.045, blue: 0.075), Color(red: 0.035, green: 0.085, blue: 0.135))
+        case .mint:
+            (Color(red: 0.020, green: 0.050, blue: 0.045), Color(red: 0.035, green: 0.095, blue: 0.075))
+        }
+    }
+
+    var surfaceColor: Color {
+        switch self {
+        case .systemDefault, .pink: Color(red: 0.075, green: 0.050, blue: 0.105)
+        case .violet: Color(red: 0.060, green: 0.045, blue: 0.115)
+        case .blue: Color(red: 0.035, green: 0.070, blue: 0.105)
+        case .mint: Color(red: 0.035, green: 0.075, blue: 0.065)
+        }
+    }
+
     static var selected: AccentTheme {
         AccentTheme(rawValue: UserDefaults.standard.string(forKey: "app.accentTheme") ?? "") ?? .systemDefault
     }
 }
 
 enum Theme {
-    static let bgTop = Color(red: 0.04, green: 0.04, blue: 0.09)
-    static let bgBottom = Color(red: 0.13, green: 0.07, blue: 0.24)
+    static var bgTop: Color { AccentTheme.selected.backgroundColors.0 }
+    static var bgBottom: Color { AccentTheme.selected.backgroundColors.1 }
+    static var surface: Color { AccentTheme.selected.surfaceColor }
     static var accentA: Color { AccentTheme.selected.colors.0 }
     static var accentB: Color { AccentTheme.selected.colors.1 }
+    static var spectrumColors: [Color] {
+        [accentA.opacity(0.42), accentB.opacity(0.88), accentA]
+    }
 
     static var accentGradient: LinearGradient {
         LinearGradient(colors: [accentA, accentB], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
-    
+    static var spectrumGradient: LinearGradient {
+        LinearGradient(colors: spectrumColors, startPoint: .bottom, endPoint: .top)
+    }
+
     static func gradient(for seed: String) -> LinearGradient {
-        var h: UInt64 = 1469598103934665603
-        for b in seed.utf8 { h = (h ^ UInt64(b)) &* 1099511628211 }
-        let hue1 = Double(h % 360) / 360
-        let hue2 = Double((h / 360) % 360) / 360
-        return LinearGradient(
-            colors: [Color(hue: hue1, saturation: 0.65, brightness: 0.85),
-                     Color(hue: hue2, saturation: 0.70, brightness: 0.50)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
+        let isReversed = seed.utf8.reduce(0) { ($0 &+ Int($1)) % 2 } == 1
+        let colors = isReversed ? [accentB.opacity(0.78), accentA.opacity(0.58)] : [accentA.opacity(0.78), accentB.opacity(0.58)]
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     static func haptic(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
