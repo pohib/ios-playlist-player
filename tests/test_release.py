@@ -63,20 +63,31 @@ class ReleaseVersionTests(unittest.TestCase):
             "Сообщение об ошибке установщика скрывается при смене способа установки.",
         )
 
-    def test_unknown_english_subject_never_leaks_into_notes(self):
-        self.assertEqual(
-            localize_subject("fix(player): repair queue handling", "fix", "Fixed"),
-            "Исправлена работа приложения.",
-        )
-        with patch("scripts.release.app_code_changed", return_value=True):
-            self.assertEqual(
-                classify(Commit("fix(player): repair queue handling", ""))[2],
-                "Исправлена работа приложения.",
-            )
+    def test_unknown_english_subject_is_omitted_instead_of_fabricated(self):
+        self.assertEqual(localize_subject("fix(player): repair unknown subsystem", "fix", "Fixed"), "")
         self.assertEqual(
             localize_subject("Исправлена работа очереди", "fix", "Fixed"),
             "Исправлена работа очереди",
         )
+
+    def test_known_changes_receive_specific_russian_release_notes(self):
+        self.assertIn(
+            "аудиоспектра",
+            localize_subject("perf(ios): analyze streamed audio spectrum in smaller frames", "perf").lower(),
+        )
+        self.assertIn(
+            "профилей vk удалён",
+            localize_subject("Compact iOS library filters and remove VK profile import", "", "Changed").lower(),
+        )
+
+    def test_changelog_deduplicates_repeated_entries(self):
+        notes = changelog_section("1.5.6", [
+            ("Fixed", "Исправлена обработка очереди."),
+            ("Fixed", "Исправлена обработка очереди."),
+            ("Fixed", "Исправлена обработка обложек."),
+        ])
+        self.assertEqual(notes.count("- Исправлена обработка очереди."), 1)
+        self.assertEqual(notes.count("- Исправлена обработка обложек."), 1)
 
     def test_changelog_section_uses_russian_labels_and_fallbacks(self):
         notes = changelog_section("1.5.6", [("Changed", "Обновлена работа приложения.")])
