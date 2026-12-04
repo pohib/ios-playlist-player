@@ -43,7 +43,7 @@ def read_version() -> tuple[int, int, int]:
         tags = []
     published = []
     for tag in tags:
-        parsed = re.fullmatch(r"v(\\d+)\\.(\\d+)\\.(\\d+)", tag.strip())
+        parsed = re.fullmatch(r"v(\d+)\.(\d+)\.(\d+)", tag.strip())
         if parsed:
             published.append(tuple(int(part) for part in parsed.groups()))
     return max([configured, *published])
