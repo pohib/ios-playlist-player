@@ -82,6 +82,21 @@ class AppDatabaseMigrationTest {
             assertEquals("Pinned playlist", playlist?.title)
             assertEquals(true, playlist?.isPinned)
 
+            val trackColumns = migrated.openHelper.readableDatabase.query("PRAGMA table_info(tracks)")
+            try {
+                val nameIndex = trackColumns.getColumnIndexOrThrow("name")
+                var hasSpotifyId = false
+                while (trackColumns.moveToNext()) {
+                    if (trackColumns.getString(nameIndex) == "spotifyId") {
+                        hasSpotifyId = true
+                        break
+                    }
+                }
+                assertEquals(true, hasSpotifyId)
+            } finally {
+                trackColumns.close()
+            }
+
             val columns = migrated.openHelper.readableDatabase.query("PRAGMA table_info(playlists)")
             try {
                 var pinnedDefault: String? = null
