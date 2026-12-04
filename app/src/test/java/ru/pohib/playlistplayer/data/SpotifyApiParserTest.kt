@@ -9,7 +9,7 @@ class SpotifyApiParserTest {
     @Test
     fun parsesPlaylistMetadataAndPagination() {
         val page = parseSpotifyPlaylistPage(
-            """{"items":[{"id":"abc123","name":"Road","tracks":{"total":17},"images":[{"url":"https://img.test/cover.jpg"}],"external_urls":{"spotify":"https://open.spotify.com/playlist/abc123"}}],"next":"https://api.spotify.com/v1/me/playlists?offset=50"}"""
+            """{"items":[{"id":"abc123","name":"Road","tracks":{"total":17},"images":[{"url":"https://img.test/cover.jpg"}],"external_urls":{"spotify":"https://open.spotify.com/playlist/0123456789012345678901"}}],"next":"https://api.spotify.com/v1/me/playlists?offset=50"}"""
         )
         assertEquals(1, page.items.size)
         assertEquals("abc123", page.items.single().id)
@@ -55,7 +55,7 @@ class SpotifyApiParserTest {
 
     @Test
     fun buildsSpotifyPlaylistWebLinksOnlyForValidIds() {
-        assertEquals("https://open.spotify.com/playlist/abc123", spotifyPlaylistWebUrl("abc123"))
+        assertEquals("https://open.spotify.com/playlist/abc123", spotifyPlaylistWebUrl("0123456789012345678901"))
         assertNull(spotifyPlaylistWebUrl("bad/id"))
         assertNull(spotifyPlaylistWebUrl(""))
     }
