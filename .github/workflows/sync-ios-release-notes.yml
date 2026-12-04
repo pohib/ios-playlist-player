@@ -61,13 +61,21 @@ jobs:
               if not notes:
                   print(f"Skip {tag}: no matching ## {version} section in CHANGELOG.md")
                   continue
+              version_match = re.search(
+                  r"(?m)^(?:Версия|Version):\\s*(\\d+\\.\\d+\\.\\d+)\\s*$",
+                  current,
+              )
+              build_match = re.search(r"(?m)^(?:Сборка|Build):\\s*(\\S+)\\s*$", current)
+              commit_match = re.search(r"(?m)^(?:Коммит|Commit):\\s*(\\S+)\\s*$", current)
               metadata_lines = []
-              for line in current.splitlines():
-                  if re.match(r"^#{1,6}\s", line):
-                      break
-                  metadata_lines.append(line)
-              metadata = "\n".join(metadata_lines).strip()
-              body = (metadata + "\n\n" if metadata else "") + notes + "\n"
+              if version_match:
+                  metadata_lines.append("Версия: " + version_match.group(1))
+              if build_match:
+                  metadata_lines.append("Сборка: " + build_match.group(1))
+              if commit_match:
+                  metadata_lines.append("Коммит: " + commit_match.group(1))
+              metadata = "\\n".join(metadata_lines)
+              body = (metadata + "\\n\\n" if metadata else "") + notes + "\\n"
               with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as file:
                   file.write(body)
                   path = file.name
