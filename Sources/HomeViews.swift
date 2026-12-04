@@ -325,10 +325,10 @@ private struct ListeningMetric: View {
 private struct RecentTrackTile: View {
     let track: Track
     let action: () -> Void
+    @State private var localImage: UIImage?
 
-    private var localImage: UIImage? {
-        guard let url = AudioPaths.coverURL(for: track) else { return nil }
-        return UIImage(contentsOfFile: url.path)
+    private var localImageURL: URL? {
+        AudioPaths.coverURL(for: track)
     }
 
     var body: some View {
@@ -367,6 +367,17 @@ private struct RecentTrackTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Воспроизвести \(track.artist) — \(track.title)")
+        .task(id: localImageURL) {
+            guard let url = localImageURL else {
+                localImage = nil
+                return
+            }
+            let imageData = await Task.detached(priority: .utility) {
+                try? Data(contentsOf: url, options: [.mappedIfSafe])
+            }.value
+            guard !Task.isCancelled else { return }
+            localImage = imageData.flatMap { UIImage(data: $0) }
+        }
     }
 }
 
@@ -669,30 +680,32 @@ struct PlaylistsView: View {
     }
 
     private var smartFilterBar: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(LibrarySmartFilter.allCases) { filter in
-                    Button {
-                        withAnimation(.snappy(duration: 0.22)) { smartFilter = filter }
-                    } label: {
-                        Label(filter.title, systemImage: filter.symbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(smartFilter == filter ? Color.white : Color.white.opacity(0.78))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background {
-                                Capsule().fill(smartFilter == filter
-                                    ? Theme.accentGradient
-                                    : LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.035)],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing))
-                            }
-                            .overlay(Capsule().stroke(Color.white.opacity(smartFilter == filter ? 0.25 : 0.09), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
+        HStack(spacing: 6) {
+            ForEach(LibrarySmartFilter.allCases) { filter in
+                Button {
+                    withAnimation(.snappy(duration: 0.22)) { smartFilter = filter }
+                } label: {
+                    Label(filter.title, systemImage: filter.symbol)
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                        .foregroundStyle(smartFilter == filter ? Color.white : Color.white.opacity(0.78))
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 6)
+                        .background {
+                            Capsule().fill(smartFilter == filter
+                                ? Theme.accentGradient
+                                : LinearGradient(colors: [Color.white.opacity(0.085), Color.white.opacity(0.035)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                        }
+                        .overlay(Capsule().stroke(Color.white.opacity(smartFilter == filter ? 0.25 : 0.09), lineWidth: 1))
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(smartFilter == filter ? .isSelected : [])
             }
-            .padding(.horizontal, 16)
         }
+        .padding(.horizontal, 16)
     }
 
     private var grid: some View {
