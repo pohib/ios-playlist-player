@@ -1805,7 +1805,6 @@ private fun PlaylistPlayerApp(
                                     playableByPlaylist[playlist.id].orEmpty().sortedBy { it.sortOrder }
                                 }
                             }
-                            }
                             Box {
                                 IconButton(
                                     onClick = { showPlayAllMenu = true },
