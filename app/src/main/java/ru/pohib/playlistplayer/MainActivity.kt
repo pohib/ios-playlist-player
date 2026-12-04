@@ -1765,7 +1765,7 @@ private fun PlaylistPlayerApp(
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = AccentColor,
-            secondary = AccentColor,
+            secondary = Violet,
             background = Night,
             surface = Panel,
             onPrimary = Color.White,
