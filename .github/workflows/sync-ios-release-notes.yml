@@ -58,6 +58,10 @@ jobs:
               else:
                   continue
               notes = sections.get(version or "")
+              if not notes and version == "1.5.0":
+                  # The obsolete historical section was intentionally removed
+                  # from CHANGELOG.md; do not republish its discontinued feature list.
+                  notes = "Исторический выпуск Playlist Player."
               if not notes:
                   print(f"Skip {tag}: no matching ## {version} section in CHANGELOG.md")
                   continue
