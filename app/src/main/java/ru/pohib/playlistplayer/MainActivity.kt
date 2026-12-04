@@ -4748,7 +4748,7 @@ private fun FullPlayerDialog(
                             HapticIconButton(
                                 hapticsEnabled = hapticsEnabled, onClick = onToggle,
                                 modifier = Modifier.size(68.dp).clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(AccentColor, Violet, Color(0xFF8A55E8))))
+                                    .background(Brush.linearGradient(listOf(AccentColor, Violet, Violet.copy(alpha = 0.88f))))
                                     .border(1.dp, Color.White.copy(alpha = 0.34f), CircleShape)
                             ) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Воспроизвести или пауза", tint = Color.White, modifier = Modifier.size(31.dp)) }
                             HapticIconButton(hapticsEnabled = hapticsEnabled, onClick = onNext, modifier = Modifier.size(46.dp)) {
