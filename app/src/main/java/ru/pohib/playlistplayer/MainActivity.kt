@@ -154,11 +154,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import coil.compose.AsyncImage
-import com.vk.id.AccessToken
-import com.vk.id.VKID
-import com.vk.id.VKIDAuthFail
-import com.vk.id.auth.VKIDAuthCallback
-import com.vk.id.auth.VKIDAuthParams
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -284,11 +279,6 @@ class MainActivity : ComponentActivity() {
     private var yandexLoginCode by mutableStateOf<String?>(null)
     private var yandexAuthMessage by mutableStateOf<String?>(null)
     private var yandexLoginPending by mutableStateOf(false)
-    private var vkProfileAccessToken by mutableStateOf<String?>(null)
-    private var vkProfileGrantedScopes by mutableStateOf<Set<String>>(emptySet())
-    private var vkProfileUserLabel by mutableStateOf<String?>(null)
-    private var vkProfileAuthMessage by mutableStateOf<String?>(null)
-    private var vkProfileLoginPending by mutableStateOf(false)
     private var queueTracks by mutableStateOf<List<TrackEntity>>(emptyList())
     private val listeningHistoryStore by lazy { ListeningHistoryStore(getSharedPreferences("listening-history", MODE_PRIVATE)) }
     private var recentPlayedTracks by mutableStateOf<List<TrackEntity>>(emptyList())
@@ -560,65 +550,6 @@ class MainActivity : ComponentActivity() {
                                 yandexAuthMessage = summary
                             }
                             .onFailure { error -> importMessage = error.message ?: "Не удалось получить плейлисты аккаунта." }
-                    }
-                },
-                vkProfileConnected = vkProfileAccessToken != null,
-                vkProfileUserLabel = vkProfileUserLabel,
-                vkProfileAuthMessage = vkProfileAuthMessage,
-                vkProfileLoginPending = vkProfileLoginPending,
-                onVkProfileSignIn = {
-                    val app = application as? PlaylistPlayerApplication
-                    if (app?.vkIdReady != true) {
-                        vkProfileAuthMessage = "VK ID не инициализирован. Проверь секрет VKID_CLIENT_SECRET в настройках сборки."
-                    } else if (!vkProfileLoginPending) {
-                        vkProfileLoginPending = true
-                        vkProfileAuthMessage = "Ожидаю подтверждение входа через VK ID…"
-                        VKID.instance.authorize(
-                            this@MainActivity,
-                            object : VKIDAuthCallback {
-                                override fun onAuth(accessToken: AccessToken) {
-                                    val scopes = accessToken.scopes.orEmpty()
-                                    vkProfileLoginPending = false
-                                    vkProfileGrantedScopes = scopes
-                                    if (!hasVkAudioScope(scopes)) {
-                                        vkProfileAccessToken = null
-                                        vkProfileUserLabel = null
-                                        vkProfileAuthMessage = "Вход через VK ID выполнен, но право «audio» не выдано. VK не позволит загрузить аудиозаписи профиля без этого права."
-                                    } else {
-                                        vkProfileAccessToken = accessToken.token
-                                        vkProfileUserLabel = "VK ID · ${accessToken.userID}"
-                                        vkProfileAuthMessage = "Вход выполнен. Теперь можно указать любой профиль с доступной музыкой."
-                                    }
-                                }
-
-                                override fun onFail(fail: VKIDAuthFail) {
-                                    vkProfileLoginPending = false
-                                    vkProfileAuthMessage = "Не удалось войти через VK ID: ${fail.toString().take(160)}"
-                                }
-                            },
-                            VKIDAuthParams { scopes = setOf("audio") }
-                        )
-                    }
-                },
-                onVkProfileImport = { url ->
-                    val token = vkProfileAccessToken
-                    val scopes = vkProfileGrantedScopes
-                    if (token.isNullOrBlank() || !hasVkAudioScope(scopes)) {
-                        vkProfileAuthMessage = "Сначала войди через VK ID и предоставь право «audio»."
-                    } else {
-                        lifecycleScope.launch {
-                            importMessage = "Загружаю аудиозаписи профиля VK…"
-                            runCatching { repository.importVkProfile(url, token, scopes) }
-                                .onSuccess { result ->
-                                    importMessage = "Импортировано треков из профиля: ${result.tracks}" +
-                                        if (result.failures.isNotEmpty()) ". Ошибок: ${result.failures.joinToString("; ")}" else ""
-                                    vkProfileAuthMessage = importMessage
-                                }
-                                .onFailure { error ->
-                                    importMessage = error.message ?: "Не удалось импортировать аудиозаписи профиля VK."
-                                    vkProfileAuthMessage = importMessage
-                                }
-                        }
                     }
                 },
                 onOpenPlaylist = { selectedPlaylistId = it },
@@ -972,18 +903,16 @@ class MainActivity : ComponentActivity() {
                             importMessage = "У этого плейлиста нет удалённого источника."
                         } else {
                             importMessage = "Обновляю плейлист…"
-                            val vk = VkClient()
-                            val isVkProfile = vk.isProfileLink(sourceUrl)
                             val isVk = repository.isVkPlaylistLink(sourceUrl)
                             val isAppleMusic = AppleMusicClient(appleMusicDeveloperToken).parseLink(sourceUrl)?.isPlaylist == true
+                            val isYandexMusic = sourceUrl.contains("music.yandex", ignoreCase = true) ||
+                                sourceUrl.contains("yandex.ru", ignoreCase = true)
                             runCatching {
                                 when {
-                                    isVkProfile && !vkProfileAccessToken.isNullOrBlank() && hasVkAudioScope(vkProfileGrantedScopes) ->
-                                        repository.importVkProfile(sourceUrl, vkProfileAccessToken.orEmpty(), vkProfileGrantedScopes)
-                                    isVkProfile -> throw IllegalStateException("Для обновления аудиозаписей профиля снова войди через VK ID в окне импорта профиля.")
                                     isVk -> repository.importVkLink(sourceUrl)
                                     isAppleMusic -> repository.importAppleMusicLink(sourceUrl, appleMusicDeveloperToken)
-                                    else -> repository.importYandexPlaylist(sourceUrl)
+                                    isYandexMusic -> repository.importYandexPlaylist(sourceUrl)
+                                    else -> throw IllegalStateException("Обновление доступно только для плейлистов VK, Яндекс Музыки и Apple Music.")
                                 }
                             }
                                 .onSuccess { result -> importMessage = "Плейлист обновлён · новых треков: ${result.tracks}" }
@@ -1761,12 +1690,6 @@ private fun PlaylistPlayerApp(
     onPickAudio: () -> Unit,
     onPickFolder: () -> Unit,
     onImportLink: (String) -> Unit,
-    vkProfileConnected: Boolean,
-    vkProfileUserLabel: String?,
-    vkProfileAuthMessage: String?,
-    vkProfileLoginPending: Boolean,
-    onVkProfileSignIn: () -> Unit,
-    onVkProfileImport: (String) -> Unit,
     onRefreshPlaylist: (String) -> Unit,
     onToggleRemoveMissing: (String, Boolean) -> Unit,
     onPlayTrack: (List<TrackEntity>, Int) -> Unit,
@@ -1798,7 +1721,6 @@ private fun PlaylistPlayerApp(
     var showPlayAllMenu by remember { mutableStateOf(false) }
     var showGlobalImportDialog by remember { mutableStateOf(false) }
     var globalImportLink by remember { mutableStateOf("") }
-    var vkProfileLink by remember { mutableStateOf("") }
     var editingPlaylists by remember { mutableStateOf(false) }
     MaterialTheme(
         colorScheme = darkColorScheme(
@@ -1855,7 +1777,6 @@ private fun PlaylistPlayerApp(
                         Text(
                             when {
                                 selected == 1 -> "Настройки"
-                                 selected == 2 -> "Импорт треков из профиля VK"
                                 selectedPlaylistId != null -> library.firstOrNull { it.id == selectedPlaylistId }?.title ?: "Плейлист"
                                 else -> "Музыка"
                             },
@@ -1919,24 +1840,12 @@ private fun PlaylistPlayerApp(
                                     DropdownMenuItem(text = { Text("Создать плейлист") }, onClick = { onCreatePlaylist("Новый плейлист"); showAddMenu = false })
                                     DropdownMenuItem(text = { Text("Добавить аудиофайлы") }, onClick = { onPickAudio(); showAddMenu = false })
                                     DropdownMenuItem(text = { Text("Импортировать плейлист или трек") }, onClick = { showGlobalImportDialog = true; showAddMenu = false })
-                                    DropdownMenuItem(text = { Text("Импорт треков из профиля VK") }, onClick = { vkProfileLink = ""; selected = 2; showAddMenu = false })
                                     DropdownMenuItem(text = { Text("Импортировать папку") }, onClick = { onPickFolder(); showAddMenu = false })
                                 }
                             }
                         }
                     }
-                    if (selected == 2) {
-                        VkProfileImportScreen(
-                            modifier = Modifier.weight(1f),
-                            connected = vkProfileConnected,
-                            userLabel = vkProfileUserLabel,
-                            authMessage = vkProfileAuthMessage,
-                            loginPending = vkProfileLoginPending,
-                            profileLink = vkProfileLink,
-                            onProfileLinkChange = { vkProfileLink = it },
-                            onImport = { onVkProfileImport(vkProfileLink.trim()); vkProfileLink = "" }
-                        )
-                    } else if (selected == 0) {
+                    if (selected == 0) {
                         if (selectedPlaylistId == null) {
                             LibraryScreen(library, trackList, importMessage, onPickAudio, onPickFolder, onImportLink, onOpenPlaylist, onCreatePlaylist, onRenamePlaylist, onPinPlaylist, onMovePlaylist, onDeletePlaylist, editingPlaylists, onPlayTrack, hapticsEnabled, nowPlaying != "Ничего не воспроизводится", recentPlayedTracks, weeklyListeningSeconds, weeklyTrackStarts, showRecentTracks, showWeeklyStats)
                         } else {
@@ -1953,9 +1862,6 @@ private fun PlaylistPlayerApp(
                             yandexLoginCode = yandexLoginCode, yandexAuthMessage = yandexAuthMessage,
                             yandexLoginPending = yandexLoginPending, onYandexSignIn = onYandexSignIn, onYandexDisconnect = onYandexDisconnect,
                             onImportYandexAccount = onImportYandexAccount,
-                             vkProfileConnected = vkProfileConnected, vkProfileUserLabel = vkProfileUserLabel,
-                             vkProfileAuthMessage = vkProfileAuthMessage, vkProfileLoginPending = vkProfileLoginPending,
-                             onVkProfileSignIn = onVkProfileSignIn,
                              appleMusicDeveloperToken = appleMusicDeveloperToken,
                             onAppleMusicDeveloperTokenChange = onAppleMusicDeveloperTokenChange, offlineStorageBytes = offlineStorageBytes,
                             onClearOfflineDownloads = onClearOfflineDownloads, sleepRemainingSeconds = sleepRemainingSeconds,
@@ -3277,77 +3183,6 @@ private fun ColumnScope.PlaylistDetailScreen(
 
 
 @Composable
-private fun VkProfileImportScreen(
-    modifier: Modifier = Modifier,
-    connected: Boolean,
-    userLabel: String?,
-    authMessage: String?,
-    loginPending: Boolean,
-    profileLink: String,
-    onProfileLinkChange: (String) -> Unit,
-    onImport: () -> Unit
-) {
-    Column(
-        modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Surface(
-            color = Color(0xB81A182D),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().border(1.dp, AccentColor.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Импорт треков из профиля VK", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text("Загрузи аудиозаписи из любого профиля, если владелец открыл к ним доступ и VK показывает их твоему аккаунту.", color = Color.LightGray, style = MaterialTheme.typography.bodyMedium)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(9.dp).clip(CircleShape).background(if (connected) Color(0xFF75D6A0) else Color(0xFFFFC078)))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (connected) "VK ID подключён" else "Сначала подключи VK ID в настройках", color = if (connected) Color(0xFF9BDDB7) else Color(0xFFFFC078), style = MaterialTheme.typography.labelMedium)
-                }
-                if (!userLabel.isNullOrBlank()) Text(userLabel, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                if (!connected) {
-                    Text(
-                        if (loginPending) "Ожидаю подтверждения входа через VK ID…" else "Чтобы импортировать треки, сначала подключи VK ID в настройках приложения.",
-                        color = Color(0xFFFFC078),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-                if (!authMessage.isNullOrBlank()) Text(authMessage, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Surface(
-            color = Color(0xB81A182D),
-            shape = RoundedCornerShape(20.dp),
-            modifier = Modifier.fillMaxWidth().border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(20.dp))
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Ссылка на профиль", color = Color.White, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(
-                    value = profileLink,
-                    onValueChange = onProfileLinkChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Ссылка на профиль VK") },
-                    placeholder = { Text("https://vk.ru/username") },
-                    singleLine = true
-                )
-                Button(onClick = onImport, enabled = connected && profileLink.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                    Text("Импортировать треки")
-                }
-            }
-        }
-        Surface(color = Panel, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Как импортировать", color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("1. Открой настройки приложения и подключи VK ID в блоке рядом с Яндекс Музыкой.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                Text("2. Найди профиль VK, из которого хочешь перенести музыку, и скопируй ссылку на его страницу.", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                Text("3. Вставь ссылку выше и нажми «Импортировать треки».", color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                Text("4. Импортируются только аудиозаписи, которые публично видны и доступны авторизованному аккаунту. Закрытые или скрытые записи VK не отдаст.", color = Color(0xFFFFC078), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
-
-@Composable
 private fun SettingsScreen(
     modifier: Modifier = Modifier,
     yandexConnected: Boolean,
@@ -3361,11 +3196,6 @@ private fun SettingsScreen(
     yandexLoginCode: String?,
     yandexAuthMessage: String?,
     yandexLoginPending: Boolean,
-    vkProfileConnected: Boolean,
-    vkProfileUserLabel: String?,
-    vkProfileAuthMessage: String?,
-    vkProfileLoginPending: Boolean,
-    onVkProfileSignIn: () -> Unit,
     onYandexSignIn: () -> Unit,
     onYandexDisconnect: () -> Unit,
     onImportYandexAccount: () -> Unit,
@@ -3497,40 +3327,6 @@ private fun SettingsScreen(
                 }
                 spotifyAuthMessage?.let { Text(it, color = Color.LightGray, style = MaterialTheme.typography.bodySmall) }
                 Text("Токены и временный PKCE verifier хранятся в зашифрованном виде через Android Keystore.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        Surface(
-            color = Color(0xA61A182D),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                            .background(Brush.linearGradient(listOf(Color(0xFF2787F5), Color(0xFF54B6FF)))),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("VK", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
-                    }
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("VK ID", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Text(if (vkProfileConnected) "Аккаунт подключён" else "Нужен для импорта музыки из профилей", color = if (vkProfileConnected) Color(0xFF75D6A0) else Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                if (!vkProfileConnected) {
-                    Button(onClick = onVkProfileSignIn, enabled = !vkProfileLoginPending, modifier = Modifier.fillMaxWidth()) {
-                        if (vkProfileLoginPending) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(if (vkProfileLoginPending) "Ожидаю вход…" else "Подключить VK ID")
-                    }
-                }
-                if (!vkProfileAuthMessage.isNullOrBlank()) {
-                    Text(vkProfileAuthMessage, color = if (vkProfileConnected) Color(0xFF9BDDB7) else Color.LightGray, style = MaterialTheme.typography.bodySmall)
-                }
-                Text("Авторизация нужна только для импорта аудиозаписей из открытых профилей VK. Импорт плейлистов по ссылке остаётся анонимным.", color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
         Surface(
