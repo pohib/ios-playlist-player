@@ -2057,12 +2057,21 @@ private fun ColumnScope.LibraryScreen(
             showBulkDeleteConfirmation = false
         }
     }
-    val filteredPlaylists = remember(playlists, tracks, searchQuery, smartFilter) {
-        val searched = if (searchQuery.isBlank()) playlists else playlists.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) }
+    val playablePlaylistIds = remember(tracks) {
+        tracks.asSequence().filter { it.isPlayable }.mapTo(mutableSetOf()) { it.playlistId }
+    }
+    val offlinePlaylistIds = remember(tracks) {
+        tracks.asSequence()
+            .filter { !it.localUri.isNullOrBlank() || !it.localFilename.isNullOrBlank() }
+            .mapTo(mutableSetOf()) { it.playlistId }
+    }
+    val filteredPlaylists = remember(playlists, playablePlaylistIds, offlinePlaylistIds, searchQuery, smartFilter) {
+        val query = searchQuery.trim()
+        val searched = if (query.isBlank()) playlists else playlists.filter { it.title.contains(query, ignoreCase = true) }
         when (smartFilter) {
-            "С аудио" -> searched.filter { playlist -> tracks.any { it.playlistId == playlist.id && it.isPlayable } }
-            "Офлайн" -> searched.filter { playlist -> tracks.any { it.playlistId == playlist.id && (!it.localUri.isNullOrBlank() || !it.localFilename.isNullOrBlank()) } }
-            "Без аудио" -> searched.filter { playlist -> tracks.none { it.playlistId == playlist.id && it.isPlayable } }
+            "С аудио" -> searched.filter { it.id in playablePlaylistIds }
+            "Офлайн" -> searched.filter { it.id in offlinePlaylistIds }
+            "Без аудио" -> searched.filter { it.id !in playablePlaylistIds }
             else -> searched
         }
     }
@@ -2201,14 +2210,18 @@ private fun ColumnScope.LibraryScreen(
             listOf("Все", "С аудио", "Офлайн", "Без аудио").forEach { filter ->
                 val selectedFilter = smartFilter == filter
                 Box(
-                    Modifier.clip(RoundedCornerShape(50))
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(50))
                         .background(if (selectedFilter) AccentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.055f))
                         .border(1.dp, if (selectedFilter) AccentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.09f), RoundedCornerShape(50))
                         .hapticClickable(hapticsEnabled = hapticsEnabled) { smartFilter = filter }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(filter, color = if (selectedFilter) Color.White else Color.White.copy(alpha = 0.72f),
-                        style = MaterialTheme.typography.labelMedium, fontWeight = if (selectedFilter) FontWeight.SemiBold else FontWeight.Normal)
+                        style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        fontWeight = if (selectedFilter) FontWeight.SemiBold else FontWeight.Normal)
                 }
             }
         }
@@ -2237,7 +2250,7 @@ private fun ColumnScope.LibraryScreen(
             ) {
                 recentPlayedTracks.take(8).forEach { track ->
                     Column(
-                        Modifier.width(76.dp).clip(RoundedCornerShape(13.dp))
+                        Modifier.width(70.dp).clip(RoundedCornerShape(13.dp))
                             .background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.085f), Color.White.copy(alpha = 0.025f))))
                             .border(1.dp, Color.White.copy(alpha = 0.075f), RoundedCornerShape(13.dp))
                             .hapticClickable(hapticsEnabled = hapticsEnabled) { onPlayTrack(listOf(track), 0) }
@@ -2246,7 +2259,7 @@ private fun ColumnScope.LibraryScreen(
                     ) {
                         TrackArtwork(
                             track.coverPath?.let { Uri.fromFile(File(it)).toString() } ?: track.coverUrl,
-                            Modifier.size(64.dp).clip(RoundedCornerShape(9.dp))
+                            Modifier.size(58.dp).clip(RoundedCornerShape(9.dp))
                         )
                         Text(track.title, color = Color.White, style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold, maxLines = 1)
